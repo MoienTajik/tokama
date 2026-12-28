@@ -6,8 +6,8 @@ internal static class QuoteMatcher
 {
     /// <summary>
     /// True when the quote, without punctuation at its edges, appears as whole words in the title or in the summary.
-    /// Each field is searched alone, so a quote stitched across the two does not count. This equals Python's
-    /// <c>(?&lt;!\w)needle(?!\w)</c> without building a regex.
+    /// Each field is searched alone, so a quote stitched across the two does not count. Whole words means no word
+    /// character (<see cref="TextNorm.IsWordRune"/>) directly before or after the quote. No regex is built.
     /// </summary>
     public static bool QuoteFound(string title, string summary, string quote)
     {

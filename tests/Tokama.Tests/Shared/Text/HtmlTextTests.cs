@@ -19,7 +19,7 @@ public sealed class HtmlTextTests
 
     [Theory]
     [MemberData(nameof(CleanCases))]
-    public void CleanText_matches_the_python_reference(string? input, int limit, string expected) =>
+    public void CleanText_drops_control_characters_joins_space_and_cuts_at_the_limit(string? input, int limit, string expected) =>
         Assert.Equal(expected, HtmlText.CleanText(input, limit));
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class HtmlTextTests
 
     [Theory]
     [MemberData(nameof(HtmlCases))]
-    public void HtmlToText_matches_the_python_reference(string? input, int limit, string expected) =>
+    public void HtmlToText_drops_tags_and_scripts_and_decodes_entities(string? input, int limit, string expected) =>
         Assert.Equal(expected, HtmlText.HtmlToText(input, limit));
 
     [Fact]

@@ -4,8 +4,8 @@ using Tokama.Shared.Scheduling;
 namespace Tokama.Tests.Shared.Scheduling;
 
 /// <summary>
-/// The expected instants come from Python's <c>zoneinfo</c> with the same rules (earlier instant in an overlap, first
-/// instant after a gap). If NodaTime disagrees on a row, report the row; do not change it.
+/// The expected instants were worked out apart from this code, with the earlier instant in an overlap and the first
+/// instant after a gap. If NodaTime disagrees on a row, report the row; do not change it.
 /// </summary>
 public sealed class ScheduleMathTests
 {

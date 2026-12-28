@@ -23,7 +23,7 @@ public sealed class PickValidatorTests
     private const string _stackMd = _rulesMd
         + "- Production stack: .BEAM/F#, Nomad.\n- [high] Actively exploited vulnerabilities that affect .BEAM or Erlang.\n";
 
-    private const string _pythonVulnMd =
+    private const string _stackVulnMd =
         "- Production stack: .BEAM/F#, Nomad, Oracle Forms and Zabbix.\n"
         + "- [high] Actively exploited vulnerabilities (public list) and serious issues that affect .BEAM, Erlang or our dependencies.\n";
 
@@ -141,7 +141,7 @@ public sealed class PickValidatorTests
         const string rule = "Actively exploited vulnerabilities (public list) and serious issues that affect .BEAM, Erlang or our dependencies";
         var r = Run(
             Doc(Pick("x", rule, "added a Microsoft Exchange Server"), Pick("y", rule, "added a Nomad scheduler flaw")),
-            interests: _pythonVulnMd);
+            interests: _stackVulnMd);
 
         Assert.Equal(["y"], Ids(r));
         Assert.Equal(["0:x:no_stack_match"], Rej(r));

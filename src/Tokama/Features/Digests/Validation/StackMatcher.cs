@@ -77,7 +77,7 @@ internal static class StackMatcher
         return TextNorm.IsAlnumRune(rune);
     }
 
-    /// <summary>The run of word characters and hyphens directly before <paramref name="index"/> (Python's <c>[\w-]*$</c>).</summary>
+    /// <summary>The run of word characters and hyphens directly before <paramref name="index"/>.</summary>
     private static string LabelBefore(string s, int index)
     {
         var begin = index;

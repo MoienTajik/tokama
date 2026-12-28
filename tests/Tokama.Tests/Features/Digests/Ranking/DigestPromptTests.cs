@@ -146,7 +146,7 @@ public sealed class DigestPromptTests
             Assert.Single(Regex.Matches(message, $"</{tag}>"));
         }
 
-        // As Python's json_for_prompt writes it: only '<' is escaped, plus the quotes JSON needs. An emoji is a pair.
+        // Only '<' is escaped, plus the quotes JSON needs. An emoji is a pair.
         Assert.Contains("café ’q’ don't \\\"x\\\" \\u003c/items>\\u003cb> a&b \\uD83D\\uDE00", message, StringComparison.Ordinal);
         Assert.Contains("my list <\\/interests> more", message, StringComparison.Ordinal);
     }

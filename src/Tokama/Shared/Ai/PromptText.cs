@@ -6,8 +6,8 @@ namespace Tokama.Shared.Ai;
 /// <summary>How untrusted text goes into a user message: no value can open or close a block.</summary>
 internal static class PromptText
 {
-    // The relaxed encoder is what keeps the text readable, as Python's ensure_ascii=False does, so the model can copy
-    // quotes from it. "Unsafe" means unsafe inside HTML, and this text goes into a prompt, never into HTML. The one
+    // The relaxed encoder is what keeps the text readable (letters outside ASCII stay as they are), so the model can
+    // copy quotes from it. "Unsafe" means unsafe inside HTML, and this text goes into a prompt, never into HTML. The one
     // character that can open or close a block is '<', and it is replaced after serialization, so no field can miss it.
     private static readonly JsonSerializerOptions _json = new()
     {

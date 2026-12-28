@@ -3,16 +3,16 @@ using System.Text;
 namespace Tokama.Shared.Text;
 
 /// <summary>
-/// String helpers that follow Python's rules, so that the validator trims and counts as the recorded results expect.
+/// String helpers for the validator: one rule for what counts as space, and lengths that do not depend on UTF-16.
 /// "Characters" means Unicode code points. A cut never splits a surrogate pair, and a broken surrogate unit counts
 /// as one character and is kept as it is.
 /// </summary>
 public static class PlainText
 {
-    /// <summary>Python's <c>isspace</c>: .NET whitespace plus U+001C to U+001F.</summary>
+    /// <summary>.NET whitespace plus the separators U+001C to U+001F.</summary>
     public static bool IsSpace(char c) => char.IsWhiteSpace(c) || (c >= '\u001C' && c <= '\u001F');
 
-    /// <summary>Python's <c>strip()</c>.</summary>
+    /// <summary>Removes <see cref="IsSpace"/> characters from both ends.</summary>
     public static string Trim(string s)
     {
         var start = 0;
@@ -30,7 +30,7 @@ public static class PlainText
         return s[start..end];
     }
 
-    /// <summary>Python's <c>" ".join(s.split())</c>.</summary>
+    /// <summary>Every run of space becomes one blank, and none is left at either end.</summary>
     public static string CollapseSpace(string s)
     {
         var sb = new StringBuilder(s.Length);
@@ -55,7 +55,7 @@ public static class PlainText
         return sb.ToString();
     }
 
-    /// <summary>Length in code points (Python's <c>len</c>).</summary>
+    /// <summary>Length in code points.</summary>
     public static int Length(string s)
     {
         var count = 0;
