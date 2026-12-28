@@ -5,12 +5,12 @@ using static Microsoft.Playwright.Assertions;
 namespace Tokama.Tests.Features.Auth;
 
 /// <summary>The account page in a real browser: what only its script does.</summary>
-public sealed class AccountBrowserTests(PostgresFixture postgres, BrowserFixture browser) : IClassFixture<BrowserFixture>
+public sealed class AccountBrowserTests(DatabaseFixture databases, BrowserFixture browser) : IClassFixture<BrowserFixture>
 {
     [Fact]
     public async Task Show_the_passwords_shows_both_fields_and_hides_them_again()
     {
-        await using var db = new TestDb(postgres);
+        await using var db = new TestDb(databases);
         await db.InitializeAsync();
         await using var session = await browser.OpenPlainHttpAsync(db.ConnectionString, "tokama.test", "UTC");
         var page = session.Page;

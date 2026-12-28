@@ -18,7 +18,7 @@ using static Tokama.Tests.Features.Digests.DigestHarness;
 namespace Tokama.Tests.Features.Digests;
 
 /// <summary>One run from claim to saved rows: what is sent, what is stored, and how each failure ends.</summary>
-public sealed class DigestRunTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class DigestRunTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private static string Good => Json(Pick("1"), Pick("2"));
 

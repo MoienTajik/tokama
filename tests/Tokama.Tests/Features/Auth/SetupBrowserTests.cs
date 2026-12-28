@@ -8,14 +8,14 @@ namespace Tokama.Tests.Features.Auth;
 /// Setup, sign-out and sign-in in a real browser, over plain http on a name that is not localhost: a browser treats
 /// localhost as secure, so a wrong cookie flag would stay hidden there.
 /// </summary>
-public sealed class SetupBrowserTests(PostgresFixture postgres, BrowserFixture browser) : IClassFixture<BrowserFixture>
+public sealed class SetupBrowserTests(DatabaseFixture databases, BrowserFixture browser) : IClassFixture<BrowserFixture>
 {
     private const string _password = "a password for the browser";
 
     [Fact]
     public async Task Setup_sign_out_and_sign_in_work_over_plain_http()
     {
-        await using var db = new TestDb(postgres);
+        await using var db = new TestDb(databases);
         await db.InitializeAsync();
         await using (var context = db.NewContext())
         {

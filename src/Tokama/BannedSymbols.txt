@@ -40,6 +40,7 @@ M:Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.BeginTransact
 M:Microsoft.Data.Sqlite.SqliteConnection.BeginTransaction(System.Data.IsolationLevel);With ReadUncommitted the transaction is deferred and lets a second writer in. Name no isolation level
 M:System.Data.Common.DbConnection.BeginTransaction(System.Data.IsolationLevel);With ReadUncommitted the transaction is deferred and lets a second writer in. Name no isolation level
 M:System.Data.Common.DbConnection.BeginTransactionAsync(System.Data.IsolationLevel,System.Threading.CancellationToken);With ReadUncommitted the transaction is deferred and lets a second writer in. Name no isolation level
+M:System.Data.IDbConnection.BeginTransaction(System.Data.IsolationLevel);With ReadUncommitted the transaction is deferred and lets a second writer in. Name no isolation level
 M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder);No code reads a forwarding header, except RequestScheme for the scheme the browser used: the client address is the connection's address.
 M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder,Microsoft.AspNetCore.Builder.ForwardedHeadersOptions);No code reads a forwarding header, except RequestScheme for the scheme the browser used: the client address is the connection's address.
 T:System.Net.HttpListener;Tokama listens only through Kestrel, set up in TokamaHost. Ask for a decision before removing the ban

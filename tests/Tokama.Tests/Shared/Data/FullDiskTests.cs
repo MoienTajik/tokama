@@ -21,7 +21,7 @@ namespace Tokama.Tests.Shared.Data;
 /// The disk fills: the database cannot grow, so a paid answer of the model cannot be stored, while small writes still
 /// can. However often the worker then runs, the number of calls stays small.
 /// </summary>
-public sealed class FullDiskTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class FullDiskTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private const string _key = "sk-ant-api03-canary-key-000000000000000000";
 

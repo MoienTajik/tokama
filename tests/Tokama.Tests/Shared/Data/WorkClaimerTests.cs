@@ -23,7 +23,7 @@ public sealed class WorkClaimerTests : IClassFixture<TestDb>, IAsyncLifetime
     private ClaimSpec Spec(string? filter = null) => new(_table, "id", "due_at", "lease_until", filter);
 
     public async ValueTask InitializeAsync() =>
-        await ExecuteAsync($"CREATE TABLE {_table} (id bigint PRIMARY KEY, due_at timestamptz NOT NULL, lease_until timestamptz, kind text NOT NULL DEFAULT 'a')");
+        await ExecuteAsync($"CREATE TABLE {_table} (id INTEGER PRIMARY KEY, due_at INTEGER NOT NULL, lease_until INTEGER, kind text NOT NULL DEFAULT 'a')");
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
