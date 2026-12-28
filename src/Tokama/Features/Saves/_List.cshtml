@@ -1,0 +1,211 @@
+@model SavedListModel
+@using Tokama.Shared.Data.Entities
+@{
+    var list = Model.List;
+}
+<div class="page">
+@if (!Model.Archived && !list.Any)
+{
+  @* Another slice's tab must be reachable without a single save. With no other tab, the bar is hidden. *@
+  <nav class="tabs saves__more-tabs" aria-label="Lists">
+    <a class="tabs__link" href="/saved" aria-current="page">Saved</a>
+    <tk-slot name="saved.tabs" />
+  </nav>
+  <div class="empty-state">
+    <tk-mascot />
+    <h1 class="empty-state__title empty-state__title--display">Nothing saved yet</h1>
+    <p class="empty-state__reason">Save the page you’re on with one click in Chrome. It waits here as a bookmark, and your next digest tells you what it says and whether the whole piece is worth your time.</p>
+    <div class="empty-state__actions">
+      @if (ChromeStore.Url.Length > 0)
+      {
+        <a class="button button--primary" href="@ChromeStore.Url" target="_blank" rel="noopener">Add Save to Tokama to Chrome</a>
+        <a href="/settings/extension">Connect a browser</a>
+      }
+      else
+      {
+        <a class="button button--primary" href="/settings/extension">Get the extension</a>
+      }
+    </div>
+  </div>
+}
+else
+{
+  <div class="saves">
+    <div class="page__head">
+      <h1>Saved</h1>
+      @if (!Model.Archived)
+      {
+        <p class="page__lead">Pages you saved with the Chrome extension. Your next digest summarizes the new ones.</p>
+      }
+    </div>
+    <nav class="tabs" aria-label="Lists">
+      <a class="tabs__link" href="/saved" aria-current="@(Model.Archived ? null : "page")">Saved</a>
+      <tk-slot name="saved.tabs" />
+      <a class="tabs__link" href="/saved/archive" aria-current="@(Model.Archived ? "page" : null)">Archive</a>
+    </nav>
+    <div class="saves__list">
+      @if (Model.Archived && list.Rows.Count == 0)
+      {
+        <div class="empty-state empty-state--quiet">
+          <p class="empty-state__title">Nothing in the archive</p>
+          <p class="empty-state__reason">Archive a save when you’re done with it. It stays here until you delete it.</p>
+        </div>
+      }
+      @if (!Model.Archived && list.Rows.Count == 0)
+      {
+        <div class="empty-state empty-state--quiet">
+          <p class="empty-state__title">Everything is archived</p>
+          <p class="empty-state__reason">New saves show up here. The ones you’re done with are in the <a href="/saved/archive">Archive</a>.</p>
+        </div>
+      }
+      @foreach (var row in list.Rows)
+      {
+        var link = row.Link;
+        <article class="saves__item">
+          <div class="saves__main">
+            <h2 class="saves__title">
+              @if (link is not null)
+              {
+                <a href="@link.AbsoluteUri" target="_blank" rel="noopener noreferrer">@row.Title</a>
+              }
+              else
+              {
+                @row.Title
+              }
+            </h2>
+            <p class="saves__meta">
+              @if (link is not null)
+              {
+                <span class="saves__site">@link.Host</span>
+              }
+              @if (row.ReadMinutes > 0)
+              {
+                <span>@row.ReadMinutes @(row.IsVideo ? "min video" : "min read")</span>
+              }
+              @if (row.Waiting is not null)
+              {
+                <span>@row.Waiting</span>
+              }
+              else if (row.Note is { Status: SaveNoteStatus.Pending })
+              {
+                <span class="chip">Summary being written</span>
+              }
+              @if (row.Note is null && !row.HasText)
+              {
+                <span>Link only: there is no text to summarize</span>
+              }
+            </p>
+            @if (row.Note is { Status: SaveNoteStatus.Ok } note)
+            {
+              var points = row.Points();
+              <div class="saves__note">
+                <p class="saves__verdict">
+                  <span class="@(note.Verdict == SaveVerdict.Read ? "chip chip--ok" : "chip")">@(note.Verdict == SaveVerdict.Read ? "Read it in full" : "The summary is enough")</span>
+                  @if (!string.IsNullOrEmpty(note.Why))
+                  {
+                    <span>@note.Why</span>
+                  }
+                </p>
+                <p class="saves__summary">@note.Summary</p>
+                @if (row.Truncated)
+                {
+                  <p class="page__note">This is a long one. The summary covers the first part only.</p>
+                }
+                <details class="saves__points">
+                  <summary class="saves__points-toggle">@(points.Count == 1 ? "1 main point, with a quote" : $"{points.Count} main points, with quotes") from the @(row.IsVideo ? "captions" : "article")<tk-icon name="chevron-down" class="icon--sm saves__chevron" /></summary>
+                  <ol class="saves__points-list">
+                    @foreach (var point in points)
+                    {
+                      <li class="saves__point">
+                        <p>@point.Point</p>
+                        <blockquote class="quote" aria-label="Quote from the @row.Source, checked word for word">“@point.Quote”</blockquote>
+                      </li>
+                    }
+                  </ol>
+                </details>
+              </div>
+            }
+            else if (row.Note is { Status: SaveNoteStatus.Failed } failed)
+            {
+              var problem = NoteProblem.For(failed.ErrorKind, list.Key);
+              // A row that cannot be queued again sends the reader to no fix: it gets no link, and no key to repair.
+              var shortLine = problem.Reason is null || (!row.CanRetry && !problem.KeyWorks);
+              <div class="saves__note">
+                @if (shortLine)
+                {
+                  <p class="saves__meta"><span>@(row.CanRetry ? "No summary yet. Your API key is saved." : "No summary. The link is kept.")</span></p>
+                }
+                else
+                {
+                  <div class="saves__problem">
+                    <span class="saves__problem-text">
+                      <tk-icon name="alert-triangle" class="icon--sm saves__problem-icon" />
+                      <span>
+                        No summary: @problem.Reason
+                        @if (problem.Href is not null && row.CanRetry)
+                        {
+                          <a href="@problem.Href">@problem.LinkText</a>
+                        }
+                        @if (!row.CanRetry)
+                        {
+                          @:The link is kept.
+                        }
+                      </span>
+                    </span>
+                  </div>
+                }
+                @if (row.CanRetry && problem.KeyWorks && !Model.Archived)
+                {
+                  <div class="u-cluster">
+                    <form method="post" asp-page-handler="write">
+                      <input type="hidden" name="saveId" value="@row.Id">
+                      <input type="hidden" name="from" value="@list.Number">
+                      <button class="button button--sm" type="submit" aria-label="Write the summary: @row.Title">Write the summary</button>
+                    </form>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <div class="saves__end">
+            @if (Model.Archived)
+            {
+              <form method="post" asp-page-handler="moveback">
+                <input type="hidden" name="saveId" value="@row.Id">
+                <input type="hidden" name="from" value="@list.Number">
+                <button class="button button--soft button--sm" type="submit" aria-label="Move back: @row.Title"><tk-icon name="rotate-ccw" class="icon--sm" />Move back</button>
+              </form>
+              <form method="post" asp-page-handler="delete">
+                <input type="hidden" name="saveId" value="@row.Id">
+                <input type="hidden" name="from" value="@list.Number">
+                <button class="button button--quiet button--sm" type="submit" aria-label="Delete: @row.Title"><tk-icon name="trash-2" class="icon--sm" />Delete</button>
+              </form>
+            }
+            else
+            {
+              <form method="post" asp-page-handler="archive">
+                <input type="hidden" name="saveId" value="@row.Id">
+                <input type="hidden" name="from" value="@list.Number">
+                <button class="button button--soft button--sm" type="submit" aria-label="Archive: @row.Title"><tk-icon name="archive" class="icon--sm" />Archive</button>
+              </form>
+            }
+          </div>
+        </article>
+      }
+    </div>
+    @if (list.Last > 1)
+    {
+      <nav class="saves__pager" aria-label="Pages">
+        @if (list.Number > 1)
+        {
+          <a class="button button--sm" href="@Model.PageHref(list.Number - 1)">Newer</a>
+        }
+        @if (list.Number < list.Last)
+        {
+          <a class="button button--sm" href="@Model.PageHref(list.Number + 1)">Older</a>
+        }
+      </nav>
+    }
+  </div>
+}
+</div>

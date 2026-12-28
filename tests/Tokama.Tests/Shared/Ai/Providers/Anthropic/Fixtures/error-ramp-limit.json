@@ -1,0 +1,18 @@
+{
+  "status": 429,
+  "headers": {
+    "request-id": "req_test_429r",
+    "retry-after": "12"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "rate_limit_error",
+      "message": "Ramp limit exceeded. BODY-MARKER-3f9c",
+      "details": {
+        "error_code": "ramp_limit_exceeded"
+      }
+    },
+    "request_id": "req_test_429r"
+  }
+}

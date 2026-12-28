@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>Example &amp; Sons <![CDATA[<b>Blog</b>]]></title>
+  <atom:link href="https://blog.example/feed/" rel="self" type="application/rss+xml" />
+  <link>https://blog.example/</link>
+  <description>Notes</description>
+  <item>
+    <title>First post</title>
+    <link>https://blog.example/first/</link>
+    <dc:creator><![CDATA[Ann Author]]></dc:creator>
+    <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
+    <guid isPermaLink="false">https://blog.example/?p=1</guid>
+    <description><![CDATA[<p>Short <b>summary</b>.</p>]]></description>
+    <content:encoded><![CDATA[<p>The full <b>text</b> &amp; more.</p><script>alert(1)</script>]]></content:encoded>
+  </item>
+  <item>
+    <title>Second post</title>
+    <link>https://blog.example/second/</link>
+    <dc:creator>Bob</dc:creator>
+    <pubDate>Sun, 20 Dec 2026 09:30:00 GMT</pubDate>
+    <guid isPermaLink="false">https://blog.example/?p=2</guid>
+    <description><![CDATA[<p>Only a summary here.</p>]]></description>
+  </item>
+  <item>
+    <title>Third post</title>
+    <link>https://blog.example/third/</link>
+    <pubDate>Sat, 19 Dec 2026 08:00:00 EST</pubDate>
+    <guid isPermaLink="false">https://blog.example/?p=3</guid>
+    <description>Plain &lt;i&gt;escaped&lt;/i&gt; text</description>
+  </item>
+</channel>
+</rss>

@@ -1,0 +1,98 @@
+@page "/settings/schedule"
+@model IndexModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "Schedule";
+    string[] dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var times = Model.ShownTimes;
+    var zones = Model.Zones;
+    var zoneDescribedBy = Model.ZoneError is null ? "schedules-tz-help" : "schedules-tz-error";
+}
+<div class="page__head">
+  <h1>Schedule</h1>
+  <p class="page__lead">When Tokama builds your digest. Each one covers what’s new since the last.</p>
+</div>
+@if (Model.NoticeKind is not null)
+{
+  <tk-notice kind="@Model.NoticeKind" block="true">@Model.NoticeText</tk-notice>
+}
+<form method="post" novalidate class="u-stack u-stack--lg">
+  <button type="submit" class="u-visually-hidden" tabindex="-1" aria-hidden="true">Save schedule</button>
+  <section class="page__section">
+    <h2>Quick picks</h2>
+    <div class="choices">
+      @foreach (var preset in IndexModel.Presets)
+      {
+        <button class="choice" type="submit" name="preset" value="@preset.Key" aria-pressed="@(Model.PressedPreset == preset.Key ? "true" : "false")" autofocus="@(Model.Focus == "preset-" + preset.Key)"><span class="choice__title">@preset.Title</span><span class="choice__text">@preset.Text</span></button>
+      }
+    </div>
+  </section>
+  <section class="page__section">
+    <h2>Or set your own</h2>
+    <fieldset class="field" aria-describedby="@(Model.DaysError is null ? null : "schedules-days-error")" tabindex="@(Model.Focus == "days" ? "-1" : null)" autofocus="@(Model.Focus == "days")">
+      <legend class="field__label">Days</legend>
+      <div class="toggles">
+        @for (var day = 1; day <= 7; day++)
+        {
+          <label class="toggle"><input class="u-visually-hidden" type="checkbox" name="days" value="@day" checked="@Model.ShownDays.Contains(day)">@dayNames[day - 1]</label>
+        }
+      </div>
+      @if (Model.DaysError is not null)
+      {
+        <p class="field__error" id="schedules-days-error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@Model.DaysError</span></p>
+      }
+    </fieldset>
+    <fieldset class="field" aria-describedby="@(Model.TimesError is null ? null : "schedules-times-error")" tabindex="@(Model.Focus == "times" ? "-1" : null)" autofocus="@(Model.Focus == "times")">
+      <legend class="field__label">Times</legend>
+      <div class="schedules__times">
+        @for (var i = 0; i < times.Count; i++)
+        {
+          <span class="schedules__time">
+            <input class="field__control field__control--time" type="time" name="times" value="@times[i]" aria-label="Time @(i + 1)" aria-invalid="@(Model.InvalidTimes.Contains(i) ? "true" : null)" autofocus="@(Model.Focus == "time-" + i)">
+            @if (times.Count >= 2)
+            {
+              <button class="button button--quiet button--sm" type="submit" name="remove" value="@i" aria-label="@(times[i].Length == 0 ? $"Remove time {i + 1}" : $"Remove {times[i]}")"><tk-icon name="x" class="button__icon" /></button>
+            }
+          </span>
+        }
+        @if (times.Count < 4)
+        {
+          <button class="button button--sm" type="submit" name="add" value="1" autofocus="@(Model.Focus == "add")"><tk-icon name="plus" class="button__icon" />Add a time</button>
+        }
+      </div>
+      @if (Model.TimesError is not null)
+      {
+        <p class="field__error" id="schedules-times-error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@Model.TimesError</span></p>
+      }
+      else
+      {
+        <p class="field__help">Up to 4 a day, at least an hour apart.</p>
+      }
+    </fieldset>
+    <tk-field label="Time zone" for="schedules-tz" help="Choose a city in your time zone. Summer time is handled for you." error="@Model.ZoneError">
+      <select id="schedules-tz" class="field__control" name="timeZone" aria-describedby="@zoneDescribedBy" aria-invalid="@(Model.ZoneError is null ? null : "true")" autofocus="@(Model.Focus == "zone")">
+        @foreach (var option in zones.Top)
+        {
+          <option value="@option.Id" selected="@option.Selected">@option.Text</option>
+        }
+        @foreach (var group in zones.Groups)
+        {
+          <optgroup label="@group.Label">
+            @foreach (var option in group.Options)
+            {
+              <option value="@option.Id" selected="@option.Selected">@option.Text</option>
+            }
+          </optgroup>
+        }
+      </select>
+    </tk-field>
+  </section>
+  @if (Model.BoxTime is not null)
+  {
+    <p class="schedules__next"><tk-icon name="clock" /><span>Next digest</span><span class="schedules__next-time">@Model.BoxTime</span>@if (Model.BoxIn is not null){<span class="schedules__next-in">@Model.BoxIn</span>}</p>
+  }
+  <p class="page__note">@Model.CostText</p>
+  <div class="u-cluster">
+    <button class="button button--primary" type="submit">Save schedule</button>
+  </div>
+</form>

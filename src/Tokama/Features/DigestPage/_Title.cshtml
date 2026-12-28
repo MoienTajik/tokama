@@ -1,0 +1,9 @@
+@model (string Title, string? Href)
+@if (Model.Href is not null)
+{
+  <a class="row__title" data-open href="@Model.Href" target="_blank" rel="noopener noreferrer" dir="auto">@Model.Title</a>
+}
+else
+{
+  <span class="row__title" dir="auto">@Model.Title</span>
+}

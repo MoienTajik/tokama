@@ -1,0 +1,7 @@
+.logo { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--color-text); text-decoration: none; border-radius: var(--radius-sm); }
+.logo__mark { display: block; flex: none; height: var(--size-logo-mark); width: auto; }
+.logo__word { display: block; flex: none; height: var(--size-logo-word); width: auto; fill: currentColor; }
+.logo__body { fill: var(--logo-body); }
+.logo__eye { fill: var(--logo-eye); }
+.logo__pupil { fill: var(--logo-pupil); }
+.logo__line { stroke: var(--logo-line); }

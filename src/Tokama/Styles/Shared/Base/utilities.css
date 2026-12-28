@@ -1,0 +1,10 @@
+.u-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.u-muted { color: var(--color-text-muted); }
+.u-stack { display: flex; flex-direction: column; gap: var(--space-5); }
+.u-stack--lg { gap: var(--space-7); }
+.u-stack--sm { gap: var(--space-3); }
+.u-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.u-grow { flex: 1 1 auto; min-width: 0; }
+.u-end { margin-left: auto; }
+.u-nowrap { white-space: nowrap; }
+.u-break { overflow-wrap: anywhere; }

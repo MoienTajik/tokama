@@ -1,0 +1,28 @@
+@using Tokama.Features.Notifications
+@using Tokama.Shared.Data.Entities
+@model MailField
+@{
+    var error = Model.Errors.GetValueOrDefault(Model.Name);
+    var password = Model.Type == "password";
+    var focus = MailFormReader.FirstInvalid(Model.Errors) == Model.Name;
+}
+<div class="field">
+  <label class="field__label" for="@Model.Name">@Model.Label</label>
+  <input id="@Model.Name" class="field__control" type="@Model.Type" name="@Model.Name" value="@(password ? null : Model.Value)" placeholder="@Model.Placeholder" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="@(Model.Name == "port" ? "numeric" : null)" aria-invalid="@(error is null ? null : "true")" autofocus="@focus">
+  @if (error is not null)
+  {
+    <p class="field__error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@error</span></p>
+  }
+  @if (Model.Help is not null)
+  {
+    <p class="field__help">@Model.Help</p>
+  }
+  @if (Model.AppPasswordFor == MailKind.Icloud)
+  {
+    <p class="field__help">A separate password that Apple makes just for Tokama; your normal one won’t work. <a href="https://account.apple.com/" target="_blank" rel="noopener">Create one at account.apple.com</a>, under App-Specific Passwords.</p>
+  }
+  else if (Model.AppPasswordFor == MailKind.Gmail)
+  {
+    <p class="field__help">A separate password that Google makes just for Tokama; your normal one won’t work. <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create one at myaccount.google.com/apppasswords</a>.</p>
+  }
+</div>

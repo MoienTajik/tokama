@@ -1,0 +1,64 @@
+@using Tokama.Features.Notifications
+@using Tokama.Shared.Data.Entities
+@model IndexModel
+@{
+    var form = Model.Form!;
+    var change = Model.Account is not null;
+    // Only where an empty field does keep it: the account's own kind, and no request to type it again.
+    var keep = Model.Account is { } account && account.Kind == form.Kind && MailFormReader.Keeps(account, form)
+        && !Model.Errors.ContainsKey("password")
+        ? MailWords.KeepPassword : null;
+}
+<form method="post" asp-page-handler="Connect" novalidate class="u-stack">
+  <input type="hidden" name="kind" value="@MailFormReader.Name(form.Kind)">
+  @if (form.Kind == MailKind.Other)
+  {
+    <div class="notifications__pair notifications__pair--server">
+      <partial name="_Field" model='new MailField("host", "Mail server", form.Host, Model.Errors, Placeholder: "smtp.example.com")' />
+      <partial name="_Field" model='new MailField("port", "Port", form.Port, Model.Errors)' />
+    </div>
+    <div class="field">
+      <label class="field__label" for="security">Security</label>
+      <select id="security" class="field__control" name="security">
+        <option value="starttls" selected="@(form.Security == "starttls")">Encrypted, the usual way (STARTTLS)</option>
+        <option value="tls" selected="@(form.Security == "tls")">Encrypted from the start (TLS on connect)</option>
+        <option value="none" selected="@(form.Security == "none")">None, for a relay on my home network</option>
+      </select>
+    </div>
+    <div class="notifications__pair">
+      <partial name="_Field" model='new MailField("user", "User name", form.User, Model.Errors)' />
+      <partial name="_Field" model='new MailField("password", "Password", "", Model.Errors, Type: "password", Help: keep)' />
+    </div>
+    <div class="notifications__pair">
+      <partial name="_Field" model='new MailField("from", "Send from", form.From, Model.Errors, Type: "email")' />
+      <partial name="_Field" model='new MailField("to", "Send to", form.To, Model.Errors, Type: "email")' />
+    </div>
+    <p class="field__help">Leave the user name and password empty if your server asks for none.</p>
+  }
+  else
+  {
+    var label = form.Kind == MailKind.Icloud ? "Your iCloud address" : "Your Gmail address";
+    <partial name="_Field" model='new MailField("address", label, form.Address, Model.Errors, Type: "email", Placeholder: "name@example.com")' />
+    <partial name="_Field" model='new MailField("password", "App password", "", Model.Errors, Type: "password", Help: keep, AppPasswordFor: form.Kind)' />
+  }
+  @if (change)
+  {
+    <partial name="_Field" model='new MailField("origin", "Tokama’s address, for the links in emails", form.Origin, Model.Errors)' />
+  }
+  else
+  {
+    <input type="hidden" name="origin" value="" data-origin>
+  }
+  <div class="u-cluster">
+    <button class="button button--primary" type="submit">Save and send a test email</button>
+    @if (change)
+    {
+      <a class="button button--quiet" href="/settings/notifications">Cancel</a>
+    }
+  </div>
+  <p class="page__note">The test goes to your own address. Tokama stores the password encrypted and never shows it again.</p>
+</form>
+@if (!change)
+{
+  <script src="/_content/Tokama/features/notifications/origin.js" defer></script>
+}

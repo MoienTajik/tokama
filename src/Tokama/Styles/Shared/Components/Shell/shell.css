@@ -1,0 +1,25 @@
+.shell {
+  display: flex; flex-direction: column; padding-left: var(--space-safe-left); padding-right: var(--space-safe-right);
+  background-image: radial-gradient(52rem 26rem at 6% -8rem, var(--color-glow-brand), transparent 70%);
+  background-repeat: no-repeat;
+}
+.shell--moment {
+  background-image:
+    radial-gradient(56rem 34rem at 8% -6rem, var(--color-glow-brand), transparent 70%),
+    radial-gradient(38rem 30rem at 100% 24rem, var(--color-glow-flame), transparent 70%);
+}
+.shell__header { flex: none; }
+.shell__bar {
+  display: flex; align-items: center; gap: var(--space-7); width: 100%; max-width: var(--width-page);
+  min-height: var(--size-header); margin: 0 auto; padding: 0 var(--space-6);
+}
+.shell__end { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+/* Beside the nav, whose last link is already at the right: close the bar's gap down to the gap inside this group. */
+.shell__end--nav { margin-left: calc(var(--space-3) - var(--space-7)); }
+.shell__main { flex: 1 0 auto; width: 100%; max-width: var(--width-page); margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-9); }
+@media (max-width: 720px) {
+  .shell__bar { min-height: var(--size-header-phone); padding: 0 var(--space-5); }
+  .shell__end--nav { margin-left: auto; }
+  .shell__main { padding: var(--space-5) var(--space-5) var(--space-8); }
+  .shell--tabbar .shell__main { padding-bottom: var(--space-tabbar); }
+}

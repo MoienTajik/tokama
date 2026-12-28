@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss PUBLIC "-//Netscape Communications//DTD RSS 0.91//EN" "http://my.netscape.com/publish/formats/rss-0.91.dtd">
+<rss version="0.91"><channel><title>Old feed</title><link>https://old.example/</link><description>Old</description><language>en</language>
+<item><title>Old item</title><link>https://old.example/1</link><description>Hello</description></item>
+</channel></rss>

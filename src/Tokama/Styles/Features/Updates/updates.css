@@ -1,0 +1,2 @@
+/* The release's text: plain text with its own line breaks. */
+.updates__notes { margin: 0; white-space: pre-line; overflow-wrap: anywhere; color: var(--color-text-secondary); }

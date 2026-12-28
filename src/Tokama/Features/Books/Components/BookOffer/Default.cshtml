@@ -1,0 +1,11 @@
+@model Tokama.Features.Books.Components.BookOffer.BookOfferModel
+@using Tokama.Features.Books
+<section class="card card--float books__offer">
+  <h2 class="card__title">You have enough for a first book</h2>
+  <p>You saved or liked @Model.Pieces pieces in the last weeks. Tokama can write them into a short e-book every week: new chapters with links to the originals, up to 30 minutes of reading. @BookWords.OfferEnd</p>
+  <p class="page__note">@(Model.Estimate is null ? "" : Model.Estimate + " ")You choose the day and can turn it off at any time.</p>
+  <form method="post" action="/settings/book" asp-antiforgery="true" class="card__foot">
+    <button class="button button--primary" type="submit" name="on" value="1">Turn on the weekly book</button>
+    <button class="button button--quiet" type="submit" name="later" value="1">Not now</button>
+  </form>
+</section>

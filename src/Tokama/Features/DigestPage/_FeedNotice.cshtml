@@ -1,0 +1,14 @@
+@using Tokama.Features.DigestPage
+@model FeedNotice
+<tk-notice kind="warn">
+  @if (Model.OnlyName is not null)
+  {
+    <bdi>@Model.OnlyName</bdi><text> isn’t updating, so its new articles can’t reach your digests.</text>
+    <a href="/feeds">See why</a>
+  }
+  else
+  {
+    <text>@Model.Count of your feeds aren’t updating, so their new articles can’t reach your digests.</text>
+    <a href="/feeds">See which</a>
+  }
+</tk-notice>

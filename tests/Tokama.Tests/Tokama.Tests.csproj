@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tokama.Web\Tokama.Web.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Shared/Ai/Providers/**/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- No interceptors in the tests: through one, any file could take over a call inside a guard test. The SDK
+       allows a namespace of its own by default. -->
+  <Target Name="NoInterceptors" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <InterceptorsNamespaces />
+      <InterceptorsPreviewNamespaces />
+    </PropertyGroup>
+  </Target>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Features/Digests/Fixtures/Golden/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Shared/Feeds/Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Features/Feeds/Fixtures/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Features/Saves/Fixtures/extension/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Features/Books/Fixtures/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Tokama/Features/Books/Covers/LICENSES.md" Link="Features/Books/Fixtures/LICENSES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

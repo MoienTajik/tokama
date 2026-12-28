@@ -1,0 +1,34 @@
+@using Tokama.Features.Interests.Components.TuneTopic
+@model TuneTopicModel
+@if (Model.Done is { } done)
+{
+  <div class="interests__result" tabindex="-1" autofocus>
+    <tk-notice kind="ok"><span class="u-break">“<bdi>@done.Topic</bdi>” is @(done.Weight is null ? "removed" : $"now {TuneTopicModel.Word(done.Weight)}"). It counts from your next digest. <a href="/interests">Open your interests</a></span></tk-notice>
+  </div>
+}
+else if (Model.Offer is { } offer)
+{
+  <form class="card" method="post" action="/interests?handler=Tune" asp-antiforgery="true">
+    <input type="hidden" name="topic" value="@offer.Topic">
+    @if (offer.Next is { } next)
+    {
+      <h2 class="card__title u-break">Lower “<bdi>@offer.Topic</bdi>” to @TuneTopicModel.Word(next)?</h2>
+    }
+    else
+    {
+      <h2 class="card__title u-break">Remove “<bdi>@offer.Topic</bdi>”?</h2>
+    }
+    <p class="u-muted">You marked @offer.OffTopic picks under this topic off-topic in the last 30 days.</p>
+    <div class="u-cluster">
+      @if (offer.Next is not null)
+      {
+        <button class="button button--primary" type="submit" name="act" value="@offer.Next">Change to @TuneTopicModel.Word(offer.Next)</button>
+      }
+      @if (offer.Removed is not null)
+      {
+        <button class="button @(offer.Next is null ? "button--primary" : "")" type="submit" name="act" value="remove">Remove topic</button>
+      }
+      <button class="button" type="submit" name="act" value="keep">Keep it</button>
+    </div>
+  </form>
+}

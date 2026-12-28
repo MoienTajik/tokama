@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- A watch page with the transcript markup of 2026-12-22. Invented caption text. -->
+<meta charset="utf-8">
+<title>(3) Insulating an old house - YouTube</title>
+<ytd-watch-flexy video-id="abc123"></ytd-watch-flexy>
+<h1 class="ytd-watch-metadata"> Insulating an old house </h1>
+<ytd-video-description-transcript-section-renderer>
+  <button type="button" aria-label="Show transcript">Show transcript</button>
+</ytd-video-description-transcript-section-renderer>
+<ytd-engagement-panel-section-list-renderer visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN">
+  <div id="visibility-button"><button type="button" aria-label="Close">x</button></div>
+  <div id="content"></div>
+</ytd-engagement-panel-section-list-renderer>
+<!-- Another panel, which the reader had open. -->
+<ytd-engagement-panel-section-list-renderer visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED">
+  <div id="visibility-button"><button class="chapters-close" type="button" aria-label="Close">x</button></div>
+</ytd-engagement-panel-section-list-renderer>
+<template id="transcript">
+  <transcript-segment-view-model class="ytwTranscriptSegmentViewModelHost">
+    <div aria-hidden="true" class="ytwTranscriptSegmentViewModelTimestamp">0:12</div>
+    <div class="ytwTranscriptSegmentViewModelTimestampA11yLabel">12 seconds</div>
+    <span class="ytAttributedStringHost" role="text">Today we open the wall behind the radiator and look at what is in it.</span>
+  </transcript-segment-view-model>
+  <transcript-segment-view-model class="ytwTranscriptSegmentViewModelHost">
+    <div aria-hidden="true" class="ytwTranscriptSegmentViewModelTimestamp">0:19</div>
+    <div class="ytwTranscriptSegmentViewModelTimestampA11yLabel">19 seconds</div>
+    <span class="ytAttributedStringHost" role="text">There is nothing in it,
+      which is why the room is cold.</span>
+  </transcript-segment-view-model>
+  <transcript-segment-view-model class="ytwTranscriptSegmentViewModelHost">
+    <div aria-hidden="true" class="ytwTranscriptSegmentViewModelTimestamp">12:05</div>
+    <div class="ytwTranscriptSegmentViewModelTimestampA11yLabel">12 minutes, 5 seconds</div>
+    <span class="ytAttributedStringHost" role="text">Wood fibre boards go in first, then a membrane that lets the wall dry to the inside, and only then the plaster that the room will see for the next thirty years.</span>
+  </transcript-segment-view-model>
+  <transcript-segment-view-model class="ytwTranscriptSegmentViewModelHost">
+    <div aria-hidden="true" class="ytwTranscriptSegmentViewModelTimestamp">1:02:03</div>
+    <div class="ytwTranscriptSegmentViewModelTimestampA11yLabel">1 hour, 2 minutes, 3 seconds</div>
+    <span class="ytAttributedStringHost" role="text">A year later the gas bill is a third lower than it was, and the corner that grew mould every winter has stayed dry.</span>
+  </transcript-segment-view-model>
+</template>

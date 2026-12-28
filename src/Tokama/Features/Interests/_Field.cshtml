@@ -1,0 +1,18 @@
+@model FormField
+@* One of the form's text fields below the tabs. A one-line field is an input. *@
+@{
+    var error = Model.Error;
+    var described = error is null ? $"{Model.Id}-help" : $"{Model.Id}-error";
+    var invalid = error is null ? null : "true";
+}
+<tk-field label="@Model.Label" for="@Model.Id" help="@Model.Help" error="@error">
+  @if (Model.OneLine)
+  {
+    <input id="@Model.Id" class="field__control" type="text" name="@Model.Name" value="@Model.Value" aria-invalid="@invalid" aria-describedby="@described">
+  }
+  else
+  {
+    <textarea id="@Model.Id" class="field__control" name="@Model.Name" rows="2" aria-invalid="@invalid" aria-describedby="@described">
+@Model.Value</textarea>
+  }
+</tk-field>

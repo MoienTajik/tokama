@@ -1,0 +1,5 @@
+/* Links between the lists of one page: the Saved pages. */
+.tabs { display: flex; gap: var(--space-5); background-image: linear-gradient(var(--color-border), var(--color-border)); background-repeat: no-repeat; background-position: 0 100%; background-size: 100% var(--border-width); }
+.tabs__link { display: inline-flex; align-items: center; min-height: var(--size-control); border-bottom: 2px solid transparent; color: var(--color-text-secondary); font-weight: var(--font-weight-medium); text-decoration: none; }
+.tabs__link:hover { color: var(--color-text); }
+.tabs__link[aria-current="page"] { border-bottom-color: var(--color-accent); color: var(--color-text); font-weight: var(--font-weight-strong); }

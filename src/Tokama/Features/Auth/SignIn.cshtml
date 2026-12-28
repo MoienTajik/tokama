@@ -1,0 +1,53 @@
+@page "/signin"
+@model SignInModel
+@{
+    ViewData["Title"] = "Sign in";
+    ViewData[ShellFlags.Moment] = true;
+}
+<div class="page page--center">
+  <div class="auth">
+    <tk-mascot class="auth__mascot" />
+    <section class="card card--float auth__card">
+      <div class="page__head">
+        <h1 class="auth__title">Your feeds, <span class="mark">ranked.</span></h1>
+        <p class="page__lead">Welcome back.</p>
+      </div>
+      @if (Model.Message is { } message)
+      {
+        <tk-notice kind="ok" block="true">@message</tk-notice>
+      }
+      @if (Model.PausedMinutes is { } minutes)
+      {
+        <div tabindex="@(Model.Refused ? "-1" : null)" autofocus="@Model.Refused">
+          <tk-notice kind="warn" block="true" title="Too many wrong tries">Sign-in is paused. Try again in @minutes @(minutes == 1 ? "minute" : "minutes").<tk-notice-actions><a class="button" href="@Model.Again">Try again</a></tk-notice-actions></tk-notice>
+        </div>
+      }
+      else
+      {
+        <form method="post" novalidate class="u-stack" asp-antiforgery="true">
+          <div class="u-stack u-stack--sm">
+            <tk-field label="Password" for="password" error="@Model.Error">
+              <input id="password" class="field__control" type="password" name="password" spellcheck="false" autocomplete="current-password" value=""
+                     aria-describedby="@(Model.Error is null ? null : "password-error")"
+                     aria-invalid="@(Model.Error is null ? null : "true")" autofocus="@(Model.Error is not null)" />
+            </tk-field>
+            <label class="check" hidden data-show-password-row><input class="check__input" type="checkbox" data-show-password /><span class="check__text"><span>Show the password</span></span></label>
+          </div>
+          <button class="button button--primary button--lg button--block" type="submit">Sign in</button>
+        </form>
+      }
+      <details class="disclosure">
+        <summary class="disclosure__summary"><span>Forgot your password?</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+        <div class="disclosure__body">
+          <p>Run this on the machine where Tokama runs. It removes the password and nothing else. Then this page asks you for a new one.</p>
+          <div class="field__row">
+            <input id="reset-command" class="field__control field__control--mono" type="text" readonly aria-label="The command that resets the password" value="docker compose exec tokama tokama reset-password" />
+            <button class="button" type="button" data-copy="reset-command" hidden><tk-icon name="copy" class="button__icon icon--sm" /><span data-copy-label>Copy</span></button>
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+</div>
+<script src="/_content/Tokama/features/auth/password.js" defer></script>
+<script src="/_content/Tokama/shared/copy.js" defer></script>

@@ -1,0 +1,105 @@
+@page "/settings/extension"
+@model ExtensionModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "Extension";
+}
+<div class="page__head">
+  <h1>Extension</h1>
+  <p class="page__lead">Save to Tokama is an extension for Chrome. One click saves the page you’re on, and your next digest summarizes it.</p>
+  <p class="page__note">It sends the page’s address, title and text to this Tokama, and to nowhere else.</p>
+</div>
+@if (Model.ConnectionText is not null)
+{
+  <div class="notice notice--block">
+    <tk-icon name="key" class="notice__icon" />
+    <div class="notice__body saves__code">
+      <p class="notice__title">Connection text</p>
+      <p class="notice__text">Copy it now. Tokama shows it only once, and it works once, within 15 minutes. In Chrome, click the Save to Tokama icon and paste it there. If that browser is connected already, right-click the icon, choose Options and press Disconnect first.</p>
+      <div class="field__row">
+        <input class="field__control field__control--mono" id="connection-text" type="text" readonly aria-label="Connection text" value="@Model.ConnectionText" data-connection-text>
+        <button class="button" type="button" data-copy="connection-text" hidden><tk-icon name="copy" />Copy</button>
+      </div>
+    </div>
+  </div>
+}
+else if (!Model.Connected)
+{
+  <partial name="/Features/Saves/_GetExtension.cshtml" model='("Get the extension", true)' />
+}
+<section class="page__section">
+  <h2>Connected browsers</h2>
+  @if (Model.Removed)
+  {
+    <tk-notice kind="ok">Removed. That browser can’t save any more.</tk-notice>
+  }
+  @if (Model.Browsers.Count == 0)
+  {
+    <p class="u-muted">No browser is connected yet.</p>
+  }
+  else
+  {
+    <ul class="rows">
+      @foreach (var browser in Model.Browsers)
+      {
+        var connected = Model.ConnectedText(browser);
+        var name = BrowserNames.Title(browser.Browser, browser.System);
+        var on = connected == "today" ? connected : $"on {connected}";
+        <li class="row">
+          <div class="row__main">
+            <span class="row__title">@(browser.Unused ? $"Text made {on}" : name ?? $"Connected {connected}")</span>
+            <p class="row__meta">
+              @if (name is not null)
+              {
+                <span>Connected @connected</span>
+              }
+              @if (browser.Unused)
+              {
+                <span>Not used yet</span>
+                <span>Works until @Model.WorksUntil(browser)</span>
+              }
+              else
+              {
+                <span>@Model.LastSaveText(browser)</span>
+              }
+            </p>
+          </div>
+          <div class="row__end">
+            <form method="post" asp-page-handler="remove">
+              <input type="hidden" name="browserId" value="@browser.Id">
+              <button class="button button--quiet button--sm" type="submit" aria-label="@(browser.Unused ? $"Remove the text made {on}" : name is null ? $"Remove the browser connected {on}" : $"Remove {name}, connected {connected}")">Remove</button>
+            </form>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+  @if (Model.ConnectionText is null)
+  {
+    @if (Model.Browsers.Count(b => !b.Unused) >= Model.MaxBrowsers)
+    {
+      <div class="u-cluster"><button class="button" type="button" disabled>Connect a browser</button></div>
+      <p class="page__note" tabindex="@(Model.Refused ? "-1" : null)" autofocus="@Model.Refused">@(Model.MaxBrowsers == 5 ? "Five" : Model.MaxBrowsers.ToString(System.Globalization.CultureInfo.InvariantCulture)) browsers are connected, and that is the most. Remove one to connect another.</p>
+    }
+    else
+    {
+      <form method="post" asp-page-handler="connect" class="u-stack u-stack--sm">
+        <div class="u-cluster"><button class="@(Model.Connected ? "button" : "button button--primary")" type="submit">Connect a browser</button></div>
+        <p class="page__note">Tokama makes a text to paste into the extension. It works in any browser that can reach this Tokama.</p>
+      </form>
+    }
+  }
+  @if (Model.Browsers.Count > 0)
+  {
+    <p class="page__note">“Sign out everywhere” on <a href="/settings/account">your Account page</a> also removes these browsers.</p>
+  }
+</section>
+@if (Model.ConnectionText is null && Model.Connected)
+{
+  <partial name="/Features/Saves/_GetExtension.cshtml" model='("The extension for another browser", false)' />
+}
+@if (Model.ConnectionText is not null)
+{
+  <script src="/_content/Tokama/features/saves/extension.js" defer></script>
+  <script src="/_content/Tokama/shared/copy.js" defer></script>
+}

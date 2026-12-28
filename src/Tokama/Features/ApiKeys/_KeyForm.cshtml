@@ -1,0 +1,28 @@
+@model IndexModel
+@{
+    var copy = Model.Copy;
+    var hasError = Model.FieldError is not null;
+}
+<form method="post" asp-page-handler="Save" class="u-stack">
+  @if (Model.Models.Count > 1)
+  {
+    <tk-field label="Model" for="model" help="A stronger model reads more carefully and costs more per digest.">
+      <select id="model" class="field__control" name="model" aria-describedby="model-help">
+        @foreach (var m in Model.Models)
+        {
+          <option value="@m.Id" selected="@(m.Id == Model.SelectedModelId)">@m.DisplayName@(m.Id == Model.DefaultModelId ? " (recommended)" : "")</option>
+        }
+      </select>
+    </tk-field>
+  }
+  <tk-field label="@($"{copy.Product} API key")" for="key" help="@(hasError ? null : $"Tokama checks the key with {copy.Vendor}, stores it encrypted and never shows it again.")" error="@Model.FieldError">
+    <input id="key" class="field__control" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="@copy.Placeholder" value="" aria-invalid="@(hasError ? "true" : null)" aria-describedby="@(hasError ? "key-error" : "key-help")" autofocus="@hasError">
+  </tk-field>
+  <div class="u-cluster">
+    <button class="button button--primary" type="submit">Check and save</button>
+    @if (Model.State == KeyPageState.Replace)
+    {
+      <a class="button button--quiet" href="/settings/api-key">Cancel</a>
+    }
+  </div>
+</form>

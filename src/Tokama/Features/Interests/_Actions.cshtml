@@ -1,0 +1,23 @@
+@model IndexModel
+@* Shown by interests.js when it sends nothing. *@
+<div class="interests__held" tabindex="-1" data-held="signed-out" hidden>
+  <tk-notice kind="warn" block="true" title="You’re signed out.">Your changes are still on this page. Sign in in a new tab, then come back here and save.<tk-notice-actions><a class="button button--sm" href="/signin" target="_blank" rel="noopener">Sign in in a new tab</a></tk-notice-actions></tk-notice>
+</div>
+<div class="interests__held" tabindex="-1" data-held="unreachable" hidden>
+  <tk-notice kind="warn" block="true" title="Tokama can’t be reached.">Your changes are still on this page. Check your connection, then try again.</tk-notice>
+</div>
+<div class="interests__actions">
+  <button class="button button--primary" type="submit">Save</button>
+  @if (Model.CanRestore)
+  {
+    <button class="button button--quiet" type="submit" formaction="/interests?handler=Restore"><tk-icon name="undo" />Restore previous</button>
+  }
+  @if (Model.Document is null)
+  {
+    <button class="button button--quiet u-end" type="submit" formaction="/interests?handler=AsForm">Use the form</button>
+  }
+  else
+  {
+    <button class="button button--quiet u-end" type="submit" formaction="/interests?handler=AsText">Edit as text</button>
+  }
+</div>

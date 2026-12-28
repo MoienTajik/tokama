@@ -1,0 +1,140 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Tokama.Features.Saves.DigestNote;
+using Tokama.Shared.Data;
+using Tokama.Shared.Data.Entities;
+
+namespace Tokama.Features.Saves;
+
+/// <summary>
+/// A page of one list. <c>Any</c> says whether there is a save in either list; <c>Key</c> is the API key's state,
+/// null when none is saved.
+/// </summary>
+public sealed record SavedPage(IReadOnlyList<SavedRow> Rows, int Number, int Last, bool Any, ReaderKey? Key);
+
+/// <summary>What the pages read and change of the saves.</summary>
+public sealed class SavedLibrary(TokamaDbContext db, TimeProvider time, NoteBudget notes, IOptions<SavesOptions> options)
+{
+    public const int PageSize = 50;
+
+    /// <summary>How often one failed note can be asked for again.</summary>
+    public const int MaxRetries = 3;
+
+    private const int _todayMax = 10;
+    private static readonly TimeSpan _firstDigestReach = TimeSpan.FromDays(7);
+
+    /// <summary>Newest first. A page number outside the list gives the nearest page.</summary>
+    public async Task<SavedPage> ListAsync(bool archived, int number, CancellationToken ct)
+    {
+        var list = db.Saves.Where(s => (s.ArchivedAt != null) == archived);
+        var count = await list.CountAsync(ct);
+        var last = Math.Max(1, (count + PageSize - 1) / PageSize);
+        number = Math.Clamp(number, 1, last);
+
+        var rows = await RowsAsync(Newest(list).Skip((number - 1) * PageSize).Take(PageSize), underDigest: false, ct);
+
+        var key = await db.ApiKeys
+            .Select(k => new ReaderKey(k.Status, k.InvalidReason))
+            .SingleOrDefaultAsync(ct);
+
+        return new SavedPage(rows, number, last, count > 0 || await db.Saves.AnyAsync(ct), key);
+    }
+
+    /// <summary>
+    /// The saves of "Saved by you": made after the start of the ok digest before the one on the page, and not after the
+    /// start of that one; the 7 days before it when there is none before. <c>UnderDigest</c> says that the page shows an
+    /// ok digest, so every one of these saves has its note or gets it now.
+    /// </summary>
+    public async Task<(IReadOnlyList<SavedRow> Rows, bool UnderDigest)> TodayAsync(long profileId, CancellationToken ct)
+    {
+        var runs = db.Digests.Where(d => d.ProfileId == profileId).OrderByDescending(d => d.StartedAt).ThenByDescending(d => d.Id);
+        var ok = await runs.Where(d => d.Status == DigestStatus.Ok).Select(d => d.StartedAt).Take(2).ToListAsync(ct);
+        // The page shows the newest ok digest; without any, the newest run.
+        var shown = ok.Count > 0 ? ok[0] : await runs.Select(d => (DateTimeOffset?)d.StartedAt).FirstOrDefaultAsync(ct);
+        if (shown is not { } until)
+        {
+            return ([], false);
+        }
+
+        var after = ok.Count > 1 ? ok[1] : until - _firstDigestReach;
+        var saves = db.Saves.Where(s => s.ArchivedAt == null && s.SavedAt > after && s.SavedAt <= until);
+        return (await RowsAsync(Newest(saves).Take(_todayMax), underDigest: ok.Count > 0, ct), ok.Count > 0);
+    }
+
+    /// <summary>
+    /// Queues a failed note again, while its text is there, the key works and at most <see cref="MaxRetries"/>
+    /// times; otherwise nothing changes. False when there is no such save.
+    /// </summary>
+    public async Task<bool> WriteAgainAsync(long saveId, CancellationToken ct)
+    {
+        DateTimeOffset? now = time.GetUtcNow();
+        // One statement: two clicks cannot queue it twice.
+        var queued = await db.SaveDigestNotes
+            .Where(n => n.SaveId == saveId && n.Status == SaveNoteStatus.Failed && n.Retries < MaxRetries
+                && db.SaveTexts.Any(t => t.SaveId == n.SaveId)
+                // A page can be stale: a press without a working key costs none of the retries.
+                && db.ApiKeys.Any(k => k.Status == ApiKeyStatus.Valid))
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(n => n.Status, SaveNoteStatus.Pending)
+                    .SetProperty(n => n.DueAt, now)
+                    .SetProperty(n => n.LockedUntil, (DateTimeOffset?)null)
+                    .SetProperty(n => n.Attempts, (short)0)
+                    .SetProperty(n => n.ErrorKind, (string?)null)
+                    .SetProperty(n => n.Retries, n => (short)(n.Retries + 1)),
+                ct);
+        return queued > 0 || await db.Saves.AnyAsync(s => s.Id == saveId, ct);
+    }
+
+    /// <summary>False when there is no such save.</summary>
+    public async Task<bool> ArchiveAsync(long saveId, bool archived, CancellationToken ct)
+    {
+        DateTimeOffset? at = archived ? time.GetUtcNow() : null;
+        return await db.Saves
+            .Where(s => s.Id == saveId)
+            .ExecuteUpdateAsync(update => update.SetProperty(s => s.ArchivedAt, at), ct) > 0;
+    }
+
+    /// <summary>Deletes an archived save and its text. False when there is no such save in the archive.</summary>
+    public async Task<bool> DeleteAsync(long saveId, CancellationToken ct) =>
+        await db.Saves.Where(s => s.Id == saveId && s.ArchivedAt != null).ExecuteDeleteAsync(ct) > 0;
+
+    private static IQueryable<Save> Newest(IQueryable<Save> saves) =>
+        saves.OrderByDescending(s => s.SavedAt).ThenByDescending(s => s.Id);
+
+    // underDigest: a save without a note says that it is being written, so it can wait like a pending one.
+    private async Task<List<SavedRow>> RowsAsync(IQueryable<Save> saves, bool underDigest, CancellationToken ct)
+    {
+        var rows = await saves
+            .Select(s => new SavedRow(
+                s.Id, s.Url, s.Title, s.Kind == SaveKind.Video, s.ReadMinutes, s.Truncated,
+                db.SaveTexts.Any(t => t.SaveId == s.Id),
+                db.SaveDigestNotes
+                    .Where(n => n.SaveId == s.Id)
+                    .Select(n => new SavedNote(
+                        n.Status, n.ErrorKind, n.Summary, n.Points, n.Verdict, n.VerdictWhy, n.Retries, n.LockedUntil))
+                    .FirstOrDefault()))
+            .ToListAsync(ct);
+
+        var now = time.GetUtcNow();
+        var waiting = await notes.FreeAsync(ct) == 0 ? WaitingLine(options.Value.NotesPerDay) : null;
+        return
+        [
+            .. rows.Select(row => row.Note switch
+            {
+                // The text was deleted before the note's turn: the row says what the worker is going to store.
+                { Status: SaveNoteStatus.Pending } note when !row.HasText =>
+                    row with { Note = note with { Status = SaveNoteStatus.Failed, ErrorKind = SaveDigestNote.TextRemoved } },
+                { Status: SaveNoteStatus.Pending } note when !(note.LockedUntil > now) => row with { Waiting = waiting },
+                null when underDigest && row.HasText => row with { Waiting = waiting },
+                _ => row,
+            }),
+        ];
+    }
+
+    private static string WaitingLine(int perDay) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Its summary is waiting. Tokama writes up to {perDay} {(perDay == 1 ? "summary" : "summaries")} a day.");
+}

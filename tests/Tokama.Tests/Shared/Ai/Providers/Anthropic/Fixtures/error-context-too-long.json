@@ -1,0 +1,14 @@
+{
+  "status": 400,
+  "headers": {
+    "request-id": "req_test_400c"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "invalid_request_error",
+      "message": "prompt is too long: 1012345 tokens > 1000000 maximum BODY-MARKER-3f9c"
+    },
+    "request_id": "req_test_400c"
+  }
+}

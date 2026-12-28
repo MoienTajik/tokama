@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<rss version="2.0"><channel><title>No dates</title><link>https://nodates.example/</link>
+<item><title>A</title><link>https://nodates.example/a</link><description>Alpha</description></item>
+<item><title>B</title><link>https://nodates.example/b</link><description>Beta</description></item>
+</channel></rss>

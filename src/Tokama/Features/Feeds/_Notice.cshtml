@@ -1,0 +1,34 @@
+@model IndexModel
+@switch (Model.Notice)
+{
+  case FeedNotice.Added when Model.Undone:
+    <tk-notice kind="ok" block="true"><strong>@Model.NoticeTitle</strong> is back in your list.</tk-notice>
+    break;
+  case FeedNotice.Added:
+    <tk-notice kind="ok" block="true">Added <strong>@Model.NoticeTitle</strong>. Its newest posts will be in your next digest.</tk-notice>
+    break;
+  case FeedNotice.Already:
+    <tk-notice kind="info" block="true">You already follow <strong>@Model.NoticeTitle</strong>.</tk-notice>
+    break;
+  case FeedNotice.Removed:
+    <tk-notice kind="ok" block="true">
+      Removed <strong>@Model.NoticeTitle</strong>.
+      <tk-notice-actions>
+        <form method="post" asp-page-handler="undo">
+          <input type="hidden" name="token" value="@Model.UndoToken">
+          @if (Model.BusiestFirst)
+          {
+            <input type="hidden" name="sort" value="busy">
+          }
+          <button class="button button--sm" type="submit">Undo</button>
+        </form>
+      </tk-notice-actions>
+    </tk-notice>
+    break;
+  case FeedNotice.TooLateToUndo:
+    @* An Undo that did nothing. It is never drawn inside the list, whose row has a focus of its own. *@
+    <div tabindex="-1" autofocus>
+      <tk-notice kind="info" block="true">It’s too late to undo that. Add <strong>@Model.NoticeTitle</strong> again to follow it.</tk-notice>
+    </div>
+    break;
+}

@@ -1,0 +1,32 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "JSON Example",
+  "home_page_url": "https://json.example/",
+  "feed_url": "https://json.example/feed.json",
+  "items": [
+    {
+      "id": "1",
+      "url": "https://json.example/1",
+      "title": "One",
+      "content_html": "<p>Hello <b>JSON</b></p>",
+      "summary": "S1",
+      "date_published": "2026-12-21T10:00:00Z",
+      "date_modified": "2026-12-21T11:00:00Z",
+      "authors": [{ "name": "Eve" }]
+    },
+    {
+      "id": 2,
+      "url": "https://json.example/2",
+      "title": "Two <T>",
+      "content_text": "Plain <T> text",
+      "date_published": "2026-12-20T10:00:00+01:00"
+    },
+    {
+      "id": "3",
+      "url": "https://json.example/3",
+      "title": "Three (1.0 author)",
+      "content_html": "<p>Old style</p>",
+      "author": { "name": "Frank" }
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+name: CI
+
+# Runs on GitHub's hosted runners only. No runner of anybody is ever registered for this repo. It uses no secret, and
+# there is no pull_request_target or workflow_run trigger, so a pull request from a fork gets a read-only token and
+# nothing else.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Monday morning (UTC), on main: an advisory for a package can appear in a week in which nothing is pushed.
+  schedule:
+    - cron: "23 5 * * 1"
+
+concurrency:
+  # A new push to a pull request cancels its old run. Every other run has its own group and is never cancelled.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+# "ci-ok" is the only check the ruleset asks for. It needs every other job, so jobs can change without a change to
+# the ruleset. A fork does not run the weekly job.
+jobs:
+  guards:
+    name: Build guards
+    if: github.event_name != 'schedule' || github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before anything is restored or built.
+      - name: Check build-control files
+        run: bash .github/scripts/check-build-files.sh
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      # Directly after the build, before any test code runs; this job runs none.
+      - name: Check the banned-API rule
+        run: bash .github/scripts/check-banned-api.sh
+
+  format:
+    name: Format and packages
+    if: github.event_name != 'schedule' || github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Check for vulnerable packages
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/vulnerable.json"
+          # Exits 0 even with vulnerable packages, hence the parsing. It exits 1 when it cannot list (e.g. not restored);
+          # `|| true` lets the problems check below print why. Empty or non-JSON output fails the step.
+          dotnet list package --vulnerable --include-transitive --no-restore --format json > "$report" || true
+          [ -s "$report" ] || { echo "::error::dotnet list package produced no output"; exit 1; }
+          problems=$(jq '[.. | objects | .problems? // empty | .[]] | length' "$report") || { cat "$report"; exit 1; }
+          if [ "$problems" -ne 0 ]; then
+            echo "::error::dotnet list package reported problems"
+            jq '[.. | objects | .problems? // empty | .[]]' "$report"
+            exit 1
+          fi
+          count=$(jq '[.. | objects | .vulnerabilities? // empty | .[]] | length' "$report") || { cat "$report"; exit 1; }
+          if [ "$count" -ne 0 ]; then
+            echo "::error::Vulnerable NuGet packages found"
+            jq -r '.projects[] | .path as $p | .frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?)
+              | select(.vulnerabilities)
+              | "\($p): \(.id) \(.resolvedVersion) \([.vulnerabilities[] | "\(.severity) \(.advisoryurl)"] | join(", "))"' "$report"
+            exit 1
+          fi
+          echo "No vulnerable packages."
+
+  test:
+    name: Tests (${{ matrix.share }})
+    if: github.event_name != 'schedule' || github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four shares, by namespace. The "Test" step says which tests are in each.
+        share: [digests, books-saves, features, rest]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Read the Playwright version
+        id: playwright
+        run: |
+          version=$(sed -nE 's/.*Include="Microsoft\.Playwright" Version="([0-9A-Za-z.-]+)".*/\1/p' Directory.Packages.props)
+          [ -n "$version" ] || { echo "::error::No Microsoft.Playwright version in Directory.Packages.props"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A cache that a pull request run saves is visible to that pull request only, never to main.
+      - name: Cache the Playwright browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # No --with-deps: the libraries Chromium needs are in GitHub's image, and apt can hang on a slow mirror. A
+      # library that is missing fails the browser tests with its name. Two tries, both inside the step's limit.
+      - name: Install Chromium for Playwright
+        timeout-minutes: 3
+        run: |
+          install() { timeout --kill-after=5s 80s pwsh tests/Tokama.Tests/bin/Release/net10.0/playwright.ps1 install chromium; }
+          install || { echo "::warning::The browser install failed or took over 80 seconds. Trying once more."; install; }
+
+      - name: Test
+        env:
+          SHARE: ${{ matrix.share }}
+        # --no-launch-profile: a launchSettings.json or <project>.run.json in the test project can add a test filter.
+        # Each namespace is written once, here. "features" and "rest" are "not in the others", never a list of their
+        # own, so a new folder cannot be left out. `set -f`: no "*" is expanded.
+        run: |
+          set -f
+          digests="Tokama.Tests.Features.Digests* Tokama.Tests.Features.DigestPage*"
+          books_saves="Tokama.Tests.Features.Books* Tokama.Tests.Features.Saves*"
+          features="Tokama.Tests.Features.*"
+          # The lists are split into words on purpose.
+          # shellcheck disable=SC2206
+          case "$SHARE" in
+            digests) filter=(--filter-namespace $digests) ;;
+            books-saves) filter=(--filter-namespace $books_saves) ;;
+            features) filter=(--filter-namespace $features --filter-not-namespace $digests $books_saves) ;;
+            rest) filter=(--filter-not-namespace $features) ;;
+            *) echo "::error::No tests are named for the share $SHARE"; exit 1 ;;
+          esac
+          dotnet test --no-build -c Release --report-xunit-trx --report-xunit-trx-filename "$SHARE.trx" \
+            --results-directory TestResults --no-launch-profile "${filter[@]}"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.share }}
+          path: TestResults/${{ matrix.share }}.trx
+          if-no-files-found: error
+          # A re-run of a failed share uploads the same name again.
+          overwrite: true
+          retention-days: 7
+
+  guard-tests:
+    name: Guard tests ran
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the results of the four shares
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-results-*
+          path: TestResults
+          merge-multiple: true
+
+      - name: Check that the guard tests ran
+        run: bash .github/scripts/check-guard-tests.sh TestResults 4
+
+  sign-off:
+    name: Sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: bash .github/scripts/check-sign-off.sh "$BASE" "$HEAD"
+
+  ci-ok:
+    name: ci-ok
+    needs: [guards, format, test, guard-tests, sign-off]
+    # always(): a required check that is skipped counts as passed, so this job must run when another one fails.
+    if: always() && (github.event_name != 'schedule' || github.event.repository.fork == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: bash .github/scripts/check-ci-results.sh

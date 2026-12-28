@@ -1,0 +1,6 @@
+/* A light tile in both themes: almost every site icon is made for a light browser tab. */
+.favicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--size-favicon); height: var(--size-favicon); overflow: hidden; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-favicon); background: var(--color-favicon-tile); object-fit: contain; }
+.favicon--letter { background: var(--color-surface-2); color: var(--color-text-muted); font-size: var(--font-size-favicon); font-weight: var(--font-weight-strong); line-height: var(--line-height-tight); }
+.favicon--lg { width: var(--size-favicon-lg); height: var(--size-favicon-lg); border-radius: var(--radius-favicon-lg); }
+.favicon--letter.favicon--lg { font-size: var(--font-size-label); }
+.favicon .favicon__icon { width: 75%; height: 75%; }

@@ -1,0 +1,10 @@
+namespace Tokama.Shared.Web;
+
+/// <summary>
+/// View-data keys a page sets to pick the shell: <c>ViewData[ShellFlags.Moment] = true;</c>.
+/// </summary>
+public static class ShellFlags
+{
+    /// <summary>A moment page (sign-in, first run, empty states, errors): both glows. Independent of who is signed in.</summary>
+    public const string Moment = "Shell.Moment";
+}

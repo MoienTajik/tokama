@@ -1,0 +1,176 @@
+@page "/saved/books"
+@model Tokama.Features.Books.BooksModel
+@using Tokama.Features.Books
+@{
+    ViewData["Title"] = "Saved";
+    var notice = Model.Notice;
+}
+<div class="page">
+  <div class="books">
+    <div class="page__head">
+      <h1>Saved</h1>
+      <p class="page__lead">@BookWords.BooksLead</p>
+    </div>
+    <nav class="tabs" aria-label="Lists">
+      <a class="tabs__link" href="/saved">Saved</a>
+      @if (Model.On)
+      {
+        <a class="tabs__link" href="/saved/next-book">Next book</a>
+      }
+      <a class="tabs__link" href="/saved/books" aria-current="page">Books</a>
+      <a class="tabs__link" href="/saved/archive">Archive</a>
+    </nav>
+    @if (Model.Sent)
+    {
+      <tk-notice kind="ok" block="true">@BookWords.Sending</tk-notice>
+    }
+    @switch (notice?.Kind)
+    {
+      case BookNoticeKind.Writing:
+        <tk-notice kind="info" block="true" title="@notice.Title">@notice.Text</tk-notice>
+        break;
+      case BookNoticeKind.Skipped:
+        <tk-notice kind="info" block="true" title="@notice.Title">
+          @notice.Text
+          <tk-notice-actions>
+            @if (notice.Pieces > 0)
+            {
+              <a class="button button--sm" href="/saved/next-book">@(notice.Pieces == 1 ? "See the 1 piece" : $"See the {notice.Pieces} pieces")</a>
+            }
+            @if (notice.CanLower)
+            {
+              <a class="button button--quiet button--sm" href="/settings/book">Change the minimum</a>
+            }
+          </tk-notice-actions>
+        </tk-notice>
+        break;
+      case BookNoticeKind.Failed:
+        <tk-notice kind="warn" block="true" title="@notice.Title">
+          @notice.Text
+          @if (notice.KeyButton is not null)
+          {
+            <tk-notice-actions><a class="button button--sm" href="/settings/api-key">@notice.KeyButton</a></tk-notice-actions>
+          }
+          else if (notice.CanAsk)
+          {
+            <tk-notice-actions><form method="post" asp-page-handler="write"><button class="button button--sm" type="submit">Try again now</button></form></tk-notice-actions>
+          }
+        </tk-notice>
+        break;
+      case BookNoticeKind.FirstWriting:
+      case BookNoticeKind.NoBook:
+        <div class="empty-state">
+          <tk-mascot />
+          <h2 class="empty-state__title">@notice.Title</h2>
+          <p class="empty-state__reason">@notice.Text</p>
+          @if (notice.Kind == BookNoticeKind.NoBook)
+          {
+            <div class="empty-state__actions">
+              <a class="button" href="/saved/next-book">See what is in it</a>
+            </div>
+          }
+        </div>
+        break;
+    }
+    @if (Model.Books.Count > 0)
+    {
+      <ul class="books__list">
+        @for (var i = 0; i < Model.Books.Count; i++)
+        {
+          var book = Model.Books[i];
+          var newest = i == 0 && Model.Number == 1;
+          <li>
+            <article class="card books__item">
+              <div class="books__item-head">
+                <p class="books__item-when">
+                  @if (newest)
+                  {
+                    <span class="chip chip--ok">New</span>
+                  }
+                  <span>@Model.Date(book.Date)</span>
+                </p>
+                <h2 class="books__item-title" dir="auto">@book.Title</h2>
+                @if (book.Content is { } content)
+                {
+                  <p class="books__meta">
+                    <span>@BookWords.Count(content.Chapters.Count, "chapter", "chapters")</span>
+                    <span>@content.Minutes min</span>
+                    <span>@BookWords.From(book.Saves, book.Picks, book.Filled)</span>
+                    @if (Model.KindleState(book) is { } state)
+                    {
+                      <span>@state</span>
+                    }
+                  </p>
+                  @if (Model.NotSent(book))
+                  {
+                    <p class="field__error"><tk-icon name="circle-x" class="field__icon" /><span>Couldn’t be emailed to your Kindle.</span></p>
+                    @if (Model.OverLimit)
+                    {
+                      <p class="field__error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>You’ve sent 3 books by hand today. Try again tomorrow.</span></p>
+                    }
+                  }
+                  @if (content.LeftOut is { } left)
+                  {
+                    <p class="page__note">@BookWords.LeftOut(left)</p>
+                  }
+                }
+                else
+                {
+                  <p class="page__note">This book can’t be opened.</p>
+                }
+              </div>
+              @if (book.Content is { } opened)
+              {
+                <details class="books__contents" open="@newest">
+                  <summary class="books__contents-summary"><tk-icon name="chevron-down" /><span>Chapters</span></summary>
+                  <ol class="books__contents-list">
+                    @for (var c = 0; c < opened.Chapters.Count; c++)
+                    {
+                      var chapter = opened.Chapters[c];
+                      <li class="books__contents-row"><span class="books__num">@(c + 1)</span><span dir="auto">@chapter.Title</span><span class="books__time">@chapter.Minutes min</span></li>
+                    }
+                  </ol>
+                </details>
+              }
+              <div class="u-cluster">
+                @if (book.Content is not null)
+                {
+                  <a class="@(newest ? "button button--primary" : "button")" href="/saved/books/@book.Id/epub" download><tk-icon name="download" class="button__icon icon--sm" />Download EPUB</a>
+                }
+                @if (Model.NotSent(book))
+                {
+                  <form method="post" asp-page-handler="send">
+                    <input type="hidden" name="id" value="@book.Id">
+                    <button class="button" type="submit" aria-label="Send @book.Title again">Send it again</button>
+                  </form>
+                }
+                <form method="post" asp-page-handler="delete">
+                  <input type="hidden" name="drawn" value="@Model.Drawn">
+                  <input type="hidden" name="id" value="@book.Id">
+                  <button class="@(book.Content is null ? "button" : "button button--quiet")" type="submit" aria-label="Delete @book.Title">Delete</button>
+                </form>
+              </div>
+            </article>
+          </li>
+        }
+      </ul>
+      @if (Model.OffersKindle)
+      {
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+      }
+    }
+    @if (Model.Number > 1 || Model.HasOlder)
+    {
+      <nav class="u-cluster" aria-label="Pages">
+        @if (Model.Number > 1)
+        {
+          <a class="button button--sm" href="@BooksModel.PageHref(Model.Number - 1)">Newer</a>
+        }
+        @if (Model.HasOlder)
+        {
+          <a class="button button--sm" href="@BooksModel.PageHref(Model.Number + 1)">Older</a>
+        }
+      </nav>
+    }
+  </div>
+</div>

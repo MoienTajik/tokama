@@ -1,0 +1,7 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "Trail Post",
+  "home_page_url": "https://trailpost.example/",
+  "feed_url": "https://trailpost.example/feed.json",
+  "items": [{ "id": "1", "content_text": "Hello", "url": "https://trailpost.example/1" }]
+}

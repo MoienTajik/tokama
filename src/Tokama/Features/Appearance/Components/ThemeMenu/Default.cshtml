@@ -1,0 +1,12 @@
+@model Tokama.Features.Appearance.Components.ThemeMenu.ThemeMenuModel
+<button class="button button--quiet appearance__toggle" type="button" popovertarget="appearance-menu" aria-label="Theme: @Model.Current.Label" title="Theme"><tk-icon name="@Model.Current.Icon" /></button>
+<div class="appearance__menu" id="appearance-menu" popover>
+  <form class="appearance__form" method="post" action="/theme" asp-antiforgery="true">
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl">
+    @foreach (var choice in Model.Choices)
+    {
+      var current = choice == Model.Current;
+      <button class="appearance__item" type="submit" name="theme" value="@choice.Name" aria-pressed="@(current ? "true" : "false")"><tk-icon name="@choice.Icon" /><span>@choice.Label</span>@if (current){<tk-icon name="check" class="appearance__check" />}</button>
+    }
+  </form>
+</div>

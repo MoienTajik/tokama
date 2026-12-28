@@ -1,0 +1,411 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Tokama.Features.Updates;
+using Tokama.Shared.Data.Entities;
+using Tokama.Shared.GitHub;
+using Tokama.Shared.Versioning;
+using Tokama.Tests.Infrastructure;
+
+namespace Tokama.Tests.Features.Updates;
+
+/// <summary>
+/// The check for a new version against a server on this machine: the app's own client, with every request sent there
+/// instead of to GitHub.
+/// </summary>
+public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncLifetime
+{
+    private const string _latestPath = "/repos/MojtabaTajik/tokama/releases/latest";
+
+    private static readonly DateTimeOffset _start = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+
+    private readonly List<Dictionary<string, string>> _headers = [];
+    private readonly List<(HttpMethod Method, Uri Uri)> _asked = [];
+    private Func<HttpContext, Task> _respond = context => Json(context, Release());
+    private LocalHttpServer _server = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _server = await LocalHttpServer.StartAsync(app => app.Run(context =>
+        {
+            lock (_headers)
+            {
+                _headers.Add(context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase));
+            }
+
+            return context.Request.Path == _latestPath ? _respond(context) : Json(context, Release("v9.9.9"));
+        }));
+        await ChangeRowAsync(row =>
+        {
+            row.RunningVersion = row.PreviousVersion = row.LatestVersion = row.LatestNotes = null;
+            row.AskedAt = row.AnsweredAt = row.FailedAt = row.LatestPublishedAt = null;
+            row.CheckEnabled = true;
+        });
+    }
+
+    public async ValueTask DisposeAsync() => await _server.DisposeAsync();
+
+    [Fact]
+    public async Task The_request_goes_to_the_one_address_and_says_nothing_about_this_copy()
+    {
+        _respond = context =>
+        {
+            context.Response.Headers.SetCookie = "seen=1; Path=/";
+            return Json(context, Release());
+        };
+        await using var factory = App();
+        using var activity = new Activity("a-request-of-the-app").Start();
+
+        await RunAsync(factory);
+        factory.Clock.Advance(TimeSpan.FromDays(1));
+        await RunAsync(factory);
+
+        Assert.Equal(2, _asked.Count);
+        Assert.All(_asked, asked => Assert.Equal(
+            (HttpMethod.Get, "https://api.github.com/repos/MojtabaTajik/tokama/releases/latest"),
+            (asked.Method, asked.Uri.AbsoluteUri)));
+        // Exactly these, the second time too: no cookie, no trace header, no version and no id.
+        Assert.All(_headers, headers =>
+        {
+            Assert.Equal(
+                ["Accept", "Host", "User-Agent", "X-GitHub-Api-Version"],
+                headers.Keys.Order(StringComparer.OrdinalIgnoreCase));
+            Assert.Equal("tokama", headers["User-Agent"]);
+            Assert.Equal("application/vnd.github+json", headers["Accept"]);
+            Assert.Equal("2022-11-28", headers["X-GitHub-Api-Version"]);
+        });
+        using var client = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(GitHubReleases.HttpClientName);
+        Assert.Equal(TimeSpan.FromSeconds(10), client.Timeout);
+    }
+
+    [Fact]
+    public async Task A_good_answer_is_stored_and_clears_the_last_failure()
+    {
+        await ChangeRowAsync(row => row.FailedAt = _start.AddDays(-1));
+        _respond = context => Json(context, Release(published: "2026-12-20T10:30:00+02:00", notes: "Faster."));
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        var row = await RowAsync();
+        Assert.Equal("1.5.0", row.LatestVersion);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero), row.LatestPublishedAt);
+        Assert.Equal("Faster.", row.LatestNotes);
+        Assert.Equal(_start, row.AnsweredAt);
+        Assert.Null(row.FailedAt);
+    }
+
+    public static TheoryData<string?, string> Notes() => new()
+    {
+        { null, "" },
+        { "one\r\ntwo\nthree\rfour\tfive", "one\ntwo\nthreefour five" },
+        { "a\0b\u0007c\u001bd\u007fe\u009ff", "abcdef" },
+        { "\u061Ca\u200Eb\u200Fc\u202Ad\u202Ee\u2066f\u2069g", "abcdefg" },
+        { "<script>x</script> [a](https://example.com)", "<script>x</script> [a](https://example.com)" },
+        { new string('a', 4001), new string('a', 4000) },
+        { new string('a', 3998) + "\U0001F389z", new string('a', 3998) + "\U0001F389" },
+        { new string('a', 3999) + "\U0001F389z", new string('a', 3999) },
+    };
+
+    [Theory]
+    [MemberData(nameof(Notes), DisableDiscoveryEnumeration = true)]
+    public async Task The_notes_are_stored_as_short_plain_text(string? sent, string stored)
+    {
+        _respond = context => Json(context, Release(notes: sent));
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        Assert.Equal(stored, (await RowAsync()).LatestNotes);
+    }
+
+    [Theory]
+    [InlineData("tag v1.5")]
+    [InlineData("tag 1.5.0")]
+    [InlineData("tag v1.5.0-rc1")]
+    [InlineData("tag v01.5.0")]
+    [InlineData("draft")]
+    [InlineData("prerelease")]
+    [InlineData("no draft field")]
+    [InlineData("no date")]
+    [InlineData("a date that is none")]
+    [InlineData("notes that are no text")]
+    [InlineData("half a character")]
+    [InlineData("not JSON")]
+    [InlineData("a list")]
+    [InlineData("201")]
+    [InlineData("301")]
+    [InlineData("302")]
+    [InlineData("403")]
+    [InlineData("404")]
+    [InlineData("429")]
+    [InlineData("500")]
+    [InlineData("over 64 KB")]
+    [InlineData("too slow")]
+    [InlineData("cut off")]
+    public async Task Any_other_answer_is_dropped_whole(string answer)
+    {
+        const string marker = "text-of-the-answer";
+        var answeredAt = _start.AddDays(-2);
+        await ChangeRowAsync(row =>
+        {
+            row.LatestVersion = "1.4.9";
+            row.LatestNotes = "old";
+            row.LatestPublishedAt = answeredAt;
+            row.AnsweredAt = answeredAt;
+        });
+        var good = Release(notes: marker);
+        _respond = context => answer switch
+        {
+            "tag v1.5" => Json(context, Release("v1.5", notes: marker)),
+            "tag 1.5.0" => Json(context, Release("1.5.0", notes: marker)),
+            "tag v1.5.0-rc1" => Json(context, Release("v1.5.0-rc1", notes: marker)),
+            "tag v01.5.0" => Json(context, Release("v01.5.0", notes: marker)),
+            "draft" => Json(context, good.Replace("\"draft\":false", "\"draft\":true", StringComparison.Ordinal)),
+            "prerelease" => Json(context, good.Replace("\"prerelease\":false", "\"prerelease\":true", StringComparison.Ordinal)),
+            "no draft field" => Json(context, good.Replace("\"draft\":false,", "", StringComparison.Ordinal)),
+            "no date" => Json(context, Release(published: null, notes: marker)),
+            "a date that is none" => Json(context, Release(published: marker, notes: marker)),
+            "notes that are no text" => Json(context, good.Replace($"\"{marker}\"", "5", StringComparison.Ordinal)),
+            "half a character" => Json(context, good.Replace(marker, marker + "\\ud800", StringComparison.Ordinal)),
+            "not JSON" => Json(context, marker),
+            "a list" => Json(context, $"[{good}]"),
+            "over 64 KB" => Json(context, good + new string(' ', 64 * 1024)),
+            "too slow" => Task.Delay(TimeSpan.FromSeconds(5), context.RequestAborted),
+            "cut off" => CutOff(context, good),
+            "301" or "302" => Redirect(context, int.Parse(answer, CultureInfo.InvariantCulture), good),
+            _ => Json(context, good, int.Parse(answer, CultureInfo.InvariantCulture)),
+        };
+        await using var factory = App(answer == "too slow" ? TimeSpan.FromMilliseconds(500) : null);
+
+        await RunAsync(factory);
+
+        var row = await RowAsync();
+        Assert.Equal(("1.4.9", "old", answeredAt, answeredAt), (row.LatestVersion, row.LatestNotes, row.LatestPublishedAt, row.AnsweredAt));
+        Assert.Equal(_start, row.FailedAt);
+        // One request: a redirect is not followed.
+        Assert.Equal(1, _server.Requests);
+        var line = Assert.Single(factory.Logs.Lines, l => l.Contains("new version", StringComparison.Ordinal));
+        Assert.DoesNotContain(marker, line, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-23 * 60 - 59, false)]
+    [InlineData(-24 * 60, true)]
+    [InlineData(1, false)]
+    [InlineData(60, true)] // the clock was wrong
+    public async Task It_asks_at_most_once_a_day(int askedMinutesFromNow, bool asks)
+    {
+        await ChangeRowAsync(row => row.AskedAt = _start.AddMinutes(askedMinutesFromNow));
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        Assert.Equal(asks ? 1 : 0, _server.Requests);
+    }
+
+    [Fact]
+    public async Task Rounds_at_the_same_time_make_one_request()
+    {
+        await using var factory = App();
+        _ = factory.Services;
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => RunAsync(factory), Ct)));
+
+        Assert.Equal(1, _server.Requests);
+    }
+
+    [Fact]
+    public async Task A_stop_during_the_request_counts_as_the_days_request()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _respond = async context =>
+        {
+            await stop.CancelAsync();
+            await Task.Delay(TimeSpan.FromSeconds(5), context.RequestAborted);
+        };
+        await using (var factory = App())
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(factory, stop.Token));
+        }
+
+        await using var restarted = App();
+        await RunAsync(restarted);
+
+        Assert.Equal(1, _server.Requests);
+        Assert.Null((await RowAsync()).FailedAt);
+    }
+
+    [Fact]
+    public async Task Off_means_no_request_and_on_again_no_second_one()
+    {
+        await ChangeRowAsync(row => row.CheckEnabled = false);
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        Assert.Equal(0, _server.Requests);
+        // The version is remembered all the same.
+        Assert.Equal("1.4.2", (await RowAsync()).RunningVersion);
+
+        await ChangeRowAsync(row => row.CheckEnabled = true);
+        await RunAsync(factory);
+        await ChangeRowAsync(row => row.CheckEnabled = false);
+        await RunAsync(factory);
+        await ChangeRowAsync(row => row.CheckEnabled = true);
+        await RunAsync(factory);
+
+        Assert.Equal(1, _server.Requests);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(500)]
+    public async Task An_answer_that_comes_after_switching_off_is_dropped(int status)
+    {
+        _respond = async context =>
+        {
+            await ChangeRowAsync(row => row.CheckEnabled = false);
+            await Json(context, Release(), status);
+        };
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        var row = await RowAsync();
+        Assert.Equal((null, null, null, null), (row.LatestVersion, row.LatestNotes, row.AnsweredAt, row.FailedAt));
+    }
+
+    [Fact]
+    public async Task A_build_nobody_released_neither_asks_nor_is_remembered()
+    {
+        await ChangeRowAsync(row => row.RunningVersion = "1.4.2");
+        await using var factory = App(version: "0.0.0");
+
+        await RunAsync(factory);
+
+        var row = await RowAsync();
+        Assert.Equal(("1.4.2", null, null), (row.RunningVersion, row.PreviousVersion, row.AskedAt));
+        Assert.Equal(0, _server.Requests);
+    }
+
+    [Fact]
+    public async Task The_version_before_is_remembered_from_update_to_update()
+    {
+        (string Runs, string? Before)[] starts =
+        [
+            ("1.4.2", null), ("1.4.2", null), ("1.5.0", "1.4.2"), ("1.5.0", "1.4.2"), ("1.6.0", "1.5.0"), ("1.5.0", "1.6.0"),
+        ];
+
+        foreach (var (runs, before) in starts)
+        {
+            await using var factory = App(version: runs);
+            await RunAsync(factory);
+
+            var row = await RowAsync();
+            Assert.Equal((runs, before), (row.RunningVersion, row.PreviousVersion));
+        }
+    }
+
+    [Fact]
+    public async Task The_worker_checks_when_the_app_starts()
+    {
+        using var host = TestHosts.BuildDigest(db.ConnectionString, configure: builder =>
+        {
+            TestHosts.KeepWorkers(builder.Services, typeof(UpdateWorker));
+            ToTheServer(builder.Services, "1.4.2", null);
+        });
+
+        await host.StartAsync(Ct);
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        patience.CancelAfter(TimeSpan.FromSeconds(30));
+        while ((await RowAsync()).AnsweredAt is null)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50), patience.Token);
+        }
+
+        await host.StopAsync(Ct);
+        Assert.Equal("1.5.0", (await RowAsync()).LatestVersion);
+    }
+
+    private static string Release(string tag = "v1.5.0", string? published = "2026-12-20T08:30:00Z", string? notes = "") =>
+        JsonSerializer.Serialize(new { tag_name = tag, draft = false, prerelease = false, published_at = published, body = notes });
+
+    private static Task Json(HttpContext context, string body, int status = 200)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "application/json";
+        return context.Response.WriteAsync(body, Encoding.UTF8, context.RequestAborted);
+    }
+
+    private static Task Redirect(HttpContext context, int status, string body)
+    {
+        context.Response.Headers.Location = "/elsewhere";
+        return Json(context, body, status);
+    }
+
+    private static async Task CutOff(HttpContext context, string body)
+    {
+        context.Response.ContentLength = body.Length + 100;
+        await context.Response.WriteAsync(body, context.RequestAborted);
+        await context.Response.Body.FlushAsync(context.RequestAborted);
+        context.Abort();
+    }
+
+    private TokamaWebFactory App(TimeSpan? timeout = null, string version = "1.4.2") =>
+        new(db.ConnectionString, testServices: services => ToTheServer(services, version, timeout));
+
+    // Both together: a test build with a released version must never have the real address in reach.
+    private void ToTheServer(IServiceCollection services, string version, TimeSpan? timeout)
+    {
+        services.AddSingleton(AppVersion.Parse(version)!);
+        var client = services.AddHttpClient(GitHubReleases.HttpClientName)
+            .AddHttpMessageHandler(() => new ToServer(_server, _asked));
+        if (timeout is { } shorter)
+        {
+            client.ConfigureHttpClient(c => c.Timeout = shorter);
+        }
+    }
+
+    private static async Task RunAsync(TokamaWebFactory factory, CancellationToken? ct = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<UpdateCheck>().RunAsync(ct ?? Ct);
+    }
+
+    private async Task<UpdateState> RowAsync()
+    {
+        await using var context = db.NewContext();
+        return await context.UpdateStates.SingleAsync(Ct);
+    }
+
+    private async Task ChangeRowAsync(Action<UpdateState> change)
+    {
+        await using var context = db.NewContext();
+        change(await context.UpdateStates.SingleAsync(Ct));
+        await context.SaveChangesAsync(Ct);
+    }
+
+    /// <summary>In front of the app's own handler: notes where the request wanted to go and sends it here.</summary>
+    private sealed class ToServer(LocalHttpServer server, List<(HttpMethod, Uri)> asked) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (asked)
+            {
+                asked.Add((request.Method, request.RequestUri!));
+            }
+
+            request.RequestUri = server.Url(request.RequestUri!.PathAndQuery);
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+}

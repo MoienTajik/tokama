@@ -1,0 +1,2 @@
+/* A plain list with hairlines (feeds, earlier picks, settings summaries). */
+.rows { display: flex; flex-direction: column; border-top: var(--border-width) solid var(--color-border); }

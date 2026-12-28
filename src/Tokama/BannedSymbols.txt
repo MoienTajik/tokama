@@ -1,0 +1,43 @@
+P:System.DateTime.Now;Inject TimeProvider
+P:System.DateTime.UtcNow;Inject TimeProvider
+P:System.DateTime.Today;Inject TimeProvider
+P:System.DateTimeOffset.Now;Inject TimeProvider
+P:System.DateTimeOffset.UtcNow;Inject TimeProvider
+M:System.Net.Http.HttpClient.#ctor;Use IHttpClientFactory; user-supplied URLs go through SafeHttpClient
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler);Use IHttpClientFactory; user-supplied URLs go through SafeHttpClient
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler,System.Boolean);Use IHttpClientFactory; user-supplied URLs go through SafeHttpClient
+M:System.Xml.Linq.XDocument.Load(System.String);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.Linq.XDocument.Load(System.String,System.Xml.Linq.LoadOptions);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.Linq.XElement.Load(System.String);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.Linq.XElement.Load(System.String,System.Xml.Linq.LoadOptions);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XmlReader.Create(System.String);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings,System.Xml.XmlParserContext);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XmlDocument.Load(System.String);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XPath.XPathDocument.#ctor(System.String);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+M:System.Xml.XPath.XPathDocument.#ctor(System.String,System.Xml.XmlSpace);Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+T:System.Xml.XmlUrlResolver;Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+T:System.Xml.XmlTextReader;Fetches the URL itself. Read bytes through SafeHttpClient, then parse from a Stream with XmlResolver = null
+T:System.Xml.Xsl.XslCompiledTransform;Its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:System.Xml.Schema.XmlSchemaSet;Its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:System.Data.DataSet;Its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:System.Data.DataTable;Its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:System.Xml.Xsl.XslTransform;Obsolete, and its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:System.Xml.Schema.XmlSchemaCollection;Obsolete, and its URL overloads fetch the URL themselves. Tokama does not use this type; ask for a decision before removing the ban
+T:NodaTime.SystemClock;Inject TimeProvider. NodaTime is for schedule math only (Shared/Scheduling)
+P:NodaTime.DateTimeZoneProviders.Bcl;Use ScheduleMath: time zones come from NodaTime's bundled TZDB
+P:System.TimeZoneInfo.Local;Use ScheduleMath: time zones come from NodaTime's bundled TZDB
+M:System.TimeZoneInfo.FindSystemTimeZoneById(System.String);Use ScheduleMath: time zones come from NodaTime's bundled TZDB
+M:System.TimeZoneInfo.TryFindSystemTimeZoneById(System.String,System.TimeZoneInfo@);Use ScheduleMath: time zones come from NodaTime's bundled TZDB
+M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder.EnableSensitiveDataLogging(System.Boolean);Writes parameter and row values into logs and exception messages
+M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`1.EnableSensitiveDataLogging(System.Boolean);Writes parameter and row values into logs and exception messages
+M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder.EnableDetailedErrors(System.Boolean);Writes row values into exception messages
+M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`1.EnableDetailedErrors(System.Boolean);Writes row values into exception messages
+M:Npgsql.NpgsqlDataSourceBuilder.EnableParameterLogging(System.Boolean);Writes SQL parameter values into logs
+M:Npgsql.NpgsqlSlimDataSourceBuilder.EnableParameterLogging(System.Boolean);Writes SQL parameter values into logs
+M:Npgsql.NpgsqlLoggingConfiguration.InitializeLogging(Microsoft.Extensions.Logging.ILoggerFactory,System.Boolean);Its second argument turns on parameter logging for the whole process; logging is set on the data source
+M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder);No code reads a forwarding header, except RequestScheme for the Secure flag and the cookie names: the client address is the connection's address.
+M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder,Microsoft.AspNetCore.Builder.ForwardedHeadersOptions);No code reads a forwarding header, except RequestScheme for the Secure flag and the cookie names: the client address is the connection's address.
+T:System.Net.HttpListener;Tokama listens only through Kestrel, set up in TokamaHost. Ask for a decision before removing the ban
+T:System.Net.Sockets.TcpListener;Tokama listens only through Kestrel, set up in TokamaHost. Ask for a decision before removing the ban
+T:MailKit.ProtocolLogger;Writes the mail password into its log

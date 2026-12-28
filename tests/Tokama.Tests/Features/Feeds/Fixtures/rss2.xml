@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Slow Miles</title>
+    <atom:link href="https://self.example/feed.xml" rel="self" type="application/rss+xml"/>
+    <link>https://slowmiles.example/</link>
+    <description>Running notes</description>
+    <item><title>First post</title><link>https://slowmiles.example/1</link></item>
+  </channel>
+</rss>

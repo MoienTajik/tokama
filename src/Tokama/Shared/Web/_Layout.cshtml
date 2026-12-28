@@ -1,0 +1,41 @@
+@using Tokama.Shared.Auth
+@using Tokama.Shared.Web.Components.Nav
+@using Tokama.Shared.Web.Styling
+@inject StyleBundle Styles
+@inject ICurrentUser CurrentUser
+@inject NavLinks Nav
+<!DOCTYPE html>
+<html lang="en" data-theme="@ThemeCookie.Read(Context.Request, Styles)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>@(ViewData["Title"] is string t ? $"{t} · Tokama" : "Tokama")</title>
+  <link rel="preload" href="/_content/Tokama/shared/fonts/inter-variable-4.1.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="@Styles.Href">
+  <link rel="icon" href="/_content/Tokama/shared/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/_content/Tokama/shared/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/_content/Tokama/shared/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Tokama">
+</head>
+@{
+    var signedIn = CurrentUser.IsAuthenticated;
+}
+<body class="shell@(ViewData[ShellFlags.Moment] is true ? " shell--moment" : "")@(signedIn ? " shell--tabbar" : "")">
+  <header class="shell__header">
+    <div class="shell__bar">
+      <partial name="/Shared/Web/Components/Logo/_Logo.cshtml" model="@(HomeLink.For(Nav, signedIn)?.Href ?? "/")" />
+      @if (signedIn)
+      {
+        <tk-nav area="Main" />
+      }
+      <div class="shell__end@(signedIn ? " shell__end--nav" : "")">
+        <tk-slot name="layout.header-end" />
+      </div>
+    </div>
+  </header>
+  <tk-slot name="layout.banner" />
+  <main class="shell__main">
+    @RenderBody()
+  </main>
+</body>
+</html>

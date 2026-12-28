@@ -1,0 +1,2 @@
+/* The textured head, an image file. Only where a page has no content of its own; one per screen. */
+.mascot { display: block; flex: none; width: var(--size-mascot); height: auto; }

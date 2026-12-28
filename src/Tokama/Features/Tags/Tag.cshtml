@@ -1,0 +1,74 @@
+@page "/feeds/tags/{key}"
+@model Tokama.Features.Tags.TagModel
+@{
+    ViewData["Title"] = Model.Entry.Label;
+    var fresh = Model.Feeds.Count(f => f.New);
+}
+<div class="page page--form">
+  <div class="page__head">
+    <h1>@Model.Entry.Label</h1>
+    <p class="page__lead">@Model.Entry.Description</p>
+  </div>
+  @if (Model.Refusal is not null)
+  {
+    <div tabindex="-1" autofocus>
+      <tk-notice kind="danger" block="true">@Model.Refusal</tk-notice>
+    </div>
+  }
+  @if (Model.Added > 0)
+  {
+    <tk-notice kind="ok" block="true">Added @Model.Added @(Model.Added == 1 ? "feed. Tokama is reading it" : "feeds. Tokama is reading them") for the first time.</tk-notice>
+  }
+  @if (fresh > 0)
+  {
+    <form method="post" asp-page-handler="addNew" class="notice notice--block">
+      <tk-icon name="info" class="notice__icon" />
+      <div class="notice__body">
+        <p class="notice__title">@fresh new @(fresh == 1 ? "feed" : "feeds") in @Model.Entry.Label</p>
+        <div class="notice__text">@(fresh == 1 ? "It" : "They") came with the last update of Tokama. Your own feeds didn’t change.</div>
+        <div class="notice__actions">
+          <button class="button button--primary" type="submit">@(fresh == 1 ? "Add it" : fresh == 2 ? "Add both" : $"Add all {fresh}")</button>
+        </div>
+      </div>
+    </form>
+  }
+  <ul class="rows">
+    @foreach (var feed in Model.Feeds)
+    {
+      <li class="row">
+        <div class="row__main">
+          <span class="row__title">@feed.Title</span>
+          @if (feed.New || feed.Host is not null)
+          {
+            <p class="row__meta">
+              @if (feed.New)
+              {
+                <span class="chip chip--ok">New</span>
+              }
+              @if (feed.Host is not null)
+              {
+                <span>@feed.Host</span>
+              }
+            </p>
+          }
+        </div>
+        <div class="row__end">
+          @if (feed.InFeeds)
+          {
+            <span class="u-muted">In your feeds</span>
+          }
+          else
+          {
+            <form method="post" asp-page-handler="add">
+              <input type="hidden" name="feed" value="@feed.Url">
+              <button class="button button--sm" type="submit" aria-label="Add @feed.Title"><tk-icon name="plus" class="button__icon icon--sm" />Add</button>
+            </form>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+  <div class="u-cluster">
+    <a class="button button--quiet" href="/feeds">Back to feeds</a>
+  </div>
+</div>

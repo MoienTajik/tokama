@@ -1,0 +1,3 @@
+@* The model is the extra class of the notice. feedback.js shows it, with the one text that is true. *@
+@model string?
+<div class="notice notice--danger @Model" role="alert" data-feedback-error hidden><tk-icon name="circle-x" class="notice__icon" /><div class="notice__body"><p class="notice__text" data-feedback-failed>Couldn’t save that. Try again.</p><p class="notice__text" data-feedback-signed-out hidden>You’re signed out, so that wasn’t saved. <a href="/signin?returnUrl=%2Ftoday">Sign&nbsp;in&nbsp;again</a></p></div></div>

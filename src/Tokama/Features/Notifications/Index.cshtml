@@ -1,0 +1,55 @@
+@page "/settings/notifications"
+@model IndexModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "Email";
+}
+<div class="page__head">
+  <h1>Email</h1>
+  <p class="page__lead">@(Model.Account is null ? "Tokama can email you when a digest or your weekly book is ready, through a mail account of your own. It’s optional: everything is in the app too." : "Tokama emails you through a mail account of your own.")</p>
+</div>
+@if (Model.NoticeText is not null)
+{
+  <tk-notice kind="ok" block="true">@Model.NoticeText</tk-notice>
+}
+@if (Model.JustSent)
+{
+  <tk-notice kind="ok" block="true">Sent. Look for “A test from Tokama” at <strong class="u-break">@Model.Account!.ToAddress</strong>. Not there in a minute? Check the junk folder.</tk-notice>
+}
+@if (Model.Disconnected)
+{
+  <tk-notice kind="ok" block="true">Disconnected. Tokama removed the mail password and sends no email.@(Model.BooksStopped ? " Your books no longer go to your Kindle either." : "")</tk-notice>
+}
+@if (Model.Form is not null || Model.Account is null)
+{
+  <partial name="_Choices" model="Model" />
+}
+@if (Model.TestError is not null)
+{
+  <tk-notice kind="danger" block="true" title="The test email wasn’t sent"><span class="u-break">@Model.TestError</span></tk-notice>
+}
+@if (Model.Failing is not null)
+{
+  <tk-notice kind="warn" block="true" title="The last email couldn’t be sent">@Model.Failing</tk-notice>
+}
+@if (Model.Form is not null)
+{
+  <partial name="_MailForm" model="Model" />
+}
+else
+{
+  if (Model.Account is not null)
+  {
+    <partial name="_MailAccount" model="Model" />
+  }
+  @* An explicit target: after a failed test the address of the page names the test handler. *@
+  <form method="post" action="/settings/notifications" asp-antiforgery="true" class="page__section">
+    <h2>What Tokama sends</h2>
+    <label class="check"><input class="check__input" type="checkbox" name="digestReady" value="true" checked="@(Model.Account is not null && Model.DigestReady)" disabled="@(Model.Account is null)"><span class="check__text"><span>@Model.Words.Label</span><span class="check__help">@(Model.Account is null ? "Choose a mail account first." : Model.Words.Help)</span></span></label>
+    @if (Model.Account is not null)
+    {
+      <p class="page__note">Whatever you choose here, Tokama still emails you if your API key stops working or your digests keep failing.</p>
+      <div class="u-cluster"><button class="button button--primary" type="submit">Save</button></div>
+    }
+  </form>
+}

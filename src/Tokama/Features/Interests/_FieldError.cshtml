@@ -1,0 +1,6 @@
+@model (string Id, string? Text, string Class)
+@* The error of a tab or a topic, which have no tk-field around them. *@
+@if (Model.Text is not null)
+{
+  <p class="field__error @Model.Class" id="@(Model.Id)-error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@Model.Text</span></p>
+}

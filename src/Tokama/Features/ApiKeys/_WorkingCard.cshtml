@@ -1,0 +1,42 @@
+@model IndexModel
+@{
+    var key = Model.Data.Key!;
+    var vendor = Model.Copy.Vendor;
+    var foot = ViewData["foot"] is true;
+}
+<section class="card">
+  <div class="api-keys__saved">
+    <span class="api-keys__badge"><tk-icon name="check" /></span>
+    <div>
+      <h2 class="card__title">Your key is working</h2>
+      <p class="u-muted">@Model.Copy.Product key ending in <span class="u-nowrap">…@key.Last4</span></p>
+    </div>
+  </div>
+  <ul class="api-keys__facts">
+    @if (Model.Data.LastUsed is { } used)
+    {
+      <li>Last used @Model.When(used), for your digest.</li>
+    }
+    else if (Model.JustSaved)
+    {
+      <li>Checked with @vendor @Model.When(key.CheckedAt). Your next digest uses it.</li>
+    }
+    else
+    {
+      <li>Checked with @vendor @Model.When(key.CheckedAt).</li>
+    }
+    <li>Digests are ranked with @Model.ModelName(key.Model). That is the model name on your @vendor bill.</li>
+    @if (Model.SpendLine is { } spend)
+    {
+      <li>@spend</li>
+    }
+    <tk-slot name="api-key.spend" />
+  </ul>
+  @if (foot)
+  {
+    <div class="card__foot">
+      <a class="button" href="/settings/api-key?replace=1">Replace key</a>
+      <a class="button button--danger" href="/settings/api-key?delete=1">Delete key</a>
+    </div>
+  }
+</section>

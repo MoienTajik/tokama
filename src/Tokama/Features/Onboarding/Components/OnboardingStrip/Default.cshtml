@@ -1,0 +1,35 @@
+@model Tokama.Features.Onboarding.SetupStrip
+<aside class="onboarding" aria-label="Setup">
+  <div class="onboarding__strip@(Model.Next is not null ? " onboarding__strip--next" : "")">
+    <div class="onboarding__welcome">
+      <p class="onboarding__title">@Model.Title</p>
+      <p class="page__note">@Model.Help</p>
+    </div>
+    <ol class="onboarding__steps">
+      @for (var i = 0; i < Model.Steps.Count; i++)
+      {
+        var step = Model.Steps[i];
+        var mark = step.Done ? " onboarding__step--done" : step.Here ? " onboarding__step--now" : "";
+        <li class="onboarding__step@(mark)" aria-current="@(step.Here ? "step" : null)">
+          @* The dot and the label are hidden from screen readers: a phone shows no labels, and the names would be lost. *@
+          <span class="u-visually-hidden">@(step.Done ? $"{step.Name}, done" : step.Name)</span>
+          <span class="onboarding__dot" aria-hidden="true">
+            @if (step.Done)
+            {
+              <tk-icon name="check" class="icon--sm" />
+            }
+            else
+            {
+              @(i + 1)
+            }
+          </span>
+          <span class="onboarding__label" aria-hidden="true">@step.Name</span>
+        </li>
+      }
+    </ol>
+    @if (Model.Next is not null)
+    {
+      <a class="button button--primary button--block-phone" href="@Model.Next">@(Model.AllDone ? "Go to Today" : "Continue")</a>
+    }
+  </div>
+</aside>

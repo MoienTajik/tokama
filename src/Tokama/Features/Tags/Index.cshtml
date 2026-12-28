@@ -1,0 +1,25 @@
+@page "/feeds/tags"
+@model Tokama.Features.Tags.IndexModel
+@{
+    ViewData["Title"] = "Tags";
+}
+<div class="page">
+  <div class="page__head">
+    <h1>Tags</h1>
+    <p class="page__lead">Choose a tag and Tokama adds its feeds to yours. Unticking it later leaves them there.</p>
+  </div>
+  @if (Model.Refusal is not null)
+  {
+    <div tabindex="-1" autofocus>
+      <tk-notice kind="danger" block="true">@Model.Refusal</tk-notice>
+    </div>
+  }
+  @if (Model.Picker.Tags.Count == 0)
+  {
+    <p class="u-muted">Tokama has no tags yet.</p>
+  }
+  else
+  {
+    <partial name="/Features/Tags/_Picker.cshtml" model="Model.Picker" />
+  }
+</div>

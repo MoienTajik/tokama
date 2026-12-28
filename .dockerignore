@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.git/
+.worktrees/
+.claude/
+tests/
+docs/
+*.md

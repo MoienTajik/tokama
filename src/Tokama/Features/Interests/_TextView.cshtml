@@ -1,0 +1,62 @@
+@model IndexModel
+<div class="interests__layout">
+  <aside class="interests__aside">
+    @if (Model.NeverSaved && !Model.Refused)
+    {
+      <partial name="/Features/Interests/_Starter.cshtml" />
+    }
+
+    @if (!Model.NeverSaved && Model.Offered.Count > 0)
+    {
+      <section class="card">
+        <h2 class="card__title">Topics for your tags</h2>
+        <p class="u-muted">Add a ready-made block for one of your tags. Nothing is saved until you press Save.</p>
+        <div class="u-cluster">
+          @foreach (var tag in Model.Offered)
+          {
+            <button class="button button--sm" type="submit" form="interests-form" formaction="/interests?handler=AddTopics" name="key" value="@tag.Key">Add @tag.Label</button>
+          }
+        </div>
+      </section>
+    }
+
+    <div class="interests__help-fold">
+      <details class="disclosure" open="@Model.HelpOpen">
+        <summary class="disclosure__summary"><span>How to write your interests</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+        <div class="disclosure__body">
+          <partial name="/Features/Interests/_Guide.cshtml" />
+        </div>
+      </details>
+    </div>
+    <section class="card interests__help-rail">
+      <h2 class="card__title">How to write your interests</h2>
+      <partial name="/Features/Interests/_Guide.cshtml" />
+    </section>
+  </aside>
+
+  <form id="interests-form" method="post" action="/interests" asp-antiforgery="true" class="interests__form u-action-bar" data-unsaved="@(Model.Unsaved ? "true" : null)">
+    <input type="hidden" name="view" value="text">
+    <input type="hidden" name="base" value="@Model.Base">
+    @if (Model.AskRestore)
+    {
+      <input type="hidden" name="discard" value="true">
+    }
+    @if (Model.Asked is { } asked)
+    {
+      <input type="hidden" name="asked" value="@asked">
+    }
+    @if (Model.CantShow)
+    {
+      <div class="interests__result" tabindex="-1" autofocus>
+        <tk-notice kind="warn" block="true" title="The form can’t show this list.">It has lines the form has no place for. Keep editing it as text; Tokama ranks it the same way.</tk-notice>
+      </div>
+    }
+    <tk-field label="Your interests" for="interests-text">
+      <textarea id="interests-text" class="field__control field__control--mono interests__editor" name="text" spellcheck="false" maxlength="20000" aria-invalid="@(Model.Refused ? "true" : null)" aria-describedby="@(Model.Refused ? "interests-problems" : null)">
+@Model.Text</textarea>
+    </tk-field>
+
+    <partial name="/Features/Interests/_Result.cshtml" />
+    <partial name="/Features/Interests/_Actions.cshtml" />
+  </form>
+</div>

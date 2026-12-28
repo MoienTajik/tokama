@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>My feeds</title></head>
+  <body>
+    <outline text="News" title="News">
+      <outline text="World" title="World">
+        <outline text="Deep" title="Deep">
+          <outline type="rss" text="Deep feed" xmlUrl="https://deep.example/feed" htmlUrl="https://deep.example/"/>
+        </outline>
+        <outline type="rss" text="World feed" XMLURL="https://world.example/rss"/>
+      </outline>
+      <outline type="rss" text="News feed" xmlUrl="https://news.example/atom.xml" htmlUrl="https://news.example/"/>
+    </outline>
+    <outline type="rss" text="Top feed" xmlUrl="https://top.example/index.xml"/>
+  </body>
+</opml>

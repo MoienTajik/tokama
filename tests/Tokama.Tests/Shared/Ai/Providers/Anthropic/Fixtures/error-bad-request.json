@@ -1,0 +1,14 @@
+{
+  "status": 400,
+  "headers": {
+    "request-id": "req_test_400"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "invalid_request_error",
+      "message": "max_tokens: 200000 > 128000, which is the maximum allowed. BODY-MARKER-3f9c"
+    },
+    "request_id": "req_test_400"
+  }
+}

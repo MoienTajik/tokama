@@ -1,0 +1,60 @@
+@using Tokama.Features.Saves.Components.SavedToday
+@using Tokama.Shared.Data.Entities
+@model SavedTodayModel
+<section class="saves-today" aria-labelledby="saved-by-you">
+  <h2 class="saves-today__title" id="saved-by-you">Saved by you</h2>
+  @foreach (var row in Model.Rows)
+  {
+    var link = row.Link;
+    var note = row.Note;
+    <article class="saves__item">
+      <div class="saves__main">
+        <h3 class="saves__title">
+          @if (link is not null)
+          {
+            <a href="@link.AbsoluteUri" target="_blank" rel="noopener noreferrer">@row.Title</a>
+          }
+          else
+          {
+            @row.Title
+          }
+        </h3>
+        <p class="saves__meta">
+          @if (link is not null)
+          {
+            <span class="saves__site">@link.Host</span>
+          }
+          @if (row.ReadMinutes > 0)
+          {
+            <span>@row.ReadMinutes @(row.IsVideo ? "min video" : "min read")</span>
+          }
+        </p>
+        @if (note is { Status: SaveNoteStatus.Ok })
+        {
+          var read = note.Verdict == SaveVerdict.Read;
+          <p class="saves__verdict">
+            <span class="@(read ? "chip chip--ok" : "chip")">@(read ? "Read it in full" : "The summary is enough")</span>
+            <span>@(read ? note.Why : note.Summary)</span>
+          </p>
+        }
+        else if (note is { Status: SaveNoteStatus.Failed })
+        {
+          <p class="saves__meta"><span>No summary. <a href="/saved">Open Saved</a></span></p>
+        }
+        else if (row.Waiting is not null)
+        {
+          <p class="saves__meta"><span>@row.Waiting</span></p>
+        }
+        else if (note is not null || (row.HasText && Model.UnderDigest))
+        {
+          <p class="saves__meta"><span class="chip">Summary being written</span></p>
+        }
+        else
+        {
+          <p class="saves__meta"><span>@(row.HasText ? "Your next digest summarizes it" : "Link only: there is no text to summarize")</span></p>
+        }
+      </div>
+    </article>
+  }
+  <a class="button button--sm saves-today__more" href="/saved">All saved</a>
+</section>

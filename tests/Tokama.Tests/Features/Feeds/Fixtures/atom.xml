@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Kitchen Bench</title>
+  <link rel="self" href="https://kitchenbench.example/atom.xml"/>
+  <link rel="alternate" href="/home/"/>
+  <id>urn:uuid:60a76c80-d399-11d9-b93C-0003939e0af6</id>
+  <entry><title>Pan</title><id>urn:1</id><link href="https://kitchenbench.example/pan"/></entry>
+</feed>

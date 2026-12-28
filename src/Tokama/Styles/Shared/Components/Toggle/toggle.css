@@ -1,0 +1,8 @@
+/* A pill checkbox (days of the week). The state is the input's: no script is needed. */
+.toggle {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 52px; min-height: var(--size-control); padding: 0 var(--space-4);
+  border: var(--border-width-strong) solid var(--color-border-control); border-radius: var(--radius-pill); background: var(--color-surface);
+  color: var(--color-text-secondary); font-weight: var(--font-weight-medium); cursor: pointer;
+}
+.toggle:has(:checked) { border-color: var(--color-accent); background: var(--color-selected); color: var(--color-text); font-weight: var(--font-weight-strong); }
+.toggle:has(:focus-visible) { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }

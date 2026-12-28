@@ -1,0 +1,5 @@
+/* The evidence, verbatim from the article. */
+.quote {
+  padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-verified); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-verified-wash); font-family: var(--font-mono); font-size: var(--font-size-small); line-height: var(--line-height-reader); color: var(--color-text);
+}

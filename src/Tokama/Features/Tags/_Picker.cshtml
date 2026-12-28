@@ -1,0 +1,26 @@
+@model Tokama.Features.Tags.PickerModel
+<form method="post" action="/feeds/tags" asp-antiforgery="true" class="u-stack">
+  <div class="choices choices--list tags__choices">
+    @foreach (var tag in Model.Tags)
+    {
+      <label class="choice choice--row">
+        <input class="check__input" type="checkbox" name="keys" value="@tag.Key" checked="@Model.Ticked.Contains(tag.Key)">
+        <span class="check__text">
+          <span class="choice__title">@tag.Label</span>
+          <span class="choice__text">@tag.Description</span>
+        </span>
+      </label>
+    }
+  </div>
+  <div class="u-cluster">
+    @if (Model.FirstRun)
+    {
+      <button class="button button--primary" type="submit">Add these feeds</button>
+    }
+    else
+    {
+      <button class="button button--primary" type="submit">Save</button>
+      <a class="button button--quiet" href="/feeds">Cancel</a>
+    }
+  </div>
+</form>

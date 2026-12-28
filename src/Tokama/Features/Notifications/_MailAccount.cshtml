@@ -1,0 +1,36 @@
+@using Tokama.Features.Notifications
+@model IndexModel
+@{
+    var account = Model.Account!;
+    var failing = MailHealth.IsFailing(account);
+    var local = SiteAddress.IsLocal(account.SiteAddress);
+}
+<section class="card">
+  <div class="u-cluster">
+    <h2 class="card__title">@MailWords.KindName(account.Kind)</h2>
+    <span class="chip @(failing ? "chip--danger" : "chip--ok")">@(failing ? "Not sending" : "Working")</span>
+  </div>
+  <div>
+    <p class="page__note">Tokama writes to</p>
+    <p class="notifications__to">@account.ToAddress</p>
+  </div>
+  <ul class="notifications__facts">
+    @if (account.LastSentAt is { } sent)
+    {
+      <li>Last email sent @Model.When(sent).</li>
+    }
+    @if (!local)
+    {
+      <li>Links in emails open <span class="u-break">@account.SiteAddress</span>.</li>
+    }
+  </ul>
+  @if (local)
+  {
+    <tk-notice kind="warn">Links in emails open <span class="u-break">@account.SiteAddress</span>, which works only on the machine that runs Tokama. <a href="/settings/notifications?change=1">Change the address</a></tk-notice>
+  }
+  <form method="post" asp-page-handler="Test" class="card__foot">
+    <button class="button" type="submit">Send a test email</button>
+    <a class="button" href="/settings/notifications?change=1">Change</a>
+    <button class="button button--danger" type="submit" asp-page-handler="Disconnect">Disconnect</button>
+  </form>
+</section>

@@ -1,0 +1,82 @@
+@page "/setup"
+@model SetupModel
+@{
+    ViewData["Title"] = "Set up";
+    ViewData[ShellFlags.Moment] = true;
+}
+<div class="page page--center">
+  <div class="auth">
+    <tk-mascot class="auth__mascot" />
+    <section class="card card--float auth__card">
+      <div class="page__head">
+        @if (Model.AfterReset)
+        {
+          <h1 class="auth__title">Choose a new <span class="mark">password.</span></h1>
+          <p class="page__lead">The old one is gone. Your feeds, digests and settings are as you left them.</p>
+        }
+        else
+        {
+          <h1 class="auth__title">Meet <span class="mark">Tokama.</span></h1>
+          <p class="page__lead">It reads your feeds and brings you what’s worth your time. @(Model.AsksSchedule ? "Two questions" : "One question"), then it’s yours.</p>
+        }
+      </div>
+      <form method="post" novalidate class="u-stack" asp-antiforgery="true">
+        <div class="u-stack u-stack--sm">
+          <tk-field label="@(Model.AfterReset ? "New password" : "Choose a password")" for="password" help="12 characters or more. No other rules." error="@Model.PasswordError">
+            <input id="password" class="field__control" type="password" name="password" spellcheck="false" autocomplete="new-password" value=""
+                   aria-describedby="@(Model.PasswordError is null ? "password-help" : "password-error")"
+                   aria-invalid="@(Model.PasswordError is null ? null : "true")" autofocus="@Model.Posted" />
+          </tk-field>
+          <label class="check" hidden data-show-password-row><input class="check__input" type="checkbox" data-show-password /><span class="check__text"><span>Show the password</span></span></label>
+        </div>
+        @if (Model.AsksSchedule)
+        {
+          var zones = Model.Zones;
+          <fieldset class="field">
+            <legend class="field__label">When should your digest be ready?</legend>
+            <div class="field__row">
+              <input class="field__control field__control--time auth__time" type="time" name="time" value="@Model.Time" aria-label="Time"
+                     aria-describedby="@(Model.TimeError is null ? null : "setup-time-error")"
+                     aria-invalid="@(Model.TimeError is null ? null : "true")" />
+              <select class="field__control" name="timeZone" aria-label="Time zone" aria-describedby="@(Model.ZoneError is null ? null : "setup-zone-error")" aria-invalid="@(Model.ZoneError is null ? null : "true")" data-auth-zone>
+                @foreach (var option in zones.Top)
+                {
+                  <option value="@option.Id" selected="@option.Selected">@option.Text</option>
+                }
+                @foreach (var group in zones.Groups)
+                {
+                  <optgroup label="@group.Label">
+                    @foreach (var option in group.Options)
+                    {
+                      <option value="@option.Id" selected="@option.Selected">@option.Text</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            </div>
+            @if (Model.TimeError is not null)
+            {
+              <p class="field__error" id="setup-time-error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@Model.TimeError</span></p>
+            }
+            @if (Model.ZoneError is not null)
+            {
+              <p class="field__error" id="setup-zone-error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>@Model.ZoneError</span></p>
+            }
+            <p class="field__help">Every day at this time. More days and times come later, in Settings.</p>
+          </fieldset>
+        }
+        <button class="button button--primary button--lg button--block" type="submit">@(Model.AfterReset ? "Save and open Tokama" : "Continue")</button>
+      </form>
+      @if (!Model.AfterReset)
+      {
+        <p class="page__note">Next: your feeds, your interests and an API key.</p>
+      }
+    </section>
+  </div>
+</div>
+<script src="/_content/Tokama/features/auth/password.js" defer></script>
+@* Only the first time: a posted choice stays. *@
+@if (Model.AsksSchedule && !Model.Posted)
+{
+  <script src="/_content/Tokama/features/auth/setup.js" defer></script>
+}

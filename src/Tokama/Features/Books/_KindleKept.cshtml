@@ -1,0 +1,5 @@
+@model string
+<form method="post" asp-page-handler="kindleStop" class="u-cluster">
+  <p class="page__note">Your Kindle address, <bdi>@Model</bdi>, is still saved.@(ViewData["AfterSetup"] is true ? " Books go to it again when email is set up." : "")</p>
+  <button class="button button--danger button--sm" type="submit">Remove it</button>
+</form>

@@ -1,0 +1,14 @@
+{
+  "status": 400,
+  "headers": {
+    "request-id": "req_test_400w"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "invalid_request_error",
+      "message": "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC. BODY-MARKER-3f9c"
+    },
+    "request_id": "req_test_400w"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "status": 429,
+  "headers": {
+    "request-id": "req_test_429",
+    "retry-after": "7"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "rate_limit_error",
+      "message": "Rate limited. BODY-MARKER-3f9c"
+    },
+    "request_id": "req_test_429"
+  }
+}

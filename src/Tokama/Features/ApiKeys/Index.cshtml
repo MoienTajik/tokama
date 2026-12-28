@@ -1,0 +1,60 @@
+@page "/settings/api-key"
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using Tokama.Shared.Data.Entities
+@model IndexModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "API key";
+    var copy = Model.Copy;
+    var key = Model.Data.Key;
+}
+<div class="page__head">
+  <h1>API key</h1>
+  <p class="page__lead">Tokama ranks your feeds with your own @copy.Product API key. Each digest is billed to that key by @copy.Vendor.</p>
+</div>
+@switch (Model.State)
+{
+  case KeyPageState.ConfirmDelete:
+    <form method="post" asp-page-handler="Delete" class="card card--danger">
+      <h2 class="card__title">Delete the key ending in <span class="u-nowrap">…@key!.Last4</span>?</h2>
+      <p>Digests stop until you save a new key. Tokama’s copy is erased; to cancel the key itself, delete it in the @copy.Product Console too.</p>
+      <div class="card__foot">
+        <button class="button button--danger" type="submit">Delete key</button>
+        <a class="button button--quiet" href="/settings/api-key">Keep it</a>
+      </div>
+    </form>
+    break;
+
+  case KeyPageState.Stopped when key!.InvalidReason == ApiKeyInvalidReason.Unreadable:
+    <tk-notice kind="danger" block="true" title="Save your key again">Tokama can’t read its stored copy of the key ending in <span class="u-nowrap">…@key.Last4</span>, so digests stopped @Model.When(key.UpdatedAt). The fault is ours, not your key’s. Save the key again to start them: the same one if you kept it, or a new one.</tk-notice>
+    <partial name="_KeyForm" model="Model" />
+    break;
+
+  case KeyPageState.Stopped:
+    <tk-notice kind="danger" block="true" title="Your key stopped working">@copy.Vendor refused the key ending in <span class="u-nowrap">…@key!.Last4</span> @Model.When(key.UpdatedAt), so digests have stopped. Save a new one to start them again.</tk-notice>
+    <partial name="_KeyForm" model="Model" />
+    break;
+
+  case KeyPageState.Replace:
+    <partial name="_WorkingCard" model="Model" />
+    <h2>Replace key</h2>
+    @if (Model.FieldError is null)
+    {
+      <p class="page__note">Your current key stays in use until the new one passes the check.</p>
+    }
+    <partial name="_KeyForm" model="Model" />
+    break;
+
+  case KeyPageState.Working:
+    if (Model.JustSaved)
+    {
+      <tk-notice kind="ok" block="true">Saved. @copy.Vendor accepted the key.</tk-notice>
+    }
+    <partial name="_WorkingCard" model="Model" view-data="@(new ViewDataDictionary(ViewData) { { "foot", true } })" />
+    break;
+
+  default:
+    <partial name="_StepsCard" model="Model" />
+    <partial name="_KeyForm" model="Model" />
+    break;
+}

@@ -1,0 +1,46 @@
+/* The comment behind a colour says what it is for, and a "Group:" line starts a group. ColoursPageTests makes
+   docs/colours.md and its pictures from them and from the values here and in light.css. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* Group: The page */
+  --color-bg: #0B0F17;                               /* The page itself */
+  --color-surface: #121826;                          /* Cards, panels and text fields */
+  --color-surface-2: #182032;                        /* A control on a panel, and the phone tab bar */
+  --color-selected: #1B2740;                         /* The chosen item: a nav link, a tab, a choice */
+
+  /* Group: Lines */
+  --color-border: #222B3A;                           /* Hairlines between rows and around cards */
+  --color-border-strong: #3A475C;                    /* Outlines of buttons and chips */
+  --color-border-control: #62718A;                   /* Outlines of fields, checkboxes and choices */
+
+  /* Group: Text */
+  --color-text: #E6EDF3;                             /* Titles and body text */
+  --color-text-secondary: #C3CCD6;                   /* Longer text under a title */
+  --color-text-muted: #8A95A3;                       /* Help text and the small line under a row */
+  --color-link: #7FB2FF;                             /* Links, and the icon of a plain notice */
+  --color-link-hover: #B7D2FF;                       /* A link under the pointer */
+  --color-focus: #7FB2FF;                            /* The ring around the element that has the focus */
+
+  /* Group: Brand */
+  --color-brand: #1F5BFF;                            /* The one filled button on a page */
+  --color-brand-hover: #1A4FE0;                      /* That button under the pointer */
+  --color-on-brand: #FFFFFF;                         /* Text on the brand colour */
+  --color-accent: #5C8CFF;                           /* The outline of a selected item */
+  --color-flame: #FF6B1A;                            /* Rank numbers, the highlighter, the unread dot */
+  --color-flame-text: #FF7A30;                       /* Flame when it is text */
+
+  /* Group: Messages */
+  --color-ok: #4CC38A;                               /* It worked */
+  --color-warn: #F5B544;                             /* Look at this */
+  --color-danger: #F0877C;                           /* It failed, or this removes something */
+  --color-verified: #2DD4D4;                         /* A checked quote: its line and the “Matched” chip */
+  --color-verified-wash: rgba(20, 200, 200, 0.16);   /* Behind a checked quote */
+
+  /* Group: Light behind a page */
+  --color-glow-brand: rgba(31, 91, 255, 0.22);       /* Soft blue light at the top of a page */
+  --color-glow-flame: rgba(255, 107, 26, 0.10);      /* Soft orange light at its side */
+
+  --shadow-card: 0 24px 64px rgba(0, 0, 0, 0.5);     /* moment card, popups */
+  --shadow-cta: 0 8px 28px rgba(31, 91, 255, 0.45);  /* under the one main action on a moment page */
+}

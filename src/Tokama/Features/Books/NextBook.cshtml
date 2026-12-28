@@ -1,0 +1,77 @@
+@page "/saved/next-book"
+@model Tokama.Features.Books.NextBookModel
+@{
+    ViewData["Title"] = "Saved";
+}
+<div class="page">
+  <div class="books">
+    <div class="page__head">
+      <h1>Saved</h1>
+      <p class="page__lead">What your next book will be written from. Take a piece out and it stays where it was, as a save or a pick.</p>
+    </div>
+    <nav class="tabs" aria-label="Lists">
+      <a class="tabs__link" href="/saved">Saved</a>
+      <a class="tabs__link" href="/saved/next-book" aria-current="page">Next book</a>
+      <a class="tabs__link" href="/saved/books">Books</a>
+      <a class="tabs__link" href="/saved/archive">Archive</a>
+    </nav>
+    <section class="card books__next">
+      <div>
+        <p class="books__next-when">@Model.Heading</p>
+        <p class="page__note">@Model.Note</p>
+      </div>
+      <a class="button" href="/settings/book">Book settings</a>
+    </section>
+    @if (Model.Rows.Count > 0)
+    {
+      <ul class="rows">
+        @foreach (var row in Model.Rows)
+        {
+          <li class="row">
+            <div class="row__main">
+              @if (row.Href is not null)
+              {
+                <a class="row__title" href="@row.Href" target="_blank" rel="noopener noreferrer" dir="auto">@row.Title</a>
+              }
+              else
+              {
+                <span class="row__title" dir="auto">@row.Title</span>
+              }
+              <p class="row__meta">
+                @if (row.IsVideo)
+                {
+                  <span class="chip">Video</span>
+                }
+                @if (row.Leaves is not null)
+                {
+                  <span class="chip chip--warn">@row.Leaves</span>
+                }
+                @if (row.Site.Length > 0)
+                {
+                  <span><bdi>@row.Site</bdi></span>
+                }
+                <span>@row.Chosen</span>
+                @if (row.Minutes > 0)
+                {
+                  <span>@row.Minutes @(row.IsVideo ? "min" : "min read")</span>
+                }
+              </p>
+            </div>
+            <div class="row__end">
+              <form method="post" asp-page-handler="remove">
+                <input type="hidden" name="drawn" value="@Model.Drawn">
+                <input type="hidden" name="kind" value="@row.Kind">
+                <input type="hidden" name="id" value="@row.SourceId">
+                <button class="button button--quiet button--sm" type="submit" aria-label="Take out @row.Title">Take out</button>
+              </form>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+    @if (Model.LeavesNote is not null)
+    {
+      <p class="page__note">“@Model.LeavesNote”: Tokama deletes the text of a saved page after 30 days, so it can’t be written into a book after that. The save itself stays in Saved.</p>
+    }
+  </div>
+</div>

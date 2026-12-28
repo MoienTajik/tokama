@@ -1,0 +1,61 @@
+@page "/feeds/import"
+@model ImportModel
+@{
+    ViewData["Title"] = "Import feeds";
+}
+<div class="page page--form">
+  @if (Model.Result is { } result)
+  {
+    var counts = result.Counts;
+    <div class="page__head">
+      <h1>Import finished</h1>
+    </div>
+    <div class="feeds__result">
+      @if (counts.Added > 0)
+      {
+        <tk-notice kind="ok"><strong>@(counts.Added == 1 ? "Added 1 feed." : $"Added {counts.Added} feeds.")</strong> @(counts.Added == 1 ? "Its" : "Their") newest posts will be in your next digest.</tk-notice>
+      }
+      @if (counts.Already > 0)
+      {
+        <tk-notice kind="info">@(counts.Already == 1 ? "1 was" : $"{counts.Already} were") already in your list.</tk-notice>
+      }
+      @if (counts.OverCap > 0)
+      {
+        <tk-notice kind="warn">@(counts.OverCap == 1 ? "1 was" : $"{counts.OverCap} were") skipped: you follow @Model.Max feeds, the most allowed. Remove some to add more.</tk-notice>
+      }
+      @if (result.Truncated)
+      {
+        <tk-notice kind="warn">This file has more than 500 feeds. Tokama read the first 500.</tk-notice>
+      }
+      @if (result.Invalid.Count > 0)
+      {
+        <tk-notice kind="danger">@(result.Invalid.Count == 1 ? "1 address isn’t a web address, so it was left out:" : $"{result.Invalid.Count} addresses aren’t web addresses, so they were left out:")</tk-notice>
+        <div class="feeds__urls">
+          @foreach (var invalid in result.Invalid)
+          {
+            <span>@invalid</span>
+          }
+        </div>
+      }
+    </div>
+    <div class="u-cluster">
+      <a class="button button--primary" href="/feeds">See your feeds</a>
+    </div>
+  }
+  else
+  {
+    <div class="page__head">
+      <h1>Import feeds</h1>
+      <p class="page__lead">Upload the OPML file your old reader exported. Feeds you already follow are skipped.</p>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="card">
+      <tk-field label="OPML file" for="opml" help="Up to 1 MB and 500 feeds." error="@Model.FileError">
+        <input id="opml" class="field__control" type="file" name="file" accept=".opml,.xml,text/xml,text/x-opml" aria-describedby="@(Model.FileError is null ? "opml-help" : "opml-error")" aria-invalid="@(Model.FileError is null ? null : "true")" autofocus="@(Model.FileError is not null)">
+      </tk-field>
+      <div class="card__foot">
+        <button class="button button--primary" type="submit">Import</button>
+        <a class="button button--quiet" href="/feeds">Cancel</a>
+      </div>
+    </form>
+  }
+</div>

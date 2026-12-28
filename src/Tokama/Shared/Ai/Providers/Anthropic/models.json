@@ -1,0 +1,32 @@
+{
+  "provider": "anthropic",
+  "checked": "2026-12-22",
+  "sources": [
+    "https://platform.claude.com/docs/en/about-claude/pricing",
+    "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+    "https://platform.claude.com/docs/en/models/overview"
+  ],
+  "comment": "Prices in USD per million tokens. cacheWritePerMTok is the 5-minute write (ephemeral, no ttl). The first enabled model is the default. request.effort and request.thinking are pinned on purpose, never an API default (effort: low, medium, high, xhigh or max; thinking: adaptive). Never guess a price: re-check the sources and update 'checked'.",
+  "models": [
+    {
+      "id": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "enabled": true,
+      "contextTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "price": { "inputPerMTok": 2.00, "outputPerMTok": 10.00, "cacheReadPerMTok": 0.10, "cacheWritePerMTok": 2.50 },
+      "request": { "effort": "medium", "thinking": "adaptive" }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "enabled": false,
+      "comment": "Disabled until it passes the replay comparison. Prompts over 100,000 tokens (input + cache read + cache write) are billed at longContextPrice.",
+      "contextTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "price": { "inputPerMTok": 0.10, "outputPerMTok": 0.50, "cacheReadPerMTok": 0.01, "cacheWritePerMTok": 0.125 },
+      "longContextPrice": { "abovePromptTokens": 100000, "inputPerMTok": 0.50, "outputPerMTok": 2.50, "cacheReadPerMTok": 0.05, "cacheWritePerMTok": 0.625 },
+      "request": { "effort": "medium", "thinking": "adaptive" }
+    }
+  ]
+}

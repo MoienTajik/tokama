@@ -1,0 +1,35 @@
+/* One element: a row in the header on a wide screen, a fixed tab bar on a phone. */
+.nav { display: flex; flex: 1 1 auto; align-items: center; gap: var(--space-2); }
+.nav__link {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-4);
+  border-radius: var(--radius-md); color: var(--color-text-secondary); font-weight: var(--font-weight-medium); text-decoration: none;
+  transition: background-color var(--duration-fast), color var(--duration-fast);
+}
+.nav__link:hover { background: var(--color-hover); color: var(--color-text); }
+.nav__link[aria-current="page"] { background: var(--color-selected); color: var(--color-text); font-weight: var(--font-weight-strong); }
+.nav__link .nav__icon { display: none; }
+.nav__link--end { margin-left: auto; }
+.nav__link--end .nav__icon { display: block; }
+.nav__link--end ~ .nav__link .nav__icon { display: block; }
+/* A newer version is out: a chip before Settings; on a phone a dot on the Settings tab. */
+.nav__update { margin-left: auto; text-decoration: none; }
+.nav__update + .nav__link--end { margin-left: 0; }
+.nav__dot { display: none; }
+@media (max-width: 720px) {
+  .nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; height: calc(var(--size-tabbar) + var(--space-safe-bottom)); gap: 0; padding: 0 var(--space-3) var(--space-safe-bottom);
+    background: var(--color-surface-2); border-top: var(--border-width) solid var(--color-border);
+  }
+  .nav__link { position: relative; flex: 1 1 0; flex-direction: column; gap: var(--space-1); min-height: 100%; padding: 0; border-radius: 0; font-size: var(--font-size-tabbar); min-width: 0; color: var(--color-text-muted); }
+  .nav__link .nav__icon { display: block; width: 22px; height: 22px; }
+  .nav__link--end { margin-left: 0; }
+  .nav__link[aria-current="page"] { background: transparent; color: var(--color-text); }
+  .nav__link[aria-current="page"] .nav__icon { color: var(--color-link); }
+  .nav__update { display: none; }
+  .nav__dot { display: block; position: absolute; top: 8px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--color-ok); }
+}
+
+/* From the phone width to here the header has no room for the version in the chip. */
+@media (max-width: 780px) {
+  .nav__update-version { display: none; }
+}

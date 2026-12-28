@@ -1,0 +1,21 @@
+@page "/interests"
+@model IndexModel
+@{
+    ViewData["Title"] = "Interests";
+}
+<div class="page">
+  <div class="page__head">
+    <h1>Interests</h1>
+    <p class="page__lead">What you care about, in your own words. Every digest is ranked against this list.</p>
+  </div>
+
+  @if (Model.Document is null)
+  {
+    <partial name="/Features/Interests/_TextView.cshtml" />
+  }
+  else
+  {
+    <partial name="/Features/Interests/_Form.cshtml" />
+  }
+</div>
+<script src="/_content/Tokama/features/interests/interests.js" defer></script>

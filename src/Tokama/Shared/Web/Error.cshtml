@@ -1,0 +1,60 @@
+@page "/error/{code:int?}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Diagnostics
+@using Tokama.Shared.Auth
+@using Tokama.Shared.Web.Components.Nav
+@attribute [AllowAnonymous]
+@attribute [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken]
+@inject ICurrentUser CurrentUser
+@inject NavLinks Nav
+@{
+    int? asked = int.TryParse(RouteData.Values["code"]?.ToString(), out var parsed) ? parsed : null;
+    var code = asked ?? 500;
+
+    // The one place the page sets a status. After an error or a status-code re-execute the response already has it.
+    if (HttpContext.Features.Get<IExceptionHandlerPathFeature>() is null && HttpContext.Features.Get<IStatusCodeReExecuteFeature>() is null)
+    {
+        code = asked is >= 400 and <= 599 ? asked.Value : 404;
+        HttpContext.Response.StatusCode = code;
+    }
+
+    var (title, lead) = code switch
+    {
+        400 => ("That didn’t go through", "The page you sent it from may have been open too long. Go back, reload and try again."),
+        404 => ("Page not found", "There’s nothing at this address."),
+        429 => ("Too many tries", "Wait a few minutes, then try again."),
+        _ => ("Something went wrong", "The problem is on Tokama’s side, not yours. Try again in a minute."),
+    };
+    var unexpected = code is not (400 or 404 or 429);
+
+    ViewData["Title"] = title;
+    ViewData[ShellFlags.Moment] = true;
+
+    var signedIn = CurrentUser.IsAuthenticated;
+    var home = HomeLink.For(Nav, signedIn);
+    var homeHref = home?.Href ?? "/";
+    var homeLabel = home is null ? "Back to Tokama" : $"Go to {home.Label}";
+}
+<div class="error-page">
+  @if (code == 404 || unexpected)
+  {
+    <tk-mascot />
+  }
+  <h1 class="display">@title</h1>
+  <p class="page__lead">@lead</p>
+  <div class="u-cluster">
+    @if (unexpected)
+    {
+      <a class="button button--primary" href="@TryAgainHref.For(HttpContext)">Try again</a>
+      <a class="button button--quiet" href="@homeHref">@homeLabel</a>
+    }
+    else if (code == 429 && !signedIn)
+    {
+      <a class="button button--primary" href="/signin">Back to sign-in</a>
+    }
+    else
+    {
+      <a class="button button--primary" href="@homeHref">@homeLabel</a>
+    }
+  </div>
+</div>

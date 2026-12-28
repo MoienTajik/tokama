@@ -1,0 +1,123 @@
+@model IndexModel
+@{
+    var document = Model.Document!;
+    var rows = document.Rows;
+    string? Error(string id) => Model.Errors.GetValueOrDefault(id);
+    FormField Field(string id, string name, string label, string help, string value, bool oneLine = false) =>
+        new(id, name, label, help, value, Error(id), oneLine);
+    var moreOpen = document.WorthReading.Length > 0 || document.Preferences.Length > 0 || document.Stack.Length > 0
+        || Error("worth-reading") is not null || Error("preferences") is not null || Error("stack") is not null;
+}
+@* The fields are named by position. After Back the browser would put remembered values into whatever row has the position now. *@
+<form id="interests-form" method="post" action="/interests" asp-antiforgery="true" autocomplete="off" class="interests__sheet u-action-bar" data-unsaved="@(Model.Unsaved ? "true" : null)">
+  @* Enter in a text field presses the form's first button, which must be Save. *@
+  <button class="u-visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
+  <input type="hidden" name="view" value="form">
+  <input type="hidden" name="base" value="@Model.Base">
+  <input type="hidden" name="drawn" value="@Model.Drawn">
+  @if (Model.AskRestore)
+  {
+    <input type="hidden" name="discard" value="true">
+  }
+  @if (Model.Asked is { } asked)
+  {
+    <input type="hidden" name="asked" value="@asked">
+  }
+
+  <partial name="/Features/Interests/_Result.cshtml" />
+  <p class="page__note">High shows whenever there’s real content. Medium when it teaches you something. Low only when it’s exceptional.</p>
+
+  <div class="interests__tabs">
+    @for (var i = 0; i < document.Tabs.Count; i++)
+    {
+      var tab = document.Tabs[i];
+      var n = i + 1;
+      var id = $"tab-{n}";
+      <section class="card interests__tab" id="@id">
+        <div class="interests__tab-head">
+          <label class="interests__tab-label" for="@(id)-label">Tab</label>
+          <input id="@(id)-label" class="field__control interests__tab-name" type="text" name="tabs[@i].label" value="@tab.Label" maxlength="40" placeholder="Tab name" autofocus="@(Model.Focus == $"{id}-label" ? "autofocus" : null)" aria-invalid="@(Error(id) is null ? null : "true")" aria-describedby="@(Error(id) is null ? null : $"{id}-error")">
+          <div class="interests__tab-tools">
+            @if (n > 1)
+            {
+              <button class="button button--quiet button--sm" type="submit" formaction="/interests?handler=MoveUp&amp;tab=@n#tab-@(n - 1)"><tk-icon name="arrow-up" class="icon--sm" />Move up</button>
+            }
+            <button class="button button--quiet button--sm" type="submit" formaction="/interests?handler=RemoveTab&amp;tab=@n">Remove tab</button>
+          </div>
+        </div>
+        <partial name="/Features/Interests/_FieldError.cshtml" model='(id, Error(id), "")' />
+        @if (tab.Topics.Count > 0)
+        {
+          <p class="interests__cols" aria-hidden="true"><span>Topic</span><span>Priority</span><span>What you want from it</span></p>
+          <ul class="interests__topics">
+            @for (var j = 0; j < tab.Topics.Count; j++)
+            {
+              var row = tab.Topics[j];
+              var m = j + 1;
+              var topic = $"{id}-topic-{m}";
+              var field = $"tabs[{i}].topics[{j}]";
+              var nameError = Error(topic);
+              var detailsError = Error($"{topic}-details");
+              <li class="interests__topic">
+                <label class="u-visually-hidden" for="@topic">Topic</label>
+                <input id="@topic" class="field__control" type="text" name="@(field).name" value="@row.Name" placeholder="Topic" autofocus="@(Model.Focus == topic ? "autofocus" : null)" aria-invalid="@(nameError is null ? null : "true")" aria-describedby="@(nameError is null ? null : $"{topic}-error")">
+                <label class="u-visually-hidden" for="@(topic)-weight">Priority</label>
+                <select id="@(topic)-weight" class="field__control interests__topic-weight" name="@(field).weight">
+                  <option value="high" selected="@(row.Weight == "high")">High</option>
+                  <option value="med" selected="@(row.Weight == "med")">Medium</option>
+                  <option value="low" selected="@(row.Weight == "low")">Low</option>
+                </select>
+                <label class="u-visually-hidden" for="@(topic)-details">What you want from it</label>
+                <input id="@(topic)-details" class="field__control interests__topic-details" type="text" name="@(field).details" value="@row.Details" placeholder="What you want from it (optional)" aria-invalid="@(detailsError is null ? null : "true")" aria-describedby="@(detailsError is null ? null : $"{topic}-details-error")">
+                <button class="button button--quiet interests__remove" type="submit" formaction="/interests?handler=RemoveTopic&amp;tab=@n&amp;topic=@m#tab-@n" aria-label="Remove @(row.Name.Length > 0 ? row.Name : "topic")"><tk-icon name="x" /></button>
+                <partial name="/Features/Interests/_FieldError.cshtml" model='(topic, nameError, "interests__topic-error")' />
+                <partial name="/Features/Interests/_FieldError.cshtml" model='($"{topic}-details", detailsError, "interests__topic-error")' />
+              </li>
+            }
+          </ul>
+        }
+        @if (rows < InterestsDocument.MaxTopics)
+        {
+          <div><button class="button button--quiet button--sm" type="submit" formaction="/interests?handler=AddTopic&amp;tab=@n"><tk-icon name="plus" class="icon--sm" />Add topic</button></div>
+        }
+      </section>
+    }
+  </div>
+  @if (rows >= InterestsDocument.MaxTopics)
+  {
+    <p class="page__note">A list has at most 100 topics. Remove one to add another.</p>
+  }
+
+  <div class="u-cluster">
+    @if (document.Tabs.Count < InterestsDocument.MaxTabs)
+    {
+      <button class="button" type="submit" formaction="/interests?handler=AddTab"><tk-icon name="plus" />Add tab</button>
+    }
+    else
+    {
+      <p class="page__note">A list has at most 12 tabs.</p>
+    }
+    @foreach (var tag in Model.Offered)
+    {
+      <button class="button" type="submit" formaction="/interests?handler=AddTopics#tab-@(document.Tabs.Count + 1)" name="key" value="@tag.Key"><tk-icon name="plus" />Add topics for @tag.Label</button>
+    }
+  </div>
+
+  <div class="interests__pair">
+    <partial name="/Features/Interests/_Field.cshtml" model='Field("about", "about", "About you", "A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.", document.About)' />
+    <partial name="/Features/Interests/_Field.cshtml" model='Field("skip", "skip", "Skip these", "What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.", document.Skip)' />
+  </div>
+
+  <details class="disclosure" open="@moreOpen">
+    <summary class="disclosure__summary"><span>More ways to steer your digest</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+    <div class="disclosure__body">
+      <div class="interests__pair">
+        <partial name="/Features/Interests/_Field.cshtml" model='Field("worth-reading", "worthReading", "What makes an article worth reading", "For example: real numbers, a named author, something I can try this week.", document.WorthReading)' />
+        <partial name="/Features/Interests/_Field.cshtml" model='Field("preferences", "preferences", "Digest preferences", "How you want your digest put together, in your own words.", document.Preferences)' />
+        <partial name="/Features/Interests/_Field.cshtml" model='Field("stack", "stack", "Products you use", "Only for security topics, so Tokama can tell which vulnerabilities touch you. For example: iPhone, Windows 11.", document.Stack, true)' />
+      </div>
+    </div>
+  </details>
+
+  <partial name="/Features/Interests/_Actions.cshtml" />
+</form>

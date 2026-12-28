@@ -1,0 +1,78 @@
+name: Starter feeds
+
+# Does a new feed of the starter file answer? A stranger chooses the addresses, so this runs on GitHub's hosted
+# runners only, with a read-only token and no secret. It is not a required check. There is no pull_request_target or
+# workflow_run trigger.
+on:
+  pull_request:
+    paths:
+      - src/Tokama/Features/Tags/starter-tags.json
+      - tests/Tokama.Tests/Features/Tags/StarterFeed*
+      - .github/workflows/starter-feeds.yml
+  # All feeds, once a week: a feed can stop answering on any day.
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+
+concurrency:
+  group: starter-feeds-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  starter-feeds:
+    name: Starter feeds answer
+    if: github.event_name != 'schedule' || github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # On a pull request HEAD is the merge commit, and its first parent is the base. Only new addresses are checked.
+      - name: Read the file as it was
+        id: base
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          file=src/Tokama/Features/Tags/starter-tags.json
+          if git cat-file -e "HEAD^1:$file" 2>/dev/null; then
+            git show "HEAD^1:$file" > "$RUNNER_TEMP/starter-tags-base.json"
+            echo "path=$RUNNER_TEMP/starter-tags-base.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "The base has no starter file. Nothing to compare with."
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up .NET
+        if: steps.base.outputs.missing != 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        if: steps.base.outputs.missing != 'true'
+        run: dotnet build tests/Tokama.Tests -c Release
+
+      - name: Ask each feed
+        if: steps.base.outputs.missing != 'true'
+        env:
+          STARTER_TAGS_BASE: ${{ steps.base.outputs.path }}
+          STARTER_TAGS_REPORT: ${{ runner.temp }}/starter-feeds.txt
+        run: |
+          dotnet test --project tests/Tokama.Tests/Tokama.Tests.csproj --no-build -c Release --no-launch-profile \
+            --filter-class Tokama.Tests.Features.Tags.StarterFeedsAnswer --explicit only
+
+      # One line for each address: a word, then the address. The test writes nothing a server sent.
+      - name: Show each address
+        if: always() && steps.base.outputs.missing != 'true'
+        run: cat "$RUNNER_TEMP/starter-feeds.txt" 2>/dev/null || echo "The check wrote no result."

@@ -1,0 +1,20 @@
+@using Tokama.Shared.Auth
+@inject ICurrentUser CurrentUser
+@{
+    Layout = "/Shared/Web/_Layout.cshtml";
+}
+@if (CurrentUser.IsAuthenticated)
+{
+  <div class="page page--split">
+    <tk-nav area="Settings" />
+    <div class="page page--form u-grow">
+      @RenderBody()
+    </div>
+  </div>
+}
+else
+{
+  <div class="page page--form">
+    @RenderBody()
+  </div>
+}

@@ -1,0 +1,284 @@
+using System.Text.Json;
+using Tokama.Shared.Ai.Answers;
+using Tokama.Shared.Interests;
+using Tokama.Shared.Text;
+
+namespace Tokama.Features.Digests.Validation;
+
+/// <summary>
+/// Checks every pick the model made against the items it was shown and the user's interests. The model's
+/// text is never trusted: a pick is accepted only when its item is real, its rule is a topic in the user's file, and
+/// every evidence quote is found word for word in the item.
+/// </summary>
+public static class PickValidator
+{
+    public const int MaxPicks = 20;
+    public const int MaxExceptional = 2;
+    public const int MinSourceChars = 80;
+    public const int MinReasonChars = 20;
+    public const int MaxQuotes = 3;
+    public const int MaxAlsoCovered = 5;
+    public const int WhyChars = 200;
+    public const int SummaryChars = 400;
+    public const int HeadlineChars = 200;
+    public const int ReasonChars = 200;
+    public const int EvidenceChars = 300;
+    public const string Exceptional = "exceptional";
+    public const string OtherTab = "other";
+
+    private sealed record Accepted(AcceptedPick Pick, JsonElement Raw);
+
+    /// <exception cref="BadModelAnswerException">The root is not an object with a <c>picks</c> array.</exception>
+    public static ValidationResult Validate(
+        JsonDocument answer, IReadOnlyDictionary<string, WindowItem> items, ParsedInterests interests)
+    {
+        var root = answer.RootElement;
+        var picksElement = JsonText.GetProperty(root, "picks");
+        if (picksElement is not { ValueKind: JsonValueKind.Array } picks)
+        {
+            throw new BadModelAnswerException();
+        }
+
+        var accepted = new List<Accepted>();
+        var acceptedIds = new HashSet<string>(StringComparer.Ordinal);
+        var rejections = new List<Rejection>();
+        var warnings = new List<ValidationWarning>();
+        var exceptionalUsed = 0;
+
+        var n = -1;
+        foreach (var pick in picks.EnumerateArray())
+        {
+            n++;
+            if (!JsonText.TryGetString(pick, "id", out var id))
+            {
+                warnings.Add(new ValidationWarning(n, WarningKinds.BadId));
+                continue;
+            }
+
+            if (!items.TryGetValue(id, out var item))
+            {
+                warnings.Add(new ValidationWarning(n, WarningKinds.UnknownId));
+                continue;
+            }
+
+            if (acceptedIds.Contains(id))
+            {
+                warnings.Add(new ValidationWarning(n, WarningKinds.DuplicateId));
+                continue;
+            }
+
+            if (accepted.Count == MaxPicks)
+            {
+                warnings.Add(new ValidationWarning(n, WarningKinds.TooManyPicks));
+                break;
+            }
+
+            var check = Check(pick, item, interests, exceptionalUsed);
+            if (check.Problem is { } problem)
+            {
+                rejections.Add(new Rejection(n, id, problem.Kind, problem.Message));
+                continue;
+            }
+
+            if (check.Weight == Exceptional)
+            {
+                exceptionalUsed++;
+            }
+
+            accepted.Add(new Accepted(Build(pick, id, accepted.Count + 1, check), pick));
+            acceptedIds.Add(id);
+        }
+
+        var finished = accepted
+            .Select(a => a.Pick with { AlsoCovered = AlsoCovered(a, acceptedIds, items) })
+            .ToList();
+
+        var headline = JsonText.TryGetString(root, "headline", out var h) ? HtmlText.CleanText(h, HeadlineChars) : "";
+        return new ValidationResult(finished, Scores(root, items), rejections, warnings, headline);
+    }
+
+    private sealed record Problem(string Kind, string Message);
+
+    private sealed record Checked(Problem? Problem, string Weight, string Rule, string Tab, string Reason);
+
+    private static Checked Fail(string kind, string message) => new(new Problem(kind, message), "", "", "", "");
+
+    private static Checked Check(JsonElement pick, WindowItem item, ParsedInterests interests, int exceptionalUsed)
+    {
+        if (PlainText.Length(PlainText.Trim(item.Summary)) < MinSourceChars)
+        {
+            return Fail(RejectionKinds.TooLittleText, "the feed gives too little text to judge it (title only or a teaser)");
+        }
+
+        var hasRule = JsonText.TryGetString(pick, "rule", out var rule);
+        string weight;
+        string ruleName;
+        string tab;
+        if (hasRule && rule == Exceptional)
+        {
+            weight = Exceptional;
+            ruleName = Exceptional;
+            tab = OtherTab;
+            if (exceptionalUsed >= MaxExceptional)
+            {
+                return Fail(RejectionKinds.TooManyExceptional, "more than 2 exceptional picks");
+            }
+        }
+        else
+        {
+            var want = hasRule ? TextNorm.Norm(rule).TrimEnd('.', ' ') : null;
+            var topic = want is null
+                ? null
+                : interests.Topics.FirstOrDefault(t => TextNorm.Norm(t.Name).TrimEnd('.', ' ') == want);
+            if (topic is null)
+            {
+                return Fail(RejectionKinds.UnknownRule,
+                    $"rule {(hasRule ? $"'{rule}'" : "(missing)")} is not a topic in your interests");
+            }
+
+            ruleName = topic.Name;
+            weight = topic.Weight;
+            tab = topic.GroupKey ?? OtherTab;
+            if (InterestsParser.IsVulnerabilityTopic(topic.Name)
+                && !interests.StackTerms.Any(term => StackMatcher.NamesTerm(item.Title + " " + item.Summary, term)))
+            {
+                return Fail(RejectionKinds.NoStackMatch,
+                    "filed under the vulnerability rule but the source names nothing from your stack ("
+                    + string.Join(", ", interests.StackTerms) + ")");
+            }
+        }
+
+        var reason = "";
+        if (weight is "low" or Exceptional)
+        {
+            var hasReason = JsonText.TryGetString(pick, "exceptional_reason", out var raw);
+            reason = hasReason ? HtmlText.CleanText(raw, ReasonChars) : "";
+            if (!hasReason || PlainText.Length(reason) < MinReasonChars)
+            {
+                return Fail(RejectionKinds.NeedsReason,
+                    weight == Exceptional
+                        ? "an exceptional pick needs an exceptional_reason"
+                        : "a low pick needs an exceptional_reason");
+            }
+        }
+
+        var evidence = JsonText.GetProperty(pick, "evidence");
+        if (evidence is not { ValueKind: JsonValueKind.Array } quotes
+            || quotes.GetArrayLength() is < 1 or > MaxQuotes)
+        {
+            return Fail(RejectionKinds.EvidenceCount, "evidence must be a list of 1 to 3 quotes");
+        }
+
+        foreach (var quote in quotes.EnumerateArray())
+        {
+            if (!JsonText.TryGetString(quote, out var q) || !TextNorm.IsEvidenceText(TextNorm.EdgeTrim(q)))
+            {
+                return Fail(RejectionKinds.ShortQuote, "evidence quotes must be at least 4 words, not only numbers");
+            }
+
+            if (!QuoteMatcher.QuoteFound(item.Title, item.Summary, q))
+            {
+                return Fail(RejectionKinds.QuoteNotFound,
+                    "evidence quote not found in the title or summary: '" + PlainText.Take(q, 60) + "'");
+            }
+        }
+
+        return new Checked(null, weight, ruleName, tab, reason);
+    }
+
+    private static AcceptedPick Build(JsonElement pick, string id, int rank, Checked check)
+    {
+        var evidence = new List<string>();
+        foreach (var quote in pick.GetProperty("evidence").EnumerateArray())
+        {
+            JsonText.TryGetString(quote, out var q);
+            evidence.Add(HtmlText.CleanText(q, EvidenceChars));
+        }
+
+        return new AcceptedPick(
+            id,
+            rank,
+            check.Tab,
+            check.Rule,
+            check.Weight,
+            Urgent: IsTrue(pick, "urgent"),
+            Update: IsTrue(pick, "update"),
+            ExceptionalReason: check.Reason.Length == 0 ? OptionalReason(pick) : check.Reason,
+            Summary: TextField(pick, "summary", SummaryChars),
+            Why: TextField(pick, "why", WhyChars),
+            Evidence: evidence,
+            AlsoCovered: []);
+    }
+
+    private static string? OptionalReason(JsonElement pick)
+    {
+        var reason = TextField(pick, "exceptional_reason", ReasonChars);
+        return reason.Length == 0 ? null : reason;
+    }
+
+    private static bool IsTrue(JsonElement pick, string name) =>
+        JsonText.GetProperty(pick, name) is { ValueKind: JsonValueKind.True };
+
+    private static string TextField(JsonElement pick, string name, int limit) =>
+        JsonText.TryGetString(pick, name, out var value) ? HtmlText.CleanText(value, limit) : "";
+
+    private static List<string> AlsoCovered(
+        Accepted pick, HashSet<string> acceptedIds, IReadOnlyDictionary<string, WindowItem> items)
+    {
+        var kept = new List<string>();
+        if (JsonText.GetProperty(pick.Raw, "also_covered") is not { ValueKind: JsonValueKind.Array } list)
+        {
+            return kept;
+        }
+
+        foreach (var value in list.EnumerateArray())
+        {
+            if (JsonText.TryGetString(value, out var other)
+                && items.ContainsKey(other)
+                && other != pick.Pick.Id
+                && !acceptedIds.Contains(other)
+                && !kept.Contains(other, StringComparer.Ordinal))
+            {
+                kept.Add(other);
+            }
+        }
+
+        return kept.Take(MaxAlsoCovered).ToList();
+    }
+
+    private static Dictionary<string, int> Scores(JsonElement root, IReadOnlyDictionary<string, WindowItem> items)
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (JsonText.GetProperty(root, "scores") is not { ValueKind: JsonValueKind.Object } scores)
+        {
+            return result;
+        }
+
+        // The last value of a duplicated key wins, as in Python's json.loads.
+        var last = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var property in scores.EnumerateObject())
+        {
+            try
+            {
+                last[property.Name] = property.Value;
+            }
+            catch (InvalidOperationException)
+            {
+                // a name with a lone surrogate cannot be an item id
+            }
+        }
+
+        foreach (var (key, value) in last)
+        {
+            if (items.ContainsKey(key)
+                && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out var score)
+                && score is >= 1 and <= 5)
+            {
+                result[key] = score;
+            }
+        }
+
+        return result;
+    }
+}

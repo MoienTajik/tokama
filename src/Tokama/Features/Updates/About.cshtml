@@ -1,0 +1,139 @@
+@page "/settings/about"
+@using Tokama.Shared.Versioning
+@model AboutModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "About";
+}
+<div class="page__head">
+  <h1>About</h1>
+  <p class="page__lead">This is Tokama @Model.Running, running on your own machine.</p>
+</div>
+<section class="card">
+  @switch (Model.Card)
+  {
+    case UpdateCard.Off:
+      <p class="u-muted">Tokama doesn’t look for new versions. You can see the releases on GitHub.</p>
+      break;
+    case UpdateCard.Newer:
+      <div class="u-cluster">
+        <h2 class="card__title">Tokama @Model.Newer is out</h2>
+        <span class="chip chip--ok">New</span>
+      </div>
+      <p class="page__note">Released @Model.Released</p>
+      @if (!string.IsNullOrWhiteSpace(Model.State.LatestNotes))
+      {
+        <div class="u-stack u-stack--sm">
+          <p class="steps__title">What’s new</p>
+          <p class="updates__notes">@Model.State.LatestNotes</p>
+        </div>
+      }
+      <div><a class="button button--sm" href="@SourceRepo.ReleaseUrl(Model.Newer!)" rel="noopener noreferrer"><tk-icon name="external-link" />Release @Model.Newer on GitHub</a></div>
+      break;
+    case UpdateCard.Failed:
+      <tk-notice kind="warn">Couldn’t check for a new version. The last answer came @Model.Answered: @Model.State.LatestVersion was the newest. Tokama tries again tomorrow.</tk-notice>
+      break;
+    case UpdateCard.NeverAnswered:
+      <tk-notice kind="warn">Couldn’t check for a new version. Tokama tries again tomorrow.</tk-notice>
+      break;
+    case UpdateCard.UpToDate:
+      <div class="u-cluster">
+        <h2 class="card__title">You have the newest version</h2>
+        <span class="chip chip--ok">Up to date</span>
+      </div>
+      <p class="page__note">Checked @(Model.Answered).</p>
+      break;
+    case UpdateCard.NotAskedYet when !Model.Running.IsRelease:
+      <p class="u-muted">This Tokama was built from the source without a version number, so it doesn’t look for new versions. The releases are on GitHub.</p>
+      break;
+    default:
+      <p class="u-muted">Tokama hasn’t looked for a new version yet. It looks once a day.</p>
+      break;
+  }
+</section>
+<section class="page__section">
+  @if (Model.Card == UpdateCard.Newer)
+  {
+    <h2>Update</h2>
+    <p>Run these two on the machine where Tokama runs, in the folder with <code>compose.yaml</code>. Your feeds, digests and settings stay.</p>
+  }
+  else
+  {
+    <h2>How to update</h2>
+    <p>When a new version is out, run these two on the machine where Tokama runs, in the folder with <code>compose.yaml</code>.</p>
+  }
+  <div class="u-stack u-stack--sm">
+    <div class="field__row">
+      <input class="field__control field__control--mono" id="update-pull" type="text" readonly aria-label="First command" value="docker compose pull">
+      <button class="button" type="button" data-copy="update-pull" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
+    </div>
+    <div class="field__row">
+      <input class="field__control field__control--mono" id="update-start" type="text" readonly aria-label="Second command" value="docker compose up -d">
+      <button class="button" type="button" data-copy="update-start" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
+    </div>
+  </div>
+  <details class="disclosure">
+    <summary class="disclosure__summary"><span>If an update goes wrong</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+    <div class="disclosure__body">
+      <p>Before an update changes the database, Tokama copies it. To go back:</p>
+      <ol class="steps">
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Stop Tokama</p>
+            <div class="field__row">
+              <input class="field__control field__control--mono" id="back-stop" type="text" readonly aria-label="The command that stops Tokama" value="docker compose stop">
+              <button class="button" type="button" data-copy="back-stop" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
+            </div>
+          </div>
+        </li>
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Put the copy back</p>
+            <div class="field__row">
+              <input class="field__control field__control--mono" id="back-restore" type="text" readonly aria-label="The command that lists the copies" value="docker compose run --rm tokama restore">
+              <button class="button" type="button" data-copy="back-restore" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
+            </div>
+            @if (Model.CopyName is { } copy)
+            {
+              <p class="steps__text">This lists your copies. Run it again with the name that starts with <code>@copy</code> at the end. No such name in the list? Then that update didn’t change the database: put no copy back and go on with step 3.</p>
+            }
+            else
+            {
+              <p class="steps__text">This lists your copies. After an update, run it again with the name of the copy made before that update at the end: it starts with <code>before-</code> and the new version. No such name in the list? Then that update didn’t change the database: put no copy back and go on with step 3.</p>
+            }
+          </div>
+        </li>
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Choose the version you had</p>
+            <p class="steps__text">In <code>compose.yaml</code>, end the image line with the version you had before the update, for example <code>:@Model.Before</code>.</p>
+          </div>
+        </li>
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Start it again</p>
+            <div class="field__row">
+              <input class="field__control field__control--mono" id="back-start" type="text" readonly aria-label="The command that starts Tokama" value="docker compose up -d">
+              <button class="button" type="button" data-copy="back-start" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </details>
+</section>
+<form method="post" class="page__section">
+  <h2>Looking for updates</h2>
+  <label class="check">
+    <input class="check__input" type="checkbox" name="check" value="true" checked="@Model.State.CheckEnabled">
+    <span class="check__text">
+      <span>Check for new versions</span>
+      <span class="check__help">Once a day Tokama asks GitHub for the newest release. It sends nothing about you; GitHub sees this machine’s network address, as any website does.</span>
+    </span>
+  </label>
+  <div class="u-cluster">
+    <button class="button button--primary" type="submit">Save</button>
+  </div>
+</form>
+<p class="page__note">Tokama is open source. <a href="@SourceRepo.Url" rel="noopener noreferrer">The code and every release are on GitHub</a>.</p>
+<script src="/_content/Tokama/shared/copy.js" defer></script>

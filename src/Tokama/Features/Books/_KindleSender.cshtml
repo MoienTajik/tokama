@@ -1,0 +1,12 @@
+@model Tokama.Features.Books.Kindle.KindleCard
+@using Tokama.Features.Books.Kindle
+<div class="field__row">
+  <input class="field__control field__control--mono" id="kindle-sender" type="text" readonly aria-label="Your sender address" value="@Model.Sender">
+  <button class="button" type="button" data-copy="kindle-sender" hidden><tk-icon name="copy" class="button__icon icon--sm" /><span data-copy-label>Copy</span></button>
+</div>
+@if (ViewData["First"] is true)
+{
+  <p class="field__help">It may be on the list already. Look before you add it.</p>
+}
+<div><a class="button" href="@KindleCard.AmazonSettings" target="_blank" rel="noopener"><tk-icon name="external-link" class="button__icon icon--sm" />Open Amazon’s settings</a></div>
+<p class="field__help">The link opens amazon.com. If your Kindle is registered at another Amazon site, such as amazon.de, open “Content and Devices” in your account there.</p>

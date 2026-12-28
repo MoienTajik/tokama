@@ -1,0 +1,46 @@
+@page "/settings/account"
+@model IndexModel
+@{
+    Layout = "/Shared/Web/_SettingsLayout.cshtml";
+    ViewData["Title"] = "Account";
+}
+<div class="page__head">
+  <h1>Account</h1>
+  <p class="page__lead">This Tokama has one reader and one password: yours.</p>
+</div>
+@if (Model.Changed)
+{
+  <tk-notice kind="ok" block="true">Password changed. Your other browsers are signed out, and the extension must be connected again.</tk-notice>
+}
+@if (Model.PlainHttp)
+{
+  <tk-notice kind="warn">You’re on plain http, so your password crosses this network unencrypted. Tailscale or a reverse proxy with https fixes that.</tk-notice>
+}
+<section class="page__section">
+  <h2>Password</h2>
+  <form method="post" novalidate class="u-stack" asp-antiforgery="true">
+    <tk-field label="Current password" for="current" error="@Model.CurrentError">
+      <input id="current" class="field__control" type="password" name="current" autocomplete="current-password" spellcheck="false" value=""
+             aria-describedby="@(Model.CurrentError is null ? null : "current-error")"
+             aria-invalid="@(Model.CurrentError is null ? null : "true")" autofocus="@(Model.CurrentError is not null)" />
+    </tk-field>
+    <div class="u-stack u-stack--sm">
+      <tk-field label="New password" for="new" help="12 characters or more. Changing it signs out your other browsers, and the extension must be connected again." error="@Model.NewError">
+        <input id="new" class="field__control" type="password" name="new" autocomplete="new-password" spellcheck="false" value=""
+               aria-describedby="@(Model.NewError is null ? "new-help" : "new-error")"
+               aria-invalid="@(Model.NewError is null ? null : "true")" autofocus="@(Model.NewError is not null)" />
+      </tk-field>
+      <label class="check" hidden data-show-password-row><input class="check__input" type="checkbox" data-show-password /><span class="check__text"><span>Show the passwords</span></span></label>
+    </div>
+    <div class="u-cluster"><button class="button button--primary" type="submit">Change password</button></div>
+  </form>
+</section>
+<section class="page__section">
+  <h2>Sign out</h2>
+  <div class="u-cluster">
+    <form method="post" action="/signout" asp-antiforgery="true"><button class="button" type="submit"><tk-icon name="log-out" class="button__icon" />Sign out</button></form>
+    <form method="post" action="/settings/account/signout-all" asp-antiforgery="true"><button class="button" type="submit">Sign out everywhere</button></form>
+  </div>
+  <p class="page__note">“Everywhere” also ends your sessions on browsers and devices you no longer have. The extension must be connected again.</p>
+</section>
+<script src="/_content/Tokama/features/auth/password.js" defer></script>

@@ -1,0 +1,48 @@
+body {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+  -webkit-font-smoothing: antialiased;
+}
+h1 { font-size: var(--font-size-heading); font-weight: var(--font-weight-display); line-height: var(--line-height-tight); letter-spacing: var(--tracking-heading); text-wrap: balance; }
+h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-strong); line-height: var(--line-height-heading); letter-spacing: var(--tracking-heading); }
+h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-strong); }
+a { color: var(--color-link); text-underline-offset: 0.18em; }
+a:hover { color: var(--color-link-hover); }
+code, kbd { font-family: var(--font-mono); font-size: var(--font-size-code); padding: var(--space-code-block) var(--space-code-inline); border-radius: var(--radius-sm); background: var(--color-surface-2); }
+:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* A control the server focuses after a post (autofocus) must not end up behind the fixed phone tab bar. */
+@media (max-width: 720px) {
+  html { scroll-padding-bottom: var(--space-tabbar); }
+}
+/* A page with a sticky action bar (u-action-bar): the focus never ends up under the bar. A scroll margin is not enough,
+   because a focused text area scrolls to its caret, which only the padding of the page covers. The room at the top is
+   for Shift+Tab in WebKit, which else leaves the top of a field above the screen. */
+html:has(.u-action-bar) { scroll-padding-block: var(--space-5) var(--space-action-bar); }
+@media (max-width: 720px) {
+  html:has(.u-action-bar) { scroll-padding-bottom: var(--space-action-bar-phone); }
+}
+/* On a low screen the bar does not stick (interests.css): the room is the page's normal one again. */
+@media (max-height: 560px) {
+  html:has(.u-action-bar) { scroll-padding-bottom: auto; }
+}
+@media (max-height: 560px) and (max-width: 720px) {
+  html:has(.u-action-bar) { scroll-padding-bottom: var(--space-tabbar); }
+}
+/* A refused control, or a group with an error of its own, takes the focus: its label and message come into view with it.
+   The room is the page's scroll padding, because WebKit ignores the scroll margin of an element that gets the focus. */
+html:has([aria-invalid="true"], fieldset[autofocus]):not(:has(.u-action-bar)) { scroll-padding-block: var(--space-8) var(--space-field-below); }
+@media (max-width: 720px) {
+  html:has([aria-invalid="true"], fieldset[autofocus]):not(:has(.u-action-bar)) { scroll-padding-bottom: calc(var(--space-tabbar) + var(--space-field-below)); }
+}
+
+/* What a page load scrolls into view (a result, a notice): focused to bring it there, so it gets no ring. */
+[tabindex="-1"][autofocus]:focus { outline: none; }

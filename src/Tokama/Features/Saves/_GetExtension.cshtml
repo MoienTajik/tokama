@@ -1,0 +1,40 @@
+@* First: no browser is connected yet. Without a store link the folder is then the only way, so it is open. *@
+@model (string Title, bool First)
+@{
+  var store = ChromeStore.Url.Length > 0;
+}
+<section class="card">
+  <h2 class="card__title">@Model.Title</h2>
+  @if (store)
+  {
+    <p class="u-muted">Add Save to Tokama to Chrome from the Chrome Web Store. There it updates by itself.</p>
+    <div class="card__foot"><a class="button" href="@ChromeStore.Url" target="_blank" rel="noopener"><tk-icon name="external-link" />Add to Chrome</a></div>
+  }
+  <details class="disclosure" open="@(!store && Model.First)">
+    <summary class="disclosure__summary"><span>@(store ? "Install it from a folder instead" : "Install it from a folder")</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+    <div class="disclosure__body">
+      <ol class="steps">
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Download the extension</p>
+            <p class="steps__text">The zip file is attached to every release of Tokama.</p>
+            <div><a class="button" href="@ExtensionModel.ZipUrl" rel="noopener">Download the zip file</a></div>
+          </div>
+        </li>
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Unzip it, and keep the folder</p>
+            <p class="steps__text">Chrome loads the extension from that folder every time it starts.</p>
+          </div>
+        </li>
+        <li class="steps__step">
+          <div class="steps__body">
+            <p class="steps__title">Load it in Chrome</p>
+            <p class="steps__text">Open <code>chrome://extensions</code>, switch on “Developer mode”, press “Load unpacked” and choose the folder.</p>
+          </div>
+        </li>
+      </ol>
+      <p class="page__note">An extension from a folder doesn’t update itself. When it says “Update the extension”, download the new zip file, put its files in the same folder and reload the extension on <code>chrome://extensions</code>. From another folder Chrome sees a new extension that isn’t connected.</p>
+    </div>
+  </details>
+</section>

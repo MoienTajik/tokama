@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # The .NET packages and the dotnet-ef tool move together. This group comes first: a dependency goes to the
+      # first group that matches it.
+      dotnet:
+        patterns:
+          - dotnet-ef
+          - Microsoft.EntityFrameworkCore*
+          - Microsoft.AspNetCore*
+          - Microsoft.Extensions*
+          - Microsoft.Bcl*
+          - System.*
+          - Npgsql*
+          - EFCore.*
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

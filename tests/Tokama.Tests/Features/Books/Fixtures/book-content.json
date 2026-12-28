@@ -1,0 +1,24 @@
+{
+  "chapters": [
+    {
+      "title": "What a heat pump costs in a cold week",
+      "words": 41,
+      "blocks": [
+        { "text": "You saved two pieces that disagree about one number. The first house used 38 kWh on the coldest day, and the owner calls that a success.", "sources": [1, 2] },
+        { "quote": "the bill went up before it went down", "source": 2, "seconds": 754 },
+        { "text": "Both agree on insulation first.", "sources": [1] }
+      ],
+      "full": [
+        { "source": 3, "why": "A short list of the grants, with the dates." }
+      ]
+    },
+    {
+      "title": "A loaf that waits in the fridge",
+      "words": 14,
+      "blocks": [
+        { "text": "Cold slows a starter down. It does not stop it, and that helps you.", "sources": [4] }
+      ],
+      "full": []
+    }
+  ]
+}

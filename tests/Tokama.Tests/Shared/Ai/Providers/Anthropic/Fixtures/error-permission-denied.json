@@ -1,0 +1,14 @@
+{
+  "status": 403,
+  "headers": {
+    "request-id": "req_test_403"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "permission_error",
+      "message": "Not allowed. BODY-MARKER-3f9c"
+    },
+    "request_id": "req_test_403"
+  }
+}

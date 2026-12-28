@@ -1,0 +1,79 @@
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@model Tokama.Features.Books.IndexModel
+@{
+    var card = Model.Kindle!;
+}
+<div id="kindle" class="u-stack u-stack--lg">
+  @if (Model.KindleSaved)
+  {
+    <tk-notice kind="ok" block="true">Saved. Your next book also goes to your Kindle.</tk-notice>
+  }
+  @if (Model.KindleSent)
+  {
+    <tk-notice kind="ok" block="true">@BookWords.Sending</tk-notice>
+  }
+  <section class="card books__kindle" aria-labelledby="kindle-title">
+    <div class="u-cluster"><h2 class="card__title" id="kindle-title">Send to Kindle</h2><span class="chip">Optional</span></div>
+    @if (card.Sender is null)
+    {
+      <p>You don’t need a Kindle: every book is under <a href="/saved/books">Saved, Books</a> to download. If you have one, Tokama can also email each book to it, through your own mail account.</p>
+      <div><a class="button" href="/settings/notifications">Set up email first</a></div>
+      @if (card.Address is not null)
+      {
+        <partial name="/Features/Books/_KindleKept.cshtml" model="card.Address" view-data='new ViewDataDictionary(ViewData) { ["AfterSetup"] = true }' />
+      }
+    }
+    else if (card.Address is null)
+    {
+      <p>You don’t need a Kindle: every book is under <a href="/saved/books">Saved, Books</a> to download. If you have one, Tokama can also email each book to it. Two steps, and the first is at Amazon.</p>
+      <ol class="steps books__kindle-steps">
+        <li class="steps__step books__kindle-step">
+          <div class="steps__body">
+            <p class="steps__title">Allow your own address at Amazon</p>
+            <p class="steps__text">Amazon accepts books only from senders you have approved. Tokama sends your books from your own mail account, so this is the address to approve. Add it at Amazon under Preferences, Personal Document Settings, “Approved Personal Document E-mail List”.</p>
+            <partial name="/Features/Books/_KindleSender.cshtml" model="card" view-data='new ViewDataDictionary(ViewData) { ["First"] = true }' />
+          </div>
+        </li>
+        <li class="steps__step books__kindle-step">
+          <div class="steps__body">
+            <p class="steps__title">Enter your Kindle’s address</p>
+            <partial name="/Features/Books/_KindleForm.cshtml" model="card" />
+          </div>
+        </li>
+      </ol>
+      <p class="page__note">Tokama can’t see whether Amazon delivered a book. If one doesn’t arrive, the cause is almost always step 1.</p>
+    }
+    else
+    {
+      @if (card.Form)
+      {
+        <partial name="/Features/Books/_KindleForm.cshtml" model="card" />
+      }
+      else
+      {
+        <div>
+          <p class="page__note">Each book is emailed to</p>
+          <p class="books__kindle-to">@card.Address</p>
+        </div>
+        <form method="post" asp-page-handler="kindleSend" class="u-cluster">
+          @if (card.HasBook)
+          {
+            <button class="button" type="submit">Send my last book now</button>
+          }
+          <a class="button" href="/settings/book?kindle=change#kindle">Change the address</a>
+          <button class="button button--danger" type="submit" asp-page-handler="kindleStop">Stop sending</button>
+        </form>
+        @if (Model.KindleLimit)
+        {
+          <p class="field__error" role="alert"><tk-icon name="circle-x" class="field__icon" /><span>You’ve sent 3 books by hand today. Try again tomorrow.</span></p>
+        }
+      }
+      <div class="books__kindle-help">
+        <p class="steps__title">A book didn’t arrive?</p>
+        <p class="steps__text">Tokama can’t see whether Amazon delivered it. Check that the Kindle address above is right, and that your own address, the one Tokama sends from, is on your “Approved Personal Document E-mail List”. If you changed your mail account, approve the new address. You can always download the book under <a href="/saved/books">Saved, Books</a>.</p>
+        <partial name="/Features/Books/_KindleSender.cshtml" model="card" />
+      </div>
+    }
+  </section>
+</div>
+<script src="/_content/Tokama/shared/copy.js" defer></script>

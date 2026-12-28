@@ -1,0 +1,8 @@
+/* The mail account on /settings/notifications. */
+.notifications__pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); align-items: start; }
+.notifications__pair--server { grid-template-columns: 2fr 1fr; }
+.notifications__to { margin: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-strong); color: var(--color-text); overflow-wrap: anywhere; }
+.notifications__facts { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; color: var(--color-text-secondary); }
+@media (max-width: 720px) {
+  .notifications__pair, .notifications__pair--server { grid-template-columns: 1fr; }
+}

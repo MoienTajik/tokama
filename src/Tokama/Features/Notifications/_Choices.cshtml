@@ -1,0 +1,13 @@
+@using Tokama.Shared.Data.Entities
+@model Tokama.Features.Notifications.IndexModel
+@{
+    string Pressed(MailKind kind) => Model.Form?.Kind == kind ? "true" : "false";
+}
+<form method="get" class="page__section">
+  <h2>Which mail account?</h2>
+  <div class="choices">
+    <button class="choice" type="submit" name="with" value="icloud" aria-pressed="@Pressed(MailKind.Icloud)"><span class="choice__title">iCloud Mail</span><span class="choice__text">An Apple mail address</span></button>
+    <button class="choice" type="submit" name="with" value="gmail" aria-pressed="@Pressed(MailKind.Gmail)"><span class="choice__title">Gmail</span><span class="choice__text">Also Google Workspace</span></button>
+    <button class="choice" type="submit" name="with" value="other" aria-pressed="@Pressed(MailKind.Other)"><span class="choice__title">Another server</span><span class="choice__text">Any SMTP server</span></button>
+  </div>
+</form>
