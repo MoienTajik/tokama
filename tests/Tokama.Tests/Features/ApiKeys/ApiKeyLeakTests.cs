@@ -25,7 +25,6 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
         var guid = Guid.NewGuid().ToString("N");
         var canary = $"sk-ant-api03-{guid}-CANARY";
         string[] needles = [canary, guid];
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedScheduleAsync(db, "Europe/Amsterdam", ApiKeyRows.Noon.AddDays(1));
 
         var seen = new List<string>();
@@ -71,7 +70,7 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
         IReadOnlyList<string> webLines;
         await using (var web = ApiKeyWebHarness.Create(db, steps))
         {
-            using var client = web.Client(userId, follow: false);
+            using var client = web.Client(follow: false);
             await Get(client, ApiKeyWebHarness.Page);                       // 1
             await Save(client, $"{canary} x");                              // 2 shape
             await Save(client, canary);                                     // 3 refused
@@ -120,8 +119,7 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
             s.AddSingleton<ISecretProtector>(new ThrowingProtector());
         }))
         {
-            var other = TestOwner.Id;
-            using var client = crash.Client(other, follow: false);
+            using var client = crash.Client(follow: false);
             var response = await ApiKeyWebHarness.PostSaveAsync(client, canary);
             Keep(response, await response.Content.ReadAsStringAsync(Ct));
             Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);

@@ -39,7 +39,6 @@ public sealed class PostgresFixture : IAsyncLifetime
         {
             await context.Database.MigrateAsync();
             await TestAccount.SetAsync(context);
-            await TestOwner.AddAsync(context);
         }
 
         // CREATE DATABASE ... TEMPLATE fails while any connection to the template is open.

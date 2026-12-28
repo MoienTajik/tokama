@@ -20,7 +20,6 @@ public sealed class SignInModel(
     IPasswordHasher<Shared.Data.Entities.Account> hasher,
     SignInTries tries,
     KnownBrowserCookie knownBrowser,
-    TimeProvider clock,
     ILogger<SignInModel> logger) : PageModel
 {
     // A property, not a handler parameter: Razor Pages writes a handler's arguments to the log at Trace. From the
@@ -82,14 +81,9 @@ public sealed class SignInModel(
         // One read: the session gets the stamp of the password that was checked, so that a change or a reset that runs
         // at the same moment ends it too.
         var row = await db.Accounts
-            .Select(a => new
-            {
-                a.PasswordHash,
-                a.SessionStamp,
-                UserId = db.Users.OrderBy(u => u.Id).Select(u => (long?)u.Id).FirstOrDefault(),
-            })
+            .Select(a => new { a.PasswordHash, a.SessionStamp })
             .SingleAsync(ct);
-        if (row.PasswordHash is not { } hash || row.SessionStamp is not { } stamp || row.UserId is not { } userId)
+        if (row.PasswordHash is not { } hash || row.SessionStamp is not { } stamp)
         {
             tries.GiveBack(taken);
             return LocalRedirect("/setup");
@@ -114,10 +108,8 @@ public sealed class SignInModel(
                 .ExecuteUpdateAsync(set => set.SetProperty(a => a.PasswordHash, newHash), ct);
         }
 
-        var now = clock.GetUtcNow();
-        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(set => set.SetProperty(u => u.LastSignInAt, now), ct);
-        AuthLog.SignedIn(logger, userId);
-        await Session.SignInAsync(HttpContext, knownBrowser, userId, stamp);
+        AuthLog.SignedIn(logger);
+        await Session.SignInAsync(HttpContext, knownBrowser, stamp);
         return LocalRedirect(ReturnPath.Clean(returnUrl) ?? ReturnPath.AfterSignIn);
     }
 

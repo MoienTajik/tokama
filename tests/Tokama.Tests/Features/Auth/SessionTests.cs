@@ -94,23 +94,17 @@ public sealed class SessionTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_cookie_without_the_user_or_the_accounts_stamp_is_not_accepted()
+    public async Task A_cookie_without_the_accounts_stamp_is_not_accepted()
     {
-        var userId = TestOwner.Id;
         await using var app = await StartAsync(db);
         using var client = TestHosts.Client(app);
         var format = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("tokama").TicketDataFormat;
         var now = DateTimeOffset.UtcNow;
 
         // A null stamp leaves the claim out.
-        string Forge(bool user, string? stamp)
+        string Forge(string? stamp)
         {
-            var claims = new List<Claim>();
-            if (user)
-            {
-                claims.Add(new Claim(ClaimTypes.NameIdentifier, userId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            }
-
+            var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, "owner") };
             if (stamp is not null)
             {
                 claims.Add(new Claim("sv", stamp));
@@ -129,11 +123,10 @@ public sealed class SessionTests(TestDb db) : IClassFixture<TestDb>
             return response.StatusCode;
         }
 
-        Assert.Equal(HttpStatusCode.OK, await SendAsync(Forge(user: true, TestAccount.Stamp)));
-        Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(Forge(user: false, TestAccount.Stamp)));
+        Assert.Equal(HttpStatusCode.OK, await SendAsync(Forge(TestAccount.Stamp)));
         foreach (var stamp in new[] { null, "", "1", "another stamp" })
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(Forge(user: true, stamp)));
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(Forge(stamp)));
         }
 
         // After a reset the account has no stamp, and no cookie has one that matches nothing.
@@ -144,17 +137,16 @@ public sealed class SessionTests(TestDb db) : IClassFixture<TestDb>
 
         foreach (var stamp in new[] { null, "", TestAccount.Stamp })
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(Forge(user: true, stamp)));
+            Assert.Equal(HttpStatusCode.Unauthorized, await SendAsync(Forge(stamp)));
         }
     }
 
     [Fact]
     public async Task A_cookie_from_one_host_is_accepted_by_a_host_started_later_on_the_same_database()
     {
-        var userId = TestOwner.Id;
         await using var first = await StartAsync(db);
         using var browser = TestHosts.Browser(first);
-        using var signedIn = await browser.GetAsync($"{TestCookieSignIn.Path}/{userId}", Ct);
+        using var signedIn = await browser.GetAsync($"{TestCookieSignIn.Path}", Ct);
         var cookie = signedIn.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-tokama=", StringComparison.Ordinal)).Split(';')[0];
 
         // Both hosts of this process could fall back to the same folder of .NET's own; the file proves the keys are in ours.

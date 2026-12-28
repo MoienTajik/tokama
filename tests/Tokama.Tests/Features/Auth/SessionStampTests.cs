@@ -73,7 +73,7 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Each_sign_out_everywhere_writes_another_stamp()
+    public async Task Each_sign_lefteverywhere_writes_another_stamp()
     {
         await using var app = Start();
         var stamps = new List<string?> { await StampAsync() };
@@ -88,7 +88,7 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_code_without_a_stamp_or_without_a_password_to_go_with_it_opens_nothing()
+    public async Task A_code_withlefta_stamp_or_withlefta_password_to_go_with_it_opens_nothing()
     {
         await using var app = Start();
         using var extension = await ExtensionAsync(app);
@@ -107,6 +107,35 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
     }
 
     private TokamaWebFactory Start() => new(db.ConnectionString, signIn: TestSignIn.Cookie, clockStart: _now);
+
+    /// <summary>
+    /// Antiforgery binds a form's token to the name in the session. The name is the same in every session, so the form
+    /// that was open before is still taken. "Sign out everywhere" also changes the stamp.
+    /// </summary>
+    [Theory]
+    [InlineData("/signout")]
+    [InlineData("/settings/account/signout-all")]
+    public async Task A_form_that_was_open_before_a_new_sign_in_is_still_taken(string signOut)
+    {
+        await using var app = Start();
+        using var browser = await SignedInAsync(app);
+        var openForm = await browser.GetStringAsync("/settings/account", Ct);
+
+        using (var left = await PostFormAsync(browser, signOut, openForm))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, left.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Redirect, await OpenAsync(browser));
+        using (var again = await SubmitAsync(browser, "/signin", ("password", TestAccount.Password)))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+        }
+
+        using var posted = await PostFormAsync(browser, "/settings/account", openForm, ("current", TestAccount.Password), ("new", _new));
+
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+    }
 
     private async Task<string?> StampAsync()
     {

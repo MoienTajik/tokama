@@ -23,13 +23,10 @@ internal sealed class DigestWorld
 
     private readonly TestDb _db;
 
-    private DigestWorld(TestDb db, long userId)
+    private DigestWorld(TestDb db)
     {
         _db = db;
-        UserId = userId;
     }
-
-    public long UserId { get; }
 
     public long FeedA { get; private set; }
 
@@ -39,14 +36,13 @@ internal sealed class DigestWorld
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>For a user that the test made another way, without a schedule or any other row.</summary>
-    public static DigestWorld For(TestDb db, long userId) => new(db, userId);
+    /// <summary>Without a schedule or any other row.</summary>
+    public static DigestWorld For(TestDb db) => new(db);
 
     public static async Task<DigestWorld> CreateAsync(TestDb db, string name = "reader", bool interests = true, bool feeds = true, bool key = true)
     {
         await using var context = db.NewContext();
-        var userId = TestOwner.Id;
-        var world = new DigestWorld(db, userId);
+        var world = new DigestWorld(db);
         context.Schedules.Add(new Schedule
         {
             TimeZone = "Europe/Amsterdam",

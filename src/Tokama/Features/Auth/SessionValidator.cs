@@ -14,7 +14,7 @@ internal sealed class SessionValidator(TokamaDbContext db)
 {
     public async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
-        if (context.Principal is not { } principal || !SessionClaims.TryReadUser(principal, out _))
+        if (context.Principal is not { } principal)
         {
             await RejectAsync(context);
             return;

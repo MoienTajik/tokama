@@ -60,7 +60,7 @@ internal sealed partial class ApiKeyWebHarness : IAsyncDisposable
     }
 
     /// <summary>A signed-in client on https. With <paramref name="follow"/> false, redirects come back as they are.</summary>
-    public HttpClient Client(long userId, bool follow = true)
+    public HttpClient Client(bool follow = true)
     {
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions
         {

@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tokama.Shared.Auth;
 using Tokama.Shared.Data;
-using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Scheduling;
 
 namespace Tokama.Features.Auth;
@@ -36,7 +35,7 @@ public sealed class SetupModel(
     [FromForm(Name = "password")]
     public string? PostedPassword { get; set; }
 
-    /// <summary>There is a user already: only the password is gone.</summary>
+    /// <summary>The installation has been used already: only the password is gone.</summary>
     public bool AfterReset { get; private set; }
 
     /// <summary>A time and a zone are asked for while there is no schedule, and Schedules is on.</summary>
@@ -109,7 +108,6 @@ public sealed class SetupModel(
         }
 
         var hash = hasher.HashPassword(new Shared.Data.Entities.Account(), PostedPassword!);
-        var now = clock.GetUtcNow();
         var stamp = SessionStamp.New();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
@@ -123,42 +121,30 @@ public sealed class SetupModel(
             return LocalRedirect("/signin");
         }
 
-        // The bridge until the user table goes: the one user and their profile, made here.
-        var created = false;
-        var userId = await db.Users.OrderBy(u => u.Id).Select(u => (long?)u.Id).FirstOrDefaultAsync(ct);
-        if (userId is null)
-        {
-            var user = new User { Status = UserStatus.Active, CreatedAt = now };
-            db.Users.Add(user);
-            await db.SaveChangesAsync(ct);
-            db.Profiles.Add(new Profile { UserId = user.Id, CreatedAt = now });
-            await db.SaveChangesAsync(ct);
-            userId = user.Id;
-            created = true;
-        }
-
+        var scheduled = false;
         if (AsksSchedule)
         {
             foreach (var first in firstSchedules)
             {
-                created |= await first.CreateAsync(zone!, at, ct);
+                scheduled |= await first.CreateAsync(zone!, at, ct);
             }
         }
-        // End of the bridge.
 
-        await db.Users.ExecuteUpdateAsync(set => set.SetProperty(u => u.LastSignInAt, now), ct);
         await transaction.CommitAsync(ct);
 
-        AuthLog.SetUp(logger, userId.Value);
-        await Session.SignInAsync(HttpContext, knownBrowser, userId.Value, stamp);
-        return LocalRedirect(created ? _afterSetup : ReturnPath.AfterSignIn);
+        AuthLog.SetUp(logger);
+        await Session.SignInAsync(HttpContext, knownBrowser, stamp);
+        // Someone who only chose a new password goes where a sign-in goes; a new installation goes on to the feeds.
+        return LocalRedirect(AfterReset && !scheduled ? ReturnPath.AfterSignIn : _afterSetup);
     }
 
     private Task<bool> HasPasswordAsync(CancellationToken ct) => db.Accounts.AnyAsync(a => a.PasswordHash != null, ct);
 
     private async Task ShowAsync(CancellationToken ct)
     {
-        AfterReset = await db.Users.AnyAsync(ct);
-        AsksSchedule = firstSchedules.Any() && !await db.Schedules.AnyAsync(ct);
+        var hasSchedule = await db.Schedules.AnyAsync(ct);
+        // A schedule or a followed feed is what only a used installation has.
+        AfterReset = hasSchedule || await db.Subscriptions.AnyAsync(ct);
+        AsksSchedule = firstSchedules.Any() && !hasSchedule;
     }
 }

@@ -14,28 +14,24 @@ internal sealed partial class ScheduleSession : IAsyncDisposable
 
     private readonly TestDb _db;
 
-    private ScheduleSession(TestDb db, TokamaWebFactory factory, HttpClient client, long userId)
+    private ScheduleSession(TestDb db, TokamaWebFactory factory, HttpClient client)
     {
         _db = db;
         Factory = factory;
         Client = client;
-        UserId = userId;
     }
 
     public TokamaWebFactory Factory { get; }
 
     public HttpClient Client { get; }
 
-    public long UserId { get; }
-
     public static async Task<ScheduleSession> StartAsync(TestDb db, IReadOnlyDictionary<string, string?>? settings = null)
     {
         var factory = new TokamaWebFactory(db.ConnectionString, settings);
-        var userId = TestOwner.Id;
 
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add(TestAuthHandler.HeaderName, "1");
-        return new ScheduleSession(db, factory, client, userId);
+        return new ScheduleSession(db, factory, client);
     }
 
     public async Task<string> GetHtmlAsync(string url = Page)

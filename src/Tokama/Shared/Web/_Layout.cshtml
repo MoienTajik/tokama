@@ -1,8 +1,6 @@
-@using Tokama.Shared.Auth
 @using Tokama.Shared.Web.Components.Nav
 @using Tokama.Shared.Web.Styling
 @inject StyleBundle Styles
-@inject ICurrentUser CurrentUser
 @inject NavLinks Nav
 <!DOCTYPE html>
 <html lang="en" data-theme="@ThemeCookie.Read(Context.Request, Styles)">
@@ -18,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="Tokama">
 </head>
 @{
-    var signedIn = CurrentUser.IsAuthenticated;
+    var signedIn = User.Identity?.IsAuthenticated == true;
 }
 <body class="shell@(ViewData[ShellFlags.Moment] is true ? " shell--moment" : "")@(signedIn ? " shell--tabbar" : "")">
   <header class="shell__header">

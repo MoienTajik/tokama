@@ -21,8 +21,7 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
     {
         await using var factory = new TokamaWebFactory(db.ConnectionString);
         await TestMail.ConnectAsync(db);
-        var userId = TestOwner.Id;
-        using var client = SignedIn(factory, userId);
+        using var client = SignedIn(factory);
 
         var first = await client.GetStringAsync(_settings, Ct);
         Assert.Contains(_checked, first, StringComparison.Ordinal);
@@ -90,8 +89,7 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
     public async Task A_post_without_antiforgery_or_with_a_value_that_is_not_a_bool_saves_nothing()
     {
         await using var factory = new TokamaWebFactory(db.ConnectionString);
-        var userId = TestOwner.Id;
-        using var client = SignedIn(factory, userId);
+        using var client = SignedIn(factory);
 
         var noToken = await client.PostAsync(_settings, Form(), Ct);
         var notABool = await SaveAsync(client, ("digestReady", "maybe"));
@@ -101,7 +99,7 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
         Assert.Null(await RowAsync());
     }
 
-    private static HttpClient SignedIn(TokamaWebFactory factory, long userId)
+    private static HttpClient SignedIn(TokamaWebFactory factory)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add(TestAuthHandler.HeaderName, "1");

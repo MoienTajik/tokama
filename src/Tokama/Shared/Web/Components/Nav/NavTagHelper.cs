@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Razor.TagHelpers;
 using Microsoft.Extensions.DependencyInjection;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Web.Components.Icon;
 
 namespace Tokama.Shared.Web.Components.Nav;
@@ -49,12 +48,12 @@ public sealed class NavTagHelper(NavLinks links, IEnumerable<INavNotice> notices
 
         var services = ViewContext.HttpContext.RequestServices;
         var ct = ViewContext.HttpContext.RequestAborted;
-        var user = services.GetRequiredService<ICurrentUser>();
-        var notice = user.IsAuthenticated ? await NoticeAsync(ct) : null;
+        var signedIn = ViewContext.HttpContext.User.Identity?.IsAuthenticated == true;
+        var notice = signedIn ? await NoticeAsync(ct) : null;
         foreach (var link in shown)
         {
             var raised = false;
-            if (link.Flag is not null && user.IsAuthenticated)
+            if (link.Flag is not null && signedIn)
             {
                 var flag = (INavFlag)services.GetRequiredService(link.Flag);
                 raised = await flag.IsRaisedAsync(ct);

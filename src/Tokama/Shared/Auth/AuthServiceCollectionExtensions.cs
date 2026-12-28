@@ -16,9 +16,6 @@ public static class AuthServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddTokamaAuth(this IServiceCollection services)
     {
-        services.AddHttpContextAccessor();
-        services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
-
         services.AddAuthentication(AuthSchemes.Cookie)
             .AddCookie(AuthSchemes.Cookie, options =>
             {

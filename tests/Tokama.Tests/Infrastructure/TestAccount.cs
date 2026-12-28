@@ -27,12 +27,13 @@ public static class TestAccount
     /// <summary>What a password reset leaves: no password, the data stays.</summary>
     public static Task RemovePasswordAsync(TokamaDbContext db) => SetAsync(db, null);
 
-    /// <summary>A new installation: no password, no person, and so no data.</summary>
+    /// <summary>A new installation: no password, and none of what only a used one has.</summary>
     public static async Task ClearAsync(TokamaDbContext db)
     {
         await RemovePasswordAsync(db);
         await db.ApiKeys.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
-        await db.Users.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await db.Schedules.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await db.Subscriptions.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
     }
 
     public static Task SetAsync(TokamaDbContext db, string? hash)

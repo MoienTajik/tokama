@@ -14,7 +14,7 @@ namespace Tokama.Tests.Architecture;
 
 /// <summary>
 /// A slice takes request data through binding only (handler parameters, bound properties, body types), where
-/// <c>ProfileIdGuardTests</c> reads every name. These tests fail when a type under <c>Tokama.Features</c> reads the
+/// <c>OpenTypeGuardTests</c> reads every name. These tests fail when a type under <c>Tokama.Features</c> reads the
 /// request by hand: the query, a form, the cookies or the route values as a collection, the body as JSON or as a pipe,
 /// or the raw query string and the helpers that parse a URL. Code that must do one of these lives in <c>Shared</c>
 /// (the theme cookie, the error page), and a new reader there needs a security review. Not seen: <c>Request.Headers</c>,

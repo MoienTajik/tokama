@@ -7,12 +7,12 @@ namespace Tokama.Features.Auth;
 internal static class Session
 {
     /// <summary>The session cookie, and the mark that this browser has signed in before.</summary>
-    public static Task SignInAsync(HttpContext http, KnownBrowserCookie knownBrowser, long userId, string stamp)
+    public static Task SignInAsync(HttpContext http, KnownBrowserCookie knownBrowser, string stamp)
     {
         knownBrowser.Renew(http);
         return http.SignInAsync(
             AuthSchemes.Cookie,
-            SessionClaims.Create(userId, stamp),
+            SessionClaims.Create(stamp),
             new AuthenticationProperties { IsPersistent = true });
     }
 }

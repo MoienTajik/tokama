@@ -31,7 +31,7 @@ public sealed class KeyRingLossTests(TestDb db) : IClassFixture<TestDb>
             Assert.Equal((DigestStatus.Failed, AiErrorKinds.KeyUnreadable), (failed.Status, failed.ErrorKind));
 
             await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")], dataFolder: folder.FullName);
-            using var client = web.Client(world.UserId, follow: false);
+            using var client = web.Client(follow: false);
             var stopped = await ApiKeyWebHarness.TextAsync(await client.GetAsync(ApiKeyWebHarness.Page, ct));
             var saved = await ApiKeyWebHarness.PostSaveAsync(client, _key);
 

@@ -1,8 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 
-namespace Tokama.Shared.Profiles;
+namespace Tokama.Shared.Data;
 
 /// <summary>
 /// The three things a digest needs from the reader, and which of them are there. The one answer for every page that

@@ -25,15 +25,14 @@ internal static class AuthEndpoints
     }
 
     private static async Task<IResult> SignOutAllAsync(
-        HttpContext http, ICurrentUser user, TokamaDbContext db, ILogger<AuthFeature> logger)
+        HttpContext http, TokamaDbContext db, ILogger<AuthFeature> logger)
     {
-        var userId = user.UserId;
         var stamp = SessionStamp.New();
 
         // Without a password there is no stamp to replace, and the two are null together.
         await db.Accounts.Where(a => a.SessionStamp != null)
             .ExecuteUpdateAsync(set => set.SetProperty(a => a.SessionStamp, stamp), http.RequestAborted);
-        AuthLog.SessionsRevoked(logger, userId);
+        AuthLog.SessionsRevoked(logger);
         await http.SignOutAsync(AuthSchemes.Cookie);
         return Results.LocalRedirect("/signin?notice=signedout-all");
     }

@@ -24,7 +24,7 @@ public sealed class ProbeFeature : IFeature
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/probe/whoami", (ICurrentUser user) => user.UserId);
+        endpoints.MapGet("/probe/whoami", () => "signed in");
         endpoints.MapPost("/probe/throw", () => { throw new InvalidOperationException("probe failure"); });
         endpoints.MapGet("/probe/form", (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -45,7 +45,7 @@ public sealed class ProbeFeature : IFeature
         });
 
         // Under /api: an anonymous caller gets 401, as in a real feature.
-        endpoints.MapGet("/api/probe/me", (ICurrentUser user) => user.UserId);
+        endpoints.MapGet("/api/probe/me", () => "signed in");
         endpoints.MapPost("/api/probe/post", () => "posted").RequireAntiforgery();
     }
 }

@@ -38,7 +38,7 @@ public sealed class TestCookieSignIn : IStartupFilter
             .Select(a => a.SessionStamp)
             .SingleAsync(context.RequestAborted);
         await context.SignInAsync(
-            AuthSchemes.Cookie, SessionClaims.Create(TestOwner.Id, stamp!), new AuthenticationProperties { IsPersistent = true });
+            AuthSchemes.Cookie, SessionClaims.Create(stamp!), new AuthenticationProperties { IsPersistent = true });
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 }

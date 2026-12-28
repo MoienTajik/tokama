@@ -23,11 +23,11 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private async Task<(TestDb Db, long UserId)> NewDbAsync()
+    private async Task<TestDb> NewDbAsync()
     {
         var own = new TestDb(postgres);
         await own.InitializeAsync();
-        return (own, TestOwner.Id);
+        return own;
     }
 
     private static TokamaWebFactory Start(TestDb own, IPasswordHasher<Account>? hasher = null, IReadOnlyDictionary<string, string?>? settings = null) =>
@@ -112,7 +112,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task A_new_password_keeps_this_browser_signed_in_and_ends_every_other_session_and_the_extension()
     {
-        var (own, userId) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var _ = own;
         await using var h = SaveHarness.Create(own);
         using var extension = h.Client(await h.CreateTokenAsync());
@@ -143,7 +143,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task After_a_change_this_browser_still_has_tries_of_its_own()
     {
-        var (own, _) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var __ = own;
         await using var factory = Start(own);
         using var browser = await SignedInAsync(factory);
@@ -163,7 +163,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task A_wrong_current_password_or_a_short_new_one_changes_nothing()
     {
-        var (own, userId) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var _ = own;
         await using var h = SaveHarness.Create(own);
         using var extension = h.Client(await h.CreateTokenAsync());
@@ -190,7 +190,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task A_session_without_the_password_cannot_guess_it_without_limit()
     {
-        var (own, userId) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var _ = own;
         await using var factory = Start(own);
         using var stolen = factory.CreateSignInClient();
@@ -225,7 +225,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task A_password_that_was_reset_while_it_was_checked_is_not_written_over()
     {
-        var (own, _) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var __ = own;
         var reset = false;
         var hasher = new ResetAfterCheck(() =>
@@ -249,7 +249,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [Fact]
     public async Task The_password_and_the_session_stamp_are_written_together_and_no_password_reaches_a_log_line()
     {
-        var (own, _) = await NewDbAsync();
+        var own = await NewDbAsync();
         await using var __ = own;
         await using var context = own.NewContext();
         await using var factory = Start(own, settings: TestLogs.Everything);
@@ -298,7 +298,6 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     [InlineData("http://nas.local", "https", false)]
     public async Task The_plain_http_line_shows_only_when_the_password_would_cross_a_network(string address, string? forwarded, bool shown)
     {
-        var userId = TestOwner.Id;
         await using var factory = new TokamaWebFactory(db.ConnectionString, signIn: TestSignIn.Cookie);
         // Cookies by hand: behind a proxy they are Secure, and this client would not send them back over http.
         using var browser = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false, BaseAddress = new Uri(address) });
@@ -307,7 +306,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
             browser.DefaultRequestHeaders.Add("X-Forwarded-Proto", forwarded);
         }
 
-        using var signedIn = await browser.GetAsync($"{TestCookieSignIn.Path}/{userId}", Ct);
+        using var signedIn = await browser.GetAsync($"{TestCookieSignIn.Path}", Ct);
         browser.DefaultRequestHeaders.Add("Cookie", string.Join("; ", signedIn.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0])));
         var page = await TextAsync(await browser.GetAsync("/settings/account", Ct));
 

@@ -1,4 +1,4 @@
-using Tokama.Shared.Profiles;
+using Tokama.Shared.Data;
 using Tokama.Shared.Web.Components.Nav;
 
 namespace Tokama.Features.Onboarding;

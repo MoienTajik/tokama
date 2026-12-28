@@ -36,8 +36,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         using var certificate = SmtpEmailSenderTests.Certificate(host);
         using var smtp = new FakeSmtp(other ? FakeSmtpTls.Plain : FakeSmtpTls.StartTls, other ? null : certificate);
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
 
         // What a preset gets posted for server, port and security is ignored.
         using var posted = await PostAsync(client, "Connect", other
@@ -79,8 +79,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp { Respond = asked => asked == at ? reply : null };
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
 
         using var posted = await PostAsync(client, "Connect", Other(smtp.Port));
 
@@ -104,8 +104,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
 
         using var posted = await PostAsync(client, "Connect", [.. fields.Split('&').Select(f => (f.Split('=')[0], f.Split('=')[1]))]);
 
@@ -123,8 +123,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         var before = (await AccountAsync())!;
         var connections = smtp.Connections;
@@ -151,8 +151,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await using (var context = db.NewContext())
         {
             var account = TestMail.Account(587);
@@ -180,8 +180,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         smtp.Respond = asked => asked == "AUTH" ? "535 5.7.8 no" : null;
 
@@ -200,8 +200,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         using var smtp = new FakeSmtp();
         var meanwhile = new SaveMeanwhile(db);
         await using var factory = Factory(smtp, meanwhile);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         if (change)
         {
             await ConnectAsync(client, smtp.Port);
@@ -244,8 +244,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         var before = (await AccountAsync())!;
         using var off = await PostAsync(client, null);
@@ -271,8 +271,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
 
         using var posted = await PostAsync(client, "Connect", Other(smtp.Port, origin: origin));
@@ -286,8 +286,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
 
         await ConnectAsync(client, smtp.Port);
 
@@ -302,10 +302,10 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
         var reader = await DigestPageSeed.CreateAsync(db);
-        await ClearAsync();
+        await ResetAsync();
         await reader.ReadyAsync();
         await reader.DigestAsync();
-        using var client = SignedIn(factory, reader.UserId);
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         Assert.DoesNotContain(line, await TodayAsync(client), StringComparison.Ordinal);
 
@@ -360,10 +360,9 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
         var reader = await DigestPageSeed.CreateAsync(db);
-        await ClearAsync();
-        var userId = reader.UserId;
+        await ResetAsync();
         var digestId = await reader.DigestAsync();
-        using var client = SignedIn(factory, userId);
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         await using (var context = db.NewContext())
         {
@@ -436,8 +435,8 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     {
         using var smtp = new FakeSmtp();
         await using var factory = Factory(smtp);
-        var userId = await ResetAsync();
-        using var client = SignedIn(factory, userId);
+        await ResetAsync();
+        using var client = SignedIn(factory);
         await ConnectAsync(client, smtp.Port);
         var before = (await AccountAsync())!;
         var connections = smtp.Connections;
@@ -486,7 +485,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
     }
 
-    private static HttpClient SignedIn(TokamaWebFactory factory, long userId)
+    private static HttpClient SignedIn(TokamaWebFactory factory)
     {
         var client = factory.CreateClient(
             new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
@@ -513,17 +512,10 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
     private static async Task<string> TodayAsync(HttpClient client) =>
         WebUtility.HtmlDecode(await client.GetStringAsync("/today", Ct));
 
-    private async Task ClearAsync()
+    private async Task ResetAsync()
     {
         await using var context = db.NewContext();
         await context.MailAccounts.ExecuteDeleteAsync(Ct);
-    }
-
-    private async Task<long> ResetAsync()
-    {
-        await ClearAsync();
-        var userId = TestOwner.Id;
-        return userId;
     }
 
     private async Task<MailAccount?> AccountAsync()

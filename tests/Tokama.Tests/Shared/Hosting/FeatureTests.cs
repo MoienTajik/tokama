@@ -12,7 +12,7 @@ public sealed class FeatureTests(TestDb db) : IClassFixture<TestDb>
     private static readonly Dictionary<string, string?> _probeOff = new() { ["Probe:Enabled"] = "false" };
 
     [Fact]
-    public async Task Endpoint_needs_a_signed_in_user_and_reads_the_user_id()
+    public async Task An_endpoint_of_a_feature_needs_a_sign_in()
     {
         await using var app = await TestHosts.StartWebAsync(db.ConnectionString, null, new ProbeFeature());
         using var anonymous = TestHosts.Client(app);
@@ -23,7 +23,7 @@ public sealed class FeatureTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-        Assert.Equal(TestOwner.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), await allowed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("signed in", await allowed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

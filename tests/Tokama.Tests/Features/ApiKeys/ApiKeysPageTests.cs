@@ -26,10 +26,9 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_valid_key_is_saved_encrypted_and_the_page_confirms_it()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedScheduleAsync(db, "Europe/Amsterdam", new DateTimeOffset(2026, 12, 22, 6, 0, 0, TimeSpan.Zero));
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var response = await ApiKeyWebHarness.PostSaveAsync(client, $"  {_key}  ");
         var row = await ApiKeyRows.ReadAsync(db);
@@ -60,7 +59,6 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task The_working_card_adds_up_every_digest_of_the_reader_by_month()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old);
         var december = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
         Task SeedAsync(DigestStatus status, DateTimeOffset started, decimal cost) =>
@@ -72,7 +70,7 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
         await SeedAsync(DigestStatus.Failed, december.AddMonths(-1), 0.50m);
         await SeedAsync(DigestStatus.Ok, december.AddMonths(-1).AddSeconds(-1), 70m);
         await using var web = ApiKeyWebHarness.Create(db, []);
-        using var client = web.Client(userId);
+        using var client = web.Client();
 
         var page = await TextAsync(client, _page);
 
@@ -93,7 +91,6 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [InlineData("shape", true)]
     public async Task A_key_that_fails_is_never_stored_and_the_old_key_stays(string failure, bool hasKey)
     {
-        var userId = TestOwner.Id;
         if (hasKey)
         {
             await ApiKeyRows.SeedAsync(db, _old);
@@ -102,7 +99,7 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
         var before = await ApiKeyRows.ReadAsync(db);
         StubStep step = failure == "unreachable" ? StubStep.NetworkFailure() : StubStep.Respond("keycheck-invalid-key");
         await using var web = ApiKeyWebHarness.Create(db, [step]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var response = await ApiKeyWebHarness.PostSaveAsync(client, failure == "shape" ? "too short" : _key);
         var text = await ApiKeyWebHarness.TextAsync(response);
@@ -139,10 +136,9 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_failed_save_over_a_stopped_key_does_not_say_it_is_in_use()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old, ApiKeyStatus.Invalid, ApiKeyInvalidReason.Refused);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var text = await ApiKeyWebHarness.TextAsync(await ApiKeyWebHarness.PostSaveAsync(client, "too short"));
 
@@ -154,9 +150,8 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_key_in_the_query_string_is_never_read_or_stored()
     {
-        var userId = TestOwner.Id;
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
         var token = await ApiKeyWebHarness.TokenAsync(client);
 
         var response = await client.PostAsync(
@@ -208,13 +203,12 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     public async Task Last_used_counts_only_successful_digests_that_started_with_this_key()
     {
         var checkedAt = new DateTimeOffset(2026, 12, 21, 5, 0, 0, TimeSpan.Zero);
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old, checkedAt: checkedAt);
         await ApiKeyRows.SeedScheduleAsync(db, "Europe/Amsterdam", ApiKeyRows.Noon.AddDays(1));
         await ApiKeyRows.SeedDigestAsync(db, DigestStatus.Ok, checkedAt.AddHours(-1), checkedAt.AddHours(-1).AddMinutes(5));
         await ApiKeyRows.SeedDigestAsync(db, DigestStatus.Failed, checkedAt.AddMinutes(30), checkedAt.AddMinutes(35));
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId);
+        using var client = web.Client();
 
         // A digest before the key was checked and a failed one are no use of it; a successful one after it is.
         var unused = await TextAsync(client, _page);
@@ -229,11 +223,10 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task Without_a_schedule_times_are_in_UTC_and_say_so()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old, checkedAt: new DateTimeOffset(2026, 12, 21, 5, 0, 0, TimeSpan.Zero));
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
 
-        var text = await TextAsync(web.Client(userId), _page);
+        var text = await TextAsync(web.Client(), _page);
 
         Assert.Contains("Checked with Anthropic today at 05:00 UTC.", text, StringComparison.Ordinal);
     }
@@ -241,10 +234,9 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task Delete_asks_first_then_erases_the_row_and_can_be_repeated()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var confirm = await TextAsync(client, $"{_page}?delete=1");
         var stillThere = await ApiKeyRows.ReadAsync(db);
@@ -266,12 +258,11 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_get_changes_nothing_and_a_post_without_the_token_is_refused()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _old);
         var before = await ApiKeyRows.ReadAsync(db);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
-        using var bare = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
+        using var bare = web.Client(follow: false);
 
         foreach (var path in new[] { "?delete=1", "?replace=1", "?handler=Delete", $"?handler=Save&key={_key}" })
         {
@@ -295,9 +286,8 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [InlineData("evil")]
     public async Task A_model_that_is_not_enabled_is_refused_before_any_provider_call(string model)
     {
-        var userId = TestOwner.Id;
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var response = await ApiKeyWebHarness.PostSaveAsync(client, _key, model);
 
@@ -310,9 +300,8 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     public async Task The_key_check_goes_only_to_the_fixed_provider_endpoint()
     {
         await using var server = await LocalHttpServer.StartAsync(app => app.MapFallback(() => "no"));
-        var userId = TestOwner.Id;
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
         var local = server.BaseUrl.AbsoluteUri;
 
         await ApiKeyWebHarness.PostSaveAsync(
@@ -329,9 +318,8 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task The_amber_dot_shows_on_settings_pages_while_there_is_no_working_key()
     {
-        var userId = TestOwner.Id;
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
         using var digestHost = TestHosts.BuildDigest(db.ConnectionString);
 
         var without = await TextAsync(client, "/settings/account");

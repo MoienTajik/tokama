@@ -40,9 +40,8 @@ public sealed class ApiKeySourceTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_key_the_web_host_saved_is_read_by_the_digest_host()
     {
-        var userId = TestOwner.Id;
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
         using var digest = Digest(new FakeTimeProvider(_digestNow), db);
 
         var saved = await ApiKeyWebHarness.PostSaveAsync(client, _keyA);
@@ -77,13 +76,12 @@ public sealed class ApiKeySourceTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_refused_key_stops_digests_and_the_page_says_who_refused_it_once()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _keyA);
         await ApiKeyRows.SeedScheduleAsync(db, "Europe/Amsterdam", ApiKeyRows.Noon.AddDays(1));
         var clock = new FakeTimeProvider(_digestNow);
         using var digest = Digest(clock, db);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId);
+        using var client = web.Client();
 
         var key = await GetAsync(digest);
         await MarkRefusedAsync(digest, key!);
@@ -105,11 +103,10 @@ public sealed class ApiKeySourceTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task A_refusal_of_an_older_key_never_marks_a_key_saved_since()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _keyA);
         using var digest = Digest(new FakeTimeProvider(_digestNow), db);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId, follow: false);
+        using var client = web.Client(follow: false);
 
         var first = await GetAsync(digest);
         web.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -128,13 +125,12 @@ public sealed class ApiKeySourceTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task An_unreadable_envelope_marks_its_row_and_a_new_save_clears_the_reason()
     {
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, _keyA);
         await ApiKeyRows.SeedScheduleAsync(db, "Europe/Amsterdam", ApiKeyRows.Noon.AddDays(1));
         await ApiKeyRows.CorruptAsync(db);
         using var digest = Digest(new FakeTimeProvider(_digestNow), db);
         await using var web = ApiKeyWebHarness.Create(db, [StubStep.Respond("keycheck-ok")]);
-        using var client = web.Client(userId);
+        using var client = web.Client();
 
         await Assert.ThrowsAsync<SecretUnreadableException>(() => GetAsync(digest));
         var marked = await ApiKeyRows.ReadAsync(db);
