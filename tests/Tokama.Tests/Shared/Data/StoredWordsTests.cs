@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Tokama.Features.Books;
@@ -13,9 +14,24 @@ namespace Tokama.Tests.Shared.Data;
 /// </summary>
 public sealed class StoredWordsTests
 {
-    private const string _advice =
+    private const string _enumAdvice =
         "Stored words changed. For a new value, add its word here. For a renamed or removed one, add a migration that "
         + "changes the rows, or keep the word.";
+
+    private const string _jsonAdvice =
+        "Rows that exist can no longer be read as they were stored. Never change or remove a string here: keep the old "
+        + "names, make a new field optional, and add a second string that has it.";
+
+    // As rows hold them. A string here stays for good: somebody's database has rows like it.
+    private static readonly string[] _books =
+    [
+        """{"chapters":[{"title":"t","words":1,"blocks":[{"text":"a","sources":[2]},{"quote":"q","source":3,"seconds":4}],"full":[{"source":5,"why":"w"}],"checked":true}],"leftOut":6}""",
+    ];
+
+    private static readonly string[] _points = ["""[{"point":"p","quote":"q"}]"""];
+
+    // A new required field must fail here: the app itself would read an old point with nothing in it.
+    private static readonly JsonSerializerOptions _strict = new() { RespectRequiredConstructorParameters = true };
 
     [Fact]
     public void Every_enum_and_json_column_is_stored_in_the_words_it_was_released_with()
@@ -67,32 +83,41 @@ public sealed class StoredWordsTests
             }
         }
 
-        var stored = string.Join('\n', lines.Order(StringComparer.Ordinal));
-
-        Assert.True(released.ReplaceLineEndings("\n") == stored, $"{_advice} The model stores:\n{stored}");
-    }
-
-    // books.content is written and read by the names of BookContent's own properties.
-    [Fact]
-    public void A_book_is_stored_under_the_names_it_was_released_with()
-    {
-        const string released =
-            """{"chapters":[{"title":"t","words":1,"blocks":[{"text":"a","sources":[2]},{"quote":"q","source":3,"seconds":4}],"full":[{"source":5,"why":"w"}],"checked":true}],"leftOut":6}""";
-        var book = new BookContent(
-            [new BookChapter("t", 1, [new BookBlock("a", [2]), new BookBlock(Quote: "q", Source: 3, Seconds: 4)], [new BookFurther(5, "w")], true)],
-            6);
-
-        Assert.True(released == book.ToJson(), $"{_advice} A book is now stored as:\n{book.ToJson()}");
-        Assert.Equal(released, BookContent.Parse(released).ToJson());
+        var expected = released.ReplaceLineEndings("\n").Split('\n');
+        string[] differences =
+        [
+            .. expected.Except(lines, StringComparer.Ordinal).Select(l => $"- {l}"),
+            .. lines.Except(expected, StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(l => $"+ {l}"),
+        ];
+        Assert.True(differences.Length == 0, $"{_enumAdvice}\n{string.Join('\n', differences)}");
     }
 
     [Fact]
-    public void The_points_of_a_note_are_stored_under_the_names_they_were_released_with()
-    {
-        var stored = JsonSerializer.Serialize(new[] { new SavePoint("p", "q") });
+    public void A_book_that_was_stored_is_still_read_whole() =>
+        AssertStillRead(_books, stored => BookContent.Parse(stored).ToJson());
 
-        Assert.True("""[{"point":"p","quote":"q"}]""" == stored, $"{_advice} The points are now stored as:\n{stored}");
-    }
+    [Fact]
+    public void The_points_of_a_note_that_were_stored_are_still_read_whole() =>
+        AssertStillRead(_points, stored => JsonSerializer.Serialize(JsonSerializer.Deserialize<SavePoint[]>(stored, _strict)));
+
+    // What is read and written again holds everything that was stored. It may hold more.
+    private static void AssertStillRead(string[] rows, Func<string, string> readAndWrite) => Assert.All(rows, row =>
+    {
+        string? again = null;
+        var refused = Record.Exception(() => again = readAndWrite(row));
+
+        Assert.True(
+            again is not null && Holds(JsonNode.Parse(again), JsonNode.Parse(row)),
+            $"{_jsonAdvice}\nStored: {row}\nRead:   {again ?? refused?.Message}");
+    });
+
+    private static bool Holds(JsonNode? read, JsonNode? stored) => stored switch
+    {
+        JsonObject fields => read is JsonObject other && fields.All(f => Holds(other[f.Key], f.Value)),
+        JsonArray items => read is JsonArray other && other.Count == items.Count
+            && items.Index().All(i => Holds(other[i.Index], i.Item)),
+        _ => JsonNode.DeepEquals(read, stored),
+    };
 
     private static string? EnumWords(string name, IProperty property)
     {
