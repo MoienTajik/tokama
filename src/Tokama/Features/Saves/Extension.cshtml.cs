@@ -8,6 +8,7 @@ using Tokama.Shared.Data;
 using Tokama.Shared.Scheduling;
 using Tokama.Shared.Text;
 using Tokama.Shared.Versioning;
+using Tokama.Shared.Web;
 
 namespace Tokama.Features.Saves;
 
@@ -90,7 +91,7 @@ public sealed class ExtensionModel(ExtensionTokens tokens, TokamaDbContext db, I
         }
 
         // Null at the limit: the page then says why.
-        ConnectionText = code is null ? null : $"{Request.Scheme}://{Request.Host}/#{code}";
+        ConnectionText = code is null ? null : $"{RequestScheme.Address(Request)}/#{code}";
         Refused = code is null;
         await LoadAsync(ct);
         return Page();

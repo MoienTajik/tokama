@@ -238,6 +238,27 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
         Assert.Contains("no host today", error.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("reset-password")]
+    public async Task A_refused_data_folder_is_one_sentence_without_a_stack(string? command)
+    {
+        // A file in the place of the data folder: nothing can be written there.
+        var file = Path.GetTempFileName();
+        try
+        {
+            var (exitCode, _, error) = await RunProgramInAsync(file, command is null ? [] : [command]);
+
+            Assert.Equal(1, exitCode);
+            var said = "Tokama can't write to its data folder. Check the volume and that user 1654 owns it.";
+            Assert.Equal(command is null ? $"Tokama host failed: {said}" : said, error.Trim());
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     [Fact]
     public void Run_returns_1_when_the_host_fails_to_start()
     {

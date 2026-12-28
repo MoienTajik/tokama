@@ -9,7 +9,8 @@ namespace Tokama.Features.Auth;
 /// </summary>
 public sealed class PasswordReset(TokamaDbContext db, DatabaseFile database)
 {
-    public const string Done = "The password is removed and every browser is signed out. Open Tokama now and choose a new one.";
+    public const string Done = "The password is removed and every browser is signed out. Open Tokama now and choose a new one. "
+        + "Until you do, anyone who can open the page can choose it.";
 
     /// <summary>What to tell the person who ran it. The same when there was no password.</summary>
     public async Task<string> RunAsync()

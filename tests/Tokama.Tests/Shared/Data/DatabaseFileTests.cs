@@ -212,7 +212,10 @@ public sealed class DatabaseFileTests : IDisposable
         await File_().PrepareAsync(Ct);
         await ScalarAsync($"UPDATE updates SET running_version = {stored}");
         Directory.CreateDirectory(Path.Combine(_root, "backups"));
-        await File.WriteAllTextAsync(Path.Combine(_root, "backups", "half.db.tmp"), "x", Ct);
+        foreach (var end in (string[])["", "-journal", "-wal", "-shm"])
+        {
+            await File.WriteAllTextAsync(Path.Combine(_root, "backups", "half.db.tmp" + end), "x", Ct);
+        }
         await File.WriteAllTextAsync(Live + ".new", "half", Ct);
         await File.WriteAllTextAsync(Live + ".new-wal", "half", Ct);
 

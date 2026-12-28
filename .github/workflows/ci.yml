@@ -263,79 +263,20 @@ jobs:
             runner: ubuntu-latest
           - arch: arm64
             runner: ubuntu-24.04-arm
-    env:
-      URL: http://127.0.0.1:8080
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Under the name in compose.yaml, so that the check starts the file that people download and pulls nothing.
       - name: Build the image
-        run: docker build -f src/Tokama.Web/Dockerfile -t tokama-web .
+        run: >-
+          docker build -f src/Tokama.Web/Dockerfile --build-arg VERSION=0.0.0 --build-arg REVISION="$GITHUB_SHA"
+          -t "$(docker compose config --images)" .
 
-      - name: Start on an empty volume
-        run: |
-          set -euo pipefail
-          docker run -d --name tokama -p 127.0.0.1:8080:8080 -v tokama-data:/data tokama-web
-          for _ in $(seq 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/health" || true)
-            [ "$code" = 200 ] && exit 0
-            sleep 1
-          done
-          echo "::error::/health did not answer 200 within a minute. The last answer: $code"
-          exit 1
-
-      - name: Set a password
-        run: |
-          set -euo pipefail
-          jar="$RUNNER_TEMP/cookies"
-          token=$(curl -sf -c "$jar" "$URL/setup" |
-            sed -nE 's/.*name="__RequestVerificationToken" type="hidden" value="([^"]+)".*/\1/p' | head -n 1)
-          [ -n "$token" ] || { echo "::error::No form on /setup"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -c "$jar" \
-            --data-urlencode "__RequestVerificationToken=$token" --data-urlencode "password=only for this check" \
-            --data-urlencode "time=07:00" --data-urlencode "timeZone=UTC" "$URL/setup")
-          [ "$code" = 302 ] || { echo "::error::Setting the password answered $code"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/setup")
-          [ "$code" = 404 ] || { echo "::error::/setup answers $code although a password is set"; exit 1; }
-
-      - name: Reset the password beside the running app
-        run: |
-          set -euo pipefail
-          docker exec tokama tokama reset-password
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/setup")
-          [ "$code" = 200 ] || { echo "::error::/setup answers $code after the reset"; exit 1; }
-
-      - name: A second container on the same volume stops
-        run: |
-          set -euo pipefail
-          docker run -d --name second -v tokama-data:/data tokama-web
-          code=$(timeout 60 docker wait second)
-          [ "$code" = 1 ] || { echo "::error::The second container ended with $code"; exit 1; }
-          docker logs second 2>&1 | grep -F "Another Tokama is using this data folder. Stop it first."
-          curl -sf -o /dev/null "$URL/health"
-
-      - name: A stop leaves one database file
-        run: |
-          set -euo pipefail
-          # The image has no shell, so the folder is copied out. While the app runs there is a -wal file: this shows
-          # that the check after the stop can see one.
-          docker cp tokama:/data "$RUNNER_TEMP/running"
-          [ -f "$RUNNER_TEMP/running/tokama.db-wal" ] || { echo "::error::No tokama.db-wal while the app runs"; exit 1; }
-          docker stop tokama
-          code=$(docker inspect -f '{{.State.ExitCode}}' tokama)
-          [ "$code" = 0 ] || { echo "::error::docker stop ended the app with $code"; exit 1; }
-          docker cp tokama:/data "$RUNNER_TEMP/stopped"
-          ls -l "$RUNNER_TEMP/stopped"
-          [ -f "$RUNNER_TEMP/stopped/tokama.db" ] || { echo "::error::No tokama.db after the stop"; exit 1; }
-          [ ! -e "$RUNNER_TEMP/stopped/tokama.db-wal" ] || { echo "::error::tokama.db-wal is left after the stop"; exit 1; }
-
-      - name: Show the logs
-        if: failure()
-        run: |
-          docker logs tokama || true
-          docker logs second || true
+      - name: Check the image
+        run: bash .github/scripts/check-image.sh 0.0.0 "$GITHUB_SHA"
 
   ci-ok:
     name: ci-ok
