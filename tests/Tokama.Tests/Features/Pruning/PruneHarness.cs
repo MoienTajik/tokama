@@ -44,7 +44,7 @@ internal sealed class PruneHarness : IAsyncDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public static async Task<PruneHarness> CreateAsync(
-        TestDb db, FakeTimeProvider? clock = null, IInterceptor? interceptor = null)
+        TestDb db, FakeTimeProvider? clock = null, IInterceptor? interceptor = null, Func<string, long>? freeSpace = null)
     {
         clock ??= new FakeTimeProvider(Start);
         var logs = new CapturingLoggerProvider();
@@ -52,6 +52,11 @@ internal sealed class PruneHarness : IAsyncDisposable
         {
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddLogging(b => b.AddProvider(logs));
+            if (freeSpace is not null)
+            {
+                builder.Services.AddSingleton(new DatabaseCopies(TestDataFolder.For(db.ConnectionString), freeSpace));
+            }
+
             if (interceptor is not null)
             {
                 builder.Services.ConfigureDbContext<TokamaDbContext>(options => options.AddInterceptors(interceptor));
