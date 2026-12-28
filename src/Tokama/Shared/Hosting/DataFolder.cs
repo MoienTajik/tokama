@@ -25,7 +25,9 @@ public sealed class DataFolder
     private const string _served =
         "Tokama's data folder can't be inside the app's own files. Set Shared:DataFolder to another folder.";
 
-    private const string _open = "The keys folder in Tokama's data folder is open to other users. Set its mode to 0700.";
+    private const string _open = "The keys folder in Tokama's data folder is open to other users. Make it private: chmod 700 "
+        + "on that folder. If the disk doesn't keep such rights, as a network share or a Windows folder doesn't, use a Docker "
+        + "volume instead.";
 
     public DataFolder(IOptions<DataFolderOptions> options, IHostEnvironment environment)
     {

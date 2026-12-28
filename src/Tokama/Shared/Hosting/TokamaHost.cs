@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
+using Microsoft.Extensions.Options;
 using Tokama.Shared.Auth;
 using Tokama.Shared.Data;
 using Tokama.Shared.Secrets;
@@ -47,7 +48,7 @@ public static partial class TokamaHost
             host.Run();
             return 0;
         }
-        catch (DatabaseStartException ex)
+        catch (Exception ex) when (IsForTheOwner(ex))
         {
             // Fixed text for the owner. The exception itself has nothing more to tell, and the host has logged it.
             (error ?? Console.Error).WriteLine($"Tokama host failed: {ex.Message}");
@@ -90,7 +91,7 @@ public static partial class TokamaHost
             (output ?? Console.Out).WriteLine(command(scope.ServiceProvider).GetAwaiter().GetResult());
             return 0;
         }
-        catch (DatabaseStartException ex)
+        catch (Exception ex) when (IsForTheOwner(ex))
         {
             // Fixed text for the owner.
             (error ?? Console.Error).WriteLine(ex.Message);
@@ -105,6 +106,11 @@ public static partial class TokamaHost
             return 1;
         }
     }
+
+    /// <summary>A refused database or data folder: its message is a fixed sentence that says what to do.</summary>
+    private static bool IsForTheOwner(Exception exception) =>
+        exception is DatabaseStartException
+        || (exception is OptionsValidationException refused && refused.OptionsType == typeof(DataFolderOptions));
 
     /// <summary>The usage line, when it was asked for: exit code 0.</summary>
     public static int Help(string usage, TextWriter? output = null)
@@ -194,14 +200,6 @@ public static partial class TokamaHost
         var set = new FeatureSet(enabled);
         services.AddSingleton(set);
         services.AddHostedService<StartupLogger>();
-
-        // Some hosts set PORT. HTTP_PORTS listens on all interfaces, IPv4 and IPv6 (some private networks are IPv6
-        // only). The .NET image sets it to 8080: replacing its value avoids the warning that UseUrls gets for overriding
-        // it.
-        if (Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } port)
-        {
-            builder.WebHost.UseSetting(WebHostDefaults.HttpPortsKey, port);
-        }
 
         // The largest form is the OPML import. Without this, every anonymous form post takes up to 30 MB.
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 2 * 1024 * 1024);

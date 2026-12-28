@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,6 +66,40 @@ public sealed partial class SettingsExtensionTests(TestDb db) : IClassFixture<Te
         Assert.Contains("action=\"" + _connect + "\"", after, StringComparison.Ordinal);
         Assert.Single(await h.TokensAsync(t => t.ListAsync(Ct)));
     }
+
+    [Theory]
+    [InlineData(null, "http://nas.local:8080")]
+    [InlineData("https", "https://nas.local:8080")]
+    [InlineData("https, http", "https://nas.local:8080")]
+    [InlineData("javascript:alert(1)//", "http://nas.local:8080")]
+    public async Task The_connection_text_starts_with_the_address_the_browser_uses(string? forwarded, string address)
+    {
+        await using var h = SaveHarness.Create(db);
+        await SavesPageKit.ReaderAsync(h);
+        // Cookies by hand: behind a proxy they are Secure, and this client would not send them back over http.
+        using var browser = h.Factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = false,
+            BaseAddress = new Uri("http://nas.local:8080"),
+        });
+        if (forwarded is not null)
+        {
+            browser.DefaultRequestHeaders.Add("X-Forwarded-Proto", forwarded);
+        }
+
+        using var signedIn = await browser.GetAsync(TestCookieSignIn.Path, Ct);
+        browser.DefaultRequestHeaders.Add("Cookie", CookiesOf(signedIn));
+        using var page = await browser.GetAsync(_page, Ct);
+        browser.DefaultRequestHeaders.Add("Cookie", CookiesOf(page));
+        using var response = await SignInTestClient.PostFormAsync(browser, _connect, await page.Content.ReadAsStringAsync(Ct));
+
+        var text = Assert.Single(Codes(await response.Content.ReadAsStringAsync(Ct)));
+        Assert.StartsWith(address + "/#tks_", text, StringComparison.Ordinal);
+    }
+
+    private static string CookiesOf(HttpResponseMessage response) =>
+        string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
 
     [Fact]
     public async Task No_request_can_put_text_into_the_code_element_or_make_a_code_without_the_antiforgery_check()
