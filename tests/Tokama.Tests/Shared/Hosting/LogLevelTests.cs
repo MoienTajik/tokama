@@ -1,9 +1,9 @@
+using System.Data.Common;
 using System.Net;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Tokama.Shared.Data;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.ErrorProbe;
@@ -31,7 +31,7 @@ public sealed class LogLevelTests(TestDb db) : IClassFixture<TestDb>
         var database = scope.ServiceProvider.GetRequiredService<TokamaDbContext>().Database;
 
         await database.ExecuteSqlRawAsync("SELECT 'it works'", ct);
-        await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteSqlRawAsync("SELECT * FROM no_such_table", ct));
+        await Assert.ThrowsAnyAsync<DbException>(() => database.ExecuteSqlRawAsync("SELECT * FROM no_such_table", ct));
 
         Assert.Equal(logged, logs.Lines.Any(l => l.StartsWith(_sql, StringComparison.Ordinal) && l.Contains("it works", StringComparison.Ordinal)));
         Assert.Contains(

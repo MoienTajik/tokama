@@ -218,19 +218,12 @@ public sealed class FeedsPageTests(TestDb db) : IClassFixture<TestDb>
         other.Feeds.Add(new Feed { Url = urls[0], NextFetchAt = now, FetchInterval = TimeSpan.FromHours(1), CreatedAt = now });
         await other.SaveChangesAsync(ct);
         using var pressed = new CancellationTokenSource();
-        var first = ImportAsync(pressed.Token);
-        // Not on the holding connection: inside a transaction the view keeps the list of connections of its first read.
-        await using var watch = db.NewContext();
-        while (await watch.Database
-                   .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                   .SingleAsync(ct) == 0)
-        {
-            await Task.Delay(20, ct);
-        }
+        var first = Task.Run(() => ImportAsync(pressed.Token), ct);
+        await db.WaitForWritersAsync(1);
 
         await pressed.CancelAsync(); // the browser drops the request
+        await held.RollbackAsync(ct); // a writer that waits may see the cancellation only when its turn comes
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
-        await held.RollbackAsync(ct);
         Assert.Empty(await SubscribedFeedIdsAsync(db));
 
         await ImportAsync(ct);
@@ -262,17 +255,8 @@ public sealed class FeedsPageTests(TestDb db) : IClassFixture<TestDb>
             gate.Feeds.Add(new Feed { Url = urls[1], Status = FeedStatus.Active, NextFetchAt = now, FetchInterval = TimeSpan.FromHours(1), CreatedAt = now });
             await gate.SaveChangesAsync(ct);
 
-            var imports = Task.WhenAll(ImportAsync(urls), ImportAsync([.. urls.Reverse()]));
-            await using (var watch = db.NewContext())
-            {
-                while (await watch.Database
-                    .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                    .SingleAsync(ct) < 2)
-                {
-                    Assert.False(imports.IsCompleted, "The imports never waited.");
-                    await Task.Delay(10, ct);
-                }
-            }
+            var imports = Task.WhenAll(Task.Run(() => ImportAsync(urls), ct), Task.Run(() => ImportAsync([.. urls.Reverse()]), ct));
+            await db.WaitForWritersAsync(2, imports);
 
             await transaction.RollbackAsync(ct);
 

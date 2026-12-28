@@ -43,13 +43,8 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         await first.SaveChangesAsync(Ct);
         second.Books.Add(Of(day));
 
-        var other = second.SaveChangesAsync(Ct);
-        await using var watch = db.NewContext();
-        while (!other.IsCompleted && await watch.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
-        {
-            await Task.Delay(20, Ct);
-        }
+        var other = Task.Run(() => second.SaveChangesAsync(Ct), Ct);
+        await db.WaitForWritersAsync(1, other);
 
         await held.CommitAsync(Ct);
 

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Tokama.Features.Saves.DigestNote;
 using Tokama.Shared.Ai;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Digests;
 using Tokama.Tests.Infrastructure;
@@ -277,7 +278,7 @@ public sealed class SaveNoteTests(PostgresFixture postgres) : DigestTestBase(pos
         var world = await WorldAsync();
         var save = await SaveAsync(world);
         await world.EarlierDigestAsync(DigestHarness.Now.AddHours(-1));
-        await world.SqlAsync($"UPDATE api_keys SET ciphertext = '\\x01'");
+        await world.SqlAsync($"UPDATE api_keys SET ciphertext = {new byte[] { 1 }}");
         using var harness = DigestHarness.Create(Db, []);
 
         await PassAsync(harness);
@@ -326,15 +327,9 @@ public sealed class SaveNoteTests(PostgresFixture postgres) : DigestTestBase(pos
         var world = await WorldAsync();
         var save = await SaveAsync(world);
         await world.EarlierDigestAsync(DigestHarness.Now.AddHours(-1));
-        await world.SqlAsync($"""
-            CREATE FUNCTION refuse_note() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                IF NEW.status = 'ok' THEN RAISE EXCEPTION 'refused for the test: %', NEW.summary; END IF;
-                RETURN NEW;
-            END $$;
-            CREATE TRIGGER refuse_note BEFORE UPDATE ON save_digest_notes FOR EACH ROW EXECUTE FUNCTION refuse_note();
-            """);
-        using var harness = DigestHarness.Create(Db, [Answer(Note())]);
+        // Every write of a finished note is refused; the claim and the count of the tries are not.
+        var fault = new DbFault("save_digest_notes", () => DbFaults.Refused()) { Setting = "summary", Stays = true };
+        using var harness = DigestHarness.Create(Db, [Answer(Note())], services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(fault)));
 
         for (var pass = 0; pass < 6; pass++)
         {
@@ -342,6 +337,7 @@ public sealed class SaveNoteTests(PostgresFixture postgres) : DigestTestBase(pos
             harness.Clock.Advance(SaveNoteWorker.Lease + TimeSpan.FromSeconds(1));
         }
 
+        Assert.True(fault.Happened);
         var note = (await NoteAsync(save))!;
         Assert.Equal((SaveNoteStatus.Failed, AiErrorKinds.Abandoned, null), (note.Status, note.ErrorKind, note.DueAt));
         Assert.Equal(3, harness.Handler.Requests.Count);

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
+using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests.Features.Updates;
 
@@ -8,10 +9,7 @@ public static class UpdatesReviewData
 {
     public static async Task InsertAsync(string connectionString)
     {
-        await using var db = new TokamaDbContext(new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options);
+        await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var state = await db.UpdateStates.SingleAsync();
         state.LatestVersion = "1.5.0";
         state.LatestPublishedAt = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);

@@ -235,7 +235,7 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!Made && Change is { } change && command.CommandText.StartsWith("SELECT id AS \"Value\" FROM feeds", StringComparison.Ordinal))
+            if (!Made && Change is { } change && command.Sql().StartsWith("SELECT id AS Value FROM feeds", StringComparison.Ordinal))
             {
                 Made = true;
                 await change();
@@ -499,7 +499,7 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!_failed && command.CommandText.StartsWith(start, StringComparison.Ordinal))
+            if (!_failed && command.Sql().StartsWith(start, StringComparison.Ordinal))
             {
                 _failed = true;
                 throw new InvalidOperationException("Made to fail.");

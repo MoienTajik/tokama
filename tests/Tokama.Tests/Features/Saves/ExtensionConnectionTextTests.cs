@@ -244,7 +244,7 @@ public sealed class ExtensionConnectionTextTests(TestDb db) : IClassFixture<Test
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (Armed && command.CommandText.StartsWith("UPDATE extension_tokens", StringComparison.Ordinal))
+            if (Armed && command.Sql().StartsWith("UPDATE extension_tokens", StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _arrived) == 2)
                 {

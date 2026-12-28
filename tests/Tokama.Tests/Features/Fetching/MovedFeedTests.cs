@@ -154,7 +154,7 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith("INSERT INTO subscriptions", StringComparison.Ordinal))
+            if (command.Sql().StartsWith("INSERT INTO subscriptions", StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _copies) == 2)
                 {
@@ -175,7 +175,7 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!Failed && command.CommandText.Contains("DELETE FROM subscriptions", StringComparison.Ordinal))
+            if (!Failed && command.Sql().Contains("DELETE FROM subscriptions", StringComparison.Ordinal))
             {
                 Failed = true;
                 throw new TimeoutException("the database went away");

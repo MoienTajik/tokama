@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Interests;
 using Tokama.Features.Tags;
 using Tokama.Shared.Auth;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Tags;
 using Tokama.Tests.Infrastructure;
@@ -283,7 +284,7 @@ public sealed partial class InterestsPageTests(TestDb db) : IClassFixture<TestDb
     {
         await using var gate = db.NewContext();
         await using var transaction = await gate.Database.BeginTransactionAsync(Ct);
-        await gate.Database.ExecuteSqlAsync($"SELECT 1 FROM account FOR UPDATE", Ct);
+        await AccountLock.TakeAsync(gate, Ct);
 
         async Task<long?> SaveAsync(int n)
         {
@@ -291,17 +292,8 @@ public sealed partial class InterestsPageTests(TestDb db) : IClassFixture<TestDb
             return await InterestVersions.SaveAsync(context, 0, Doc(n), _now.AddMinutes(n), Ct);
         }
 
-        var saves = Task.WhenAll(SaveAsync(1), SaveAsync(2));
-        await using (var watch = db.NewContext())
-        {
-            while (await watch.Database
-                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                .SingleAsync(Ct) < 2)
-            {
-                Assert.False(saves.IsCompleted, "The saves never waited.");
-                await Task.Delay(10, Ct);
-            }
-        }
+        var saves = Task.WhenAll(Task.Run(() => SaveAsync(1), Ct), Task.Run(() => SaveAsync(2), Ct));
+        await db.WaitForWritersAsync(2, saves);
 
         await transaction.CommitAsync(Ct);
         var results = await saves;
