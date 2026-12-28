@@ -10,7 +10,11 @@ public sealed class DataFolderLock : IDisposable
 
     private DataFolderLock(FileStream file) => _file = file;
 
-    public static DataFolderLock Take(string root)
+    public static DataFolderLock Take(string root) =>
+        TryTake(root) ?? throw new DatabaseStartException("Another Tokama is using this data folder. Stop it first.");
+
+    /// <summary>The lock, or null when another process has it.</summary>
+    public static DataFolderLock? TryTake(string root)
     {
         var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None };
         if (!OperatingSystem.IsWindows())
@@ -24,7 +28,7 @@ public sealed class DataFolderLock : IDisposable
         }
         catch (IOException e) when (IsHeld(e))
         {
-            throw new DatabaseStartException("Another Tokama is using this data folder. Stop it first.");
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
