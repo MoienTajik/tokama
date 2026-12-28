@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data.Entities;
+using Tokama.Tests.Fakes;
 using Tokama.Tests.Features.Books;
 using Tokama.Tests.Features.Digests;
 using Tokama.Tests.Infrastructure;
@@ -108,9 +109,34 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
         Assert.DoesNotContain("Kindle", Text(Assert.Single(harness.Sent)), StringComparison.OrdinalIgnoreCase);
     }
 
+    // A third writer holds the email's key, so both passes find no row and both write it.
+    [Fact]
+    public async Task Two_passes_at_once_write_and_send_one_book_email()
+    {
+        var (_, book) = await ReaderAsync();
+        using var smtp = new FakeSmtp();
+        using var first = NotificationHarness.Create(Db, smtp);
+        using var second = NotificationHarness.Create(Db, smtp);
+
+        await NotificationHarness.BehindAsync(
+            Db,
+            holder => holder.Notifications.Add(new Notification
+            {
+                Kind = NotificationKind.BookReady,
+                BookId = book,
+                Status = NotificationStatus.Pending,
+                NextAttemptAt = NotificationHarness.Now,
+                CreatedAt = NotificationHarness.Now,
+            }),
+            first.RunAsync,
+            second.RunAsync);
+
+        Assert.Equal(NotificationKind.BookReady, Assert.Single(await NotificationHarness.RowsAsync(Db)).Kind);
+        Assert.Single(smtp.Messages);
+    }
+
     [Theory]
     [InlineData("emails off")]
-    [InlineData("suspended")]
     [InlineData("older than a day")]
     [InlineData("still being written")]
     [InlineData("the feature is off")]
@@ -122,10 +148,7 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
         {
             case "emails off":
                 await reader.Reader.SqlAsync(
-                    $"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({reader.UserId}, false, {_ready})");
-                break;
-            case "suspended":
-                await reader.Reader.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {reader.UserId}");
+                    $"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, false, {_ready})");
                 break;
             case "still being written":
                 await reader.Reader.SqlAsync($"UPDATE books SET status = 'writing' WHERE id = {book}");
@@ -147,7 +170,6 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
 
     [Theory]
     [InlineData("emails turned off", NotificationStatus.Cancelled)]
-    [InlineData("suspended", NotificationStatus.Cancelled)]
     [InlineData("damaged", NotificationStatus.Cancelled)]
     [InlineData("deleted", null)]
     public async Task Nothing_goes_out_at_the_retry_after(string why, NotificationStatus? status)
@@ -158,8 +180,7 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
         await harness.RunAsync();
         await (why switch
         {
-            "emails turned off" => reader.Reader.SqlAsync($"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({reader.UserId}, false, {_ready})"),
-            "suspended" => reader.Reader.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {reader.UserId}"),
+            "emails turned off" => reader.Reader.SqlAsync($"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, false, {_ready})"),
             "damaged" => reader.Reader.SqlAsync($"UPDATE books SET content = '[]' WHERE id = {book}"),
             _ => (Task)reader.Reader.SqlAsync($"DELETE FROM books WHERE id = {book}"),
         });
@@ -245,7 +266,7 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
         await using var context = Db.NewContext();
 #pragma warning disable EF1002 // Fixed words of this test.
         var error = await Assert.ThrowsAnyAsync<DbException>(() => context.Database.ExecuteSqlRawAsync(
-            $"INSERT INTO notifications (user_id, kind, digest_id, book_id, status, attempts, next_attempt_at, created_at) VALUES ({reader.UserId}, 'book_ready', {digest}, {book}, 'pending', 0, {{0}}, {{0}})",
+            $"INSERT INTO notifications (kind, digest_id, book_id, status, attempts, next_attempt_at, created_at) VALUES ('book_ready', {digest}, {book}, 'pending', 0, {{0}}, {{0}})",
             [_ready], Ct));
 #pragma warning restore EF1002
         Assert.Contains("ck_notifications_digest_or_book", error.Message, StringComparison.Ordinal);

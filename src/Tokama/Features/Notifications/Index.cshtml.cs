@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Tokama.Features.Notifications.Content;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Books;
 using Tokama.Shared.Data;
 using Tokama.Shared.Email;
@@ -16,7 +15,7 @@ namespace Tokama.Features.Notifications;
 /// </summary>
 [RequestFormLimits(ValueCountLimit = 24, ValueLengthLimit = 4096)]
 public sealed class IndexModel(
-    ICurrentUser currentUser, NotificationSettingsStore store, IEnumerable<INextBook> books, TimeProvider time,
+    NotificationSettingsStore store, IEnumerable<INextBook> books, TimeProvider time,
     MailAccounts accounts, MailAccountStore writer, IEmailSender sender, TokamaDbContext db) : PageModel
 {
     private const string _route = "/settings/notifications";
@@ -78,7 +77,7 @@ public sealed class IndexModel(
             Failing = $"{char.ToUpperInvariant(when[0])}{when[1..]} {MailWords.LastFailed(account.LastError)} Everything is in the app as always. {retry}";
         }
 
-        if (saved == "1" && await store.GetAsync(currentUser.UserId, ct) is { } row
+        if (saved == "1" && await store.GetAsync(ct) is { } row
             && time.GetUtcNow() - row.UpdatedAt <= _savedNoticeLife)
         {
             NoticeText = row.DigestReady ? Words.On : Words.Off;
@@ -93,7 +92,7 @@ public sealed class IndexModel(
             return BadRequest();
         }
 
-        await store.SaveAsync(currentUser.UserId, DigestReady, ct);
+        await store.SaveAsync(DigestReady, ct);
         return LocalRedirect($"{_route}?saved=1");
     }
 
@@ -145,7 +144,7 @@ public sealed class IndexModel(
 
         if (first)
         {
-            await store.SaveAsync(currentUser.UserId, true, ct);
+            await store.SaveAsync(true, ct);
         }
 
         TempData[_sentFlag] = true;
@@ -199,8 +198,7 @@ public sealed class IndexModel(
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        var userId = currentUser.UserId;
-        var row = await store.GetAsync(userId, ct);
+        var row = await store.GetAsync(ct);
         DigestReady = row?.DigestReady ?? true;
         Words = EmailWords.For(books.Any() && await store.BookIsOnAsync(ct));
         Account = await accounts.FindAsync(ct);

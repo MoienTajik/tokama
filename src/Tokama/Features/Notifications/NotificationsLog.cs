@@ -7,9 +7,9 @@ namespace Tokama.Features.Notifications;
 internal static partial class NotificationsLog
 {
     [LoggerMessage(Level = LogLevel.Information, Message =
-        "Notification {NotificationId} ({Kind}, user {UserId}, digest {DigestId}, book {BookId}) is {Status}: attempt {Attempts}, error {ErrorName}, next try {NextAttemptAt}")]
+        "Notification {NotificationId} ({Kind}, digest {DigestId}, book {BookId}) is {Status}: attempt {Attempts}, error {ErrorName}, next try {NextAttemptAt}")]
     public static partial void Saved(
-        this ILogger logger, long notificationId, NotificationKind kind, long userId, long? digestId, long? bookId,
+        this ILogger logger, long notificationId, NotificationKind kind, long? digestId, long? bookId,
         NotificationStatus status, int attempts, string? errorName, DateTimeOffset? nextAttemptAt);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Notification {NotificationId} could not be built")]

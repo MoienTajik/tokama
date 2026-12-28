@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Tokama.Features.Notifications;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 
@@ -25,19 +26,19 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
 
         var first = await client.GetStringAsync(_settings, Ct);
         Assert.Contains(_checked, first, StringComparison.Ordinal);
-        Assert.Null(await RowAsync(userId));
+        Assert.Null(await RowAsync());
 
         var off = await SaveAsync(client);
         Assert.Equal(HttpStatusCode.Redirect, off.StatusCode);
         var saved = off.Headers.Location!.OriginalString;
-        var row = await RowAsync(userId);
+        var row = await RowAsync();
         Assert.False(row!.DigestReady);
         var page = await client.GetStringAsync(saved, Ct);
         Assert.Contains(_unchecked, page, StringComparison.Ordinal);
         Assert.Contains("Saved. No more digest emails.", page, StringComparison.Ordinal);
 
         Assert.Equal(HttpStatusCode.Redirect, (await SaveAsync(client, ("digestReady", "true"))).StatusCode);
-        var on = await RowAsync(userId);
+        var on = await RowAsync();
         Assert.True(on!.DigestReady);
         Assert.Contains("when a digest is ready.", await client.GetStringAsync(saved, Ct), StringComparison.Ordinal);
 
@@ -97,7 +98,7 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
 
         Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, notABool.StatusCode);
-        Assert.Null(await RowAsync(userId));
+        Assert.Null(await RowAsync());
     }
 
     private static HttpClient SignedIn(TokamaWebFactory factory, long userId)
@@ -118,22 +119,27 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
         return await client.PostAsync(_settings, Form([.. fields, ("__RequestVerificationToken", token)]), Ct);
     }
 
-    private async Task SeedSettingAsync(long userId)
+    // A third writer holds the row's key, so both saves find no row and both write it.
+    [Fact]
+    public async Task Two_saves_of_the_choice_at_once_leave_one_row()
     {
-        await using var context = db.NewContext();
-        context.NotificationSettings.Add(new NotificationSetting
-        {
-            UserId = userId,
-            DigestReady = true,
-            UpdatedAt = DateTimeOffset.UtcNow,
-        });
-        await context.SaveChangesAsync(Ct);
+        await using var one = db.NewContext();
+        await using var two = db.NewContext();
+        await one.NotificationSettings.ExecuteDeleteAsync(Ct);
+
+        await NotificationHarness.BehindAsync(
+            db,
+            holder => holder.NotificationSettings.Add(new NotificationSetting { DigestReady = true, UpdatedAt = NotificationHarness.Now }),
+            () => new NotificationSettingsStore(one, TimeProvider.System).SaveAsync(false, Ct),
+            () => new NotificationSettingsStore(two, TimeProvider.System).SaveAsync(false, Ct));
+
+        Assert.False((await RowAsync())!.DigestReady);
     }
 
-    private async Task<NotificationSetting?> RowAsync(long userId)
+    private async Task<NotificationSetting?> RowAsync()
     {
         await using var context = db.NewContext();
-        return await context.NotificationSettings.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == userId, Ct);
+        return await context.NotificationSettings.AsNoTracking().SingleOrDefaultAsync(Ct);
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]

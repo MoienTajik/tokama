@@ -241,7 +241,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
 
         // With emails off the page promises none.
         await reader.Reader.SqlAsync(
-            $"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({reader.UserId}, false, {Now})");
+            $"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, false, {Now})");
         Assert.DoesNotContain("emails you", (await TodayPage.GetAsync(client, _route)).TextOf(".empty-state"), StringComparison.Ordinal);
 
         // A book that was tried had at least three pieces.

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using MimeKit;
 using Tokama.Features.Notifications;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Fakes;
 using Tokama.Tests.Features.Digests;
@@ -77,6 +78,36 @@ internal sealed class NotificationHarness : IDisposable
         {
             Smtp.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Starts each piece of work while a row that is not committed holds the key it wants, waits until all of them wait
+    /// for that row, and drops it.
+    /// </summary>
+    public static async Task BehindAsync(TestDb db, Action<TokamaDbContext> hold, params Func<Task>[] work)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Task[] started;
+        await using (var holder = db.NewContext())
+        await using (var held = await holder.Database.BeginTransactionAsync(ct))
+        {
+            hold(holder);
+            await holder.SaveChangesAsync(ct);
+            started = [.. work.Select(w => w())];
+            await using var watch = db.NewContext();
+            var since = TimeProvider.System.GetTimestamp();
+            while (await watch.Database
+                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                       .SingleAsync(ct) < work.Length)
+            {
+                Assert.True(TimeProvider.System.GetElapsedTime(since) < TimeSpan.FromSeconds(30), "They never waited.");
+                await Task.Delay(20, ct);
+            }
+
+            await held.RollbackAsync(ct);
+        }
+
+        await Task.WhenAll(started);
     }
 
     /// <summary>An <c>ok</c> digest that finished at <paramref name="at"/>, with one pick for each title.</summary>

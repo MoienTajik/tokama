@@ -56,7 +56,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         var message = Assert.Single(smtp.Messages);
         Assert.Equal("A test from Tokama", message.Subject);
         Assert.Contains("http://tokama.local:8080", message.TextBody, StringComparison.Ordinal);
-        Assert.True((await SettingAsync(userId))!.DigestReady);
+        Assert.True((await SettingAsync())!.DigestReady);
 
         var page = await client.GetStringAsync(_settings, Ct);
         Assert.Contains("Sent. Look for", page, StringComparison.Ordinal);
@@ -90,7 +90,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         Assert.Contains($"value=\"{_address}\"", page, StringComparison.Ordinal);
         Assert.DoesNotContain("canary", page, StringComparison.Ordinal);
         Assert.Null(await AccountAsync());
-        Assert.Null(await SettingAsync(userId));
+        Assert.Null(await SettingAsync());
     }
 
     [Theory]
@@ -258,7 +258,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         Assert.Equal(("bea@example.test", before.ConnectedAt, before.MessageTag), (after.ToAddress, after.ConnectedAt, after.MessageTag));
         Assert.Equal(before.Password, after.Password);
         Assert.Equal(2, smtp.Commands.Count(c => c.StartsWith("AUTH PLAIN ", StringComparison.Ordinal)));
-        Assert.False((await SettingAsync(userId))!.DigestReady);
+        Assert.False((await SettingAsync())!.DigestReady);
     }
 
     [Theory]
@@ -343,7 +343,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         }
 
         Assert.Equal(connections, smtp.Connections);
-        Assert.False((await SettingAsync(reader.UserId))!.DigestReady);
+        Assert.False((await SettingAsync())!.DigestReady);
 
         using var sent = await PostAsync(client, "Test");
 
@@ -382,7 +382,6 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
 
             context.Notifications.Add(new Notification
             {
-                UserId = userId,
                 Kind = NotificationKind.DigestReady,
                 DigestId = digestId,
                 Status = NotificationStatus.Pending,
@@ -418,7 +417,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         Assert.Null(await AccountAsync());
         await using (var context = db.NewContext())
         {
-            Assert.Equal(NotificationStatus.Cancelled, (await context.Notifications.SingleAsync(n => n.UserId == userId, Ct)).Status);
+            Assert.Equal(NotificationStatus.Cancelled, (await context.Notifications.SingleAsync(Ct)).Status);
             var send = await context.BookSends.SingleAsync(Ct);
             Assert.Equal((BookSendStatus.Failed, "stopped", null), (send.Status, send.LastError, send.ToAddress));
         }
@@ -533,10 +532,10 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         return await context.MailAccounts.AsNoTracking().SingleOrDefaultAsync(Ct);
     }
 
-    private async Task<NotificationSetting?> SettingAsync(long userId)
+    private async Task<NotificationSetting?> SettingAsync()
     {
         await using var context = db.NewContext();
-        return await context.NotificationSettings.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == userId, Ct);
+        return await context.NotificationSettings.AsNoTracking().SingleOrDefaultAsync(Ct);
     }
 
     [GeneratedRegex("<form method=\"post\"(?: action=\"([^\"]*)\")?[^>]*class=\"page__section\"")]
