@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Tokama.Features.Auth;
 using Tokama.Features.Saves;
 using Tokama.Shared.Data.Entities;
@@ -124,30 +123,32 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     private static Task<HttpResponseMessage> SaveAsync(HttpClient extension, string url) =>
         extension.PostAsJsonAsync("/api/saves", new { url, title = "A title", kind = "page" }, Ct);
 
-    // Every row of every table, but for the two that a reset is there to change and what a save writes.
+    // Every row of every table, but for the one that a reset is there to change.
     private static async Task<string> RowsAsync(TestDb db)
     {
-        await using var connection = new NpgsqlConnection(db.ConnectionString);
-        await connection.OpenAsync(Ct);
-        var tables = new List<string>();
-        await using (var list = new NpgsqlCommand(
-                         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('account') ORDER BY 1",
-                         connection))
-        await using (var reader = await list.ExecuteReaderAsync(Ct))
-        {
-            while (await reader.ReadAsync(Ct))
-            {
-                tables.Add(reader.GetString(0));
-            }
-        }
-
+        await using var context = db.NewContext();
+        var tables = context.Model.GetEntityTypes().Select(t => t.GetTableName()).OfType<string>()
+            .Where(t => t != "account").Distinct().Order(StringComparer.Ordinal).ToList();
+        await context.Database.OpenConnectionAsync(Ct);
         var rows = new System.Text.StringBuilder();
         foreach (var table in tables)
         {
-#pragma warning disable CA2100 // The names come from the catalogue.
-            await using var command = new NpgsqlCommand($"SELECT coalesce(string_agg(t::text, ';' ORDER BY t::text), '') FROM \"{table}\" t", connection);
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+#pragma warning disable CA2100 // The names come from the model.
+            command.CommandText = $"SELECT * FROM {table}";
 #pragma warning restore CA2100
-            rows.Append(table).Append(':').AppendLine((string)(await command.ExecuteScalarAsync(Ct))!);
+            var lines = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(Ct);
+            while (await reader.ReadAsync(Ct))
+            {
+                lines.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetValue(i) switch
+                {
+                    byte[] bytes => Convert.ToHexString(bytes),
+                    var value => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+                })));
+            }
+
+            rows.Append(table).Append(':').AppendLine(string.Join(';', lines.Order(StringComparer.Ordinal)));
         }
 
         return rows.ToString();

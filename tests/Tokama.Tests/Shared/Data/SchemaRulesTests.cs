@@ -1,5 +1,5 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
@@ -27,7 +27,7 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         second.Picks.Add(NewPick(d2.Id, item.Id, 1));
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(Ct));
-        AssertUnique(ex.InnerException, "ix_picks_item_id");
+        AssertUnique(ex.InnerException, "picks.item_id");
     }
 
     // The first is not committed when the second is written: the second waits, then fails on the key.
@@ -49,7 +49,7 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         await held.CommitAsync(Ct);
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => other);
-        AssertUnique(ex.InnerException, "ix_books_book_date");
+        AssertUnique(ex.InnerException, "books.book_date");
         await using var read = db.NewContext();
         Assert.Equal(1, await read.Books.CountAsync(b => b.BookDate == day, Ct));
     }
@@ -73,16 +73,14 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var item = await AddItemAsync(context);
 
-        await using var ds = NpgsqlDataSource.Create(db.ConnectionString);
-        await using (var insert = ds.CreateCommand(
-                         "INSERT INTO items (feed_id, guid, title, text, published_at, first_seen_at, content_hash) " +
-                         "VALUES ($1, $2, 'other', 'other', $3, $3, '\\x02') ON CONFLICT (feed_id, guid) DO NOTHING"))
-        {
-            insert.Parameters.AddWithValue(item.FeedId);
-            insert.Parameters.AddWithValue(item.Guid);
-            insert.Parameters.AddWithValue(_now);
-            Assert.Equal(0, await insert.ExecuteNonQueryAsync(Ct));
-        }
+        var inserted = await context.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO items (feed_id, guid, title, text, published_at, first_seen_at, content_hash)
+            VALUES ({item.FeedId}, {item.Guid}, 'other', 'other', {_now}, {_now}, {new byte[] { 2 }})
+            ON CONFLICT (feed_id, guid) DO NOTHING
+            """,
+            Ct);
+        Assert.Equal(0, inserted);
 
         await using var read = db.NewContext();
         var stored = await read.Items.AsNoTracking().SingleAsync(i => i.Id == item.Id, Ct);
@@ -102,7 +100,7 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         second.Subscriptions.Add(new Subscription { FeedId = feed.Id, CreatedAt = _now });
 
         var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(Ct));
-        AssertUnique(ex.InnerException, "pk_subscriptions");
+        AssertUnique(ex.InnerException, "subscriptions.feed_id");
     }
 
     [Fact]
@@ -136,38 +134,32 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
             (pickId, digestId) = (pick.Id, digest.Id);
         }
 
-        await using var ds = NpgsqlDataSource.Create(db.ConnectionString);
-
-        await using (var state = ds.CreateCommand("SELECT rating, reason FROM pick_states WHERE pick_id = $1"))
-        {
-            state.Parameters.AddWithValue(pickId);
-            await using var reader = await state.ExecuteReaderAsync(Ct);
-            Assert.True(await reader.ReadAsync(Ct));
-            Assert.Equal("not_interested", reader.GetString(0));
-            Assert.Equal("already_knew", reader.GetString(1));
-        }
-
-        await using (var tabs = ds.CreateCommand("SELECT tabs->0->>'key', tabs->0->>'label' FROM digests WHERE id = $1"))
-        {
-            tabs.Parameters.AddWithValue(digestId);
-            await using var reader = await tabs.ExecuteReaderAsync(Ct);
-            Assert.True(await reader.ReadAsync(Ct));
-            Assert.Equal("ai", reader.GetString(0));
-            Assert.Equal("AI news", reader.GetString(1));
-        }
-
-        await using (var covered = ds.CreateCommand("SELECT also_covered->0->>'url' FROM picks WHERE id = $1"))
-        {
-            covered.Parameters.AddWithValue(pickId);
-            Assert.Equal("https://example.com/same", (string?)await covered.ExecuteScalarAsync(Ct));
-        }
+        Assert.Equal(
+            ["not_interested", "already_knew"], await RowAsync("SELECT rating, reason FROM pick_states WHERE pick_id = @id", pickId));
+        Assert.Equal(["ai", "AI news"], await RowAsync("SELECT tabs->0->>'key', tabs->0->>'label' FROM digests WHERE id = @id", digestId));
+        Assert.Equal(["https://example.com/same"], await RowAsync("SELECT also_covered->0->>'url' FROM picks WHERE id = @id", pickId));
     }
 
-    private static void AssertUnique(Exception? inner, string constraint)
+    /// <summary>The texts of one row, as the database holds them.</summary>
+    private async Task<string[]> RowAsync(string sql, long id)
     {
-        var pg = Assert.IsType<PostgresException>(inner);
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, pg.SqlState);
-        Assert.Equal(constraint, pg.ConstraintName);
+        await using var connection = new SqliteConnection(db.ConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // A statement of this class.
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        command.Parameters.AddWithValue("@id", id);
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        Assert.True(await reader.ReadAsync(Ct));
+        return [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetString)];
+    }
+
+    private static void AssertUnique(Exception? inner, string column)
+    {
+        var error = Assert.IsType<SqliteException>(inner);
+        Assert.True(DbErrors.IsUniqueViolation(error));
+        Assert.Contains(column, error.Message, StringComparison.Ordinal);
     }
 
     private static Pick NewPick(long digestId, long? itemId, short rank) => new()
