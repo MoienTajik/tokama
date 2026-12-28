@@ -1,0 +1,161 @@
+# Install Tokama
+
+Tokama runs in Docker: one container, one data folder, for one person.
+
+There is no release and no ready image yet. So you build the image yourself from this source. It takes a few commands.
+
+## What you need
+
+- Docker with Compose, on an amd64 or arm64 machine, and Git.
+- A local disk for your data. Tokama keeps it in `/data`, which must be a Docker volume (the default) or a folder on a
+  local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
+  there.
+
+## Install
+
+Get the source and build the image. Give it a version number: without one, Tokama never looks for a new version.
+
+```sh
+git clone https://github.com/MojtabaTajik/tokama.git tokama-source
+cd tokama-source
+docker build -f src/Tokama.Web/Dockerfile --build-arg VERSION=0.9.0 --build-arg REVISION="$(git rev-parse HEAD)" -t ghcr.io/mojtabatajik/tokama:0.9.0 .
+```
+
+Make a folder for your Tokama, beside the source, and copy the compose file into it:
+
+```sh
+mkdir ../tokama
+cp compose.yaml ../tokama/
+cd ../tokama
+```
+
+Open `compose.yaml` there. Change the end of the image line from `:latest` to `:0.9.0`. If other devices must not reach
+Tokama, read "On a server that the internet can reach" first. Then start it:
+
+```sh
+docker compose up -d
+```
+
+Open `http://localhost:8080` and **choose your password at once.** Until you do, anyone who can open the page can
+choose it. From another device on your network, use the machine's name or address in place of `localhost`.
+
+Run all the `docker compose` commands below in this folder.
+
+## On a server that the internet can reach
+
+Do this before the first start. In `compose.yaml`, change the port line to:
+
+```yaml
+      - "127.0.0.1:8080:8080"
+```
+
+Then only the server itself can reach Tokama. Without this, the port is open to everybody: **Docker opens its ports
+past `ufw`.**
+
+To choose your password, open a tunnel from your own computer, then open `http://localhost:8080` there:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 you@your-server
+```
+
+After that, put https in front of it.
+
+## Another port
+
+Change the left number of the port line, for example `"9000:8080"`, and run `docker compose up -d`.
+
+## https
+
+Over plain http, anyone on the way can read your password. A proxy in front of Tokama adds https. Tokama must hear from
+the proxy that the browser used https, through the header `X-Forwarded-Proto`.
+
+| Proxy | What to do |
+|---|---|
+| Tailscale | `tailscale serve --bg 8080`. It sends the header itself. |
+| Caddy | `reverse_proxy 127.0.0.1:8080` in your site's block. It sends the header itself. |
+| Traefik | It sends the header itself. |
+| nginx | `proxy_pass http://127.0.0.1:8080;`, `proxy_set_header Host $http_host;`, `proxy_set_header X-Forwarded-Proto $scheme;` and `client_max_body_size 2m;`. Without the third line, the cookies are not marked for https only. Without the last, nginx refuses an OPML file over 1 MB. |
+
+When the proxy runs on the same machine, write `127.0.0.1:` in front of the port, as above. A proxy that runs in a
+container of its own can't use `127.0.0.1`, which is the proxy itself there. Put both on one Docker network and point
+the proxy to `http://tokama:8080`. The `ports` lines can then go.
+
+To check: over https, the browser's cookie is named `__Host-tokama`.
+
+## Your data
+
+Everything is in the Docker volume `tokama_data`. It stays when you stop, update or remove the container.
+
+**`docker compose down -v` deletes it.**
+
+To use a folder of your own instead, on a Linux machine and a local disk:
+
+```sh
+mkdir -m 700 data
+sudo chown 1654:1654 data
+```
+
+Then in `compose.yaml`, change `data:/data` to `./data:/data`. Do this before the first start: Tokama does not move
+data from the volume to the folder.
+
+## Update
+
+In the source folder, get the new source and build it under a new number:
+
+```sh
+git pull
+docker build -f src/Tokama.Web/Dockerfile --build-arg VERSION=0.9.1 --build-arg REVISION="$(git rev-parse HEAD)" -t ghcr.io/mojtabatajik/tokama:0.9.1 .
+```
+
+Then change the image line in your `compose.yaml` to `:0.9.1` and run `docker compose up -d`. Until there is a release,
+`docker compose pull` has nothing to get, and Settings, About can't say whether there is a newer version.
+
+### When an update goes wrong
+
+Before an update changes the database, Tokama copies it to `backups` in the data folder.
+
+- **Tokama did not start, and the log says that nothing was changed:** put the version you had back into the image line
+  and run `docker compose up -d`. You need no copy.
+- **It started, and the new version is bad:** keep the copy. The command that puts a copy back is not in this version
+  yet.
+
+## Forgot your password?
+
+```sh
+docker compose exec tokama tokama reset-password
+```
+
+This removes the password and signs every browser out. Open Tokama at once and choose a new one: until you do, anyone
+who can open the page can choose it. Your feeds and digests stay.
+
+## When something is wrong
+
+```sh
+docker compose logs --tail 50
+```
+
+A start that fails says why, in one of these sentences. Docker then tries again and again until you fix it.
+
+| The log says | What to do |
+|---|---|
+| `Tokama can't write to its data folder.` | With a folder of your own: `sudo chown 1654:1654 data`. |
+| `The keys folder in Tokama's data folder is open to other users.` | `sudo chmod 700 data/keys`. A disk that keeps no such rights can't hold your data: use the volume. |
+| `Another Tokama is using this data folder.` | Stop the other one. Two can't share one folder. |
+| `The data folder must be on a local disk` | Move the data to a local disk, or use the volume. |
+| `This database was changed by a newer Tokama.` | Put the newer version back into the image line. |
+| `The disk is full` | Free some space, then `docker compose up -d`. |
+
+## What leaves your machine
+
+- Requests to your feeds and to the pages they link to.
+- Texts to the AI provider that you choose, with your key. The [README](../README.md) lists which.
+- Emails, through your own mail server, when you set one up.
+- One question a day to GitHub, whether there is a newer version. You can switch it off under Settings, About.
+
+## Remove Tokama
+
+```sh
+docker compose down
+```
+
+With `docker compose down -v`, your data goes too.

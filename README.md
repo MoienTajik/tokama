@@ -1,7 +1,7 @@
 # Tokama
 
-**You can't install Tokama yet.** There is no release, no image and no install guide. The code here is being turned
-into an app you run yourself.
+**You can't install Tokama yet.** There is no release and no ready image. The code here is being turned into an app
+you run yourself. To try it, [build it from this source](docs/install.md).
 
 Tokama reads your feeds and ranks what is new against a plain-text list of what you care about. On your schedule it
 puts the picks on one page. Every pick says why it was chosen and quotes the item, and code checks that the quote is
