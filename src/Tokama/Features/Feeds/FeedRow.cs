@@ -33,7 +33,11 @@ public sealed record FeedRow(
 public sealed record ExportRow(string Url, string? Title, string? SiteUrl);
 
 /// <summary>A feed row that already exists, found by its address.</summary>
-public sealed record ExistingFeed(long Id, FeedStatus Status);
+/// <param name="Id">The row.</param>
+/// <param name="Status">Its state.</param>
+/// <param name="AtHome">It is read from the own network, with the owner's permission.</param>
+/// <param name="Followed">The owner follows it.</param>
+public sealed record ExistingFeed(long Id, FeedStatus Status, bool AtHome, bool Followed);
 
 public enum SubscribeResult
 {
@@ -43,3 +47,8 @@ public enum SubscribeResult
 }
 
 public sealed record ImportCounts(int Added, int Already, int OverCap);
+
+/// <summary>A host on the own network that the owner allowed, as the page shows it.</summary>
+/// <param name="Id">The row.</param>
+/// <param name="Address">Host and port as a person reads them.</param>
+public sealed record HomeHostRow(long Id, string Address);

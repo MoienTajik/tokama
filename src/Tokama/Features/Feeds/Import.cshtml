@@ -29,7 +29,7 @@
       }
       @if (result.Invalid.Count > 0)
       {
-        <tk-notice kind="danger">@(result.Invalid.Count == 1 ? "1 address isn’t a web address, so it was left out:" : $"{result.Invalid.Count} addresses aren’t web addresses, so they were left out:")</tk-notice>
+        <tk-notice kind="danger">@(result.Invalid.Count == 1 ? "1 address was left out." : $"{result.Invalid.Count} addresses were left out.") An import reads only from the internet. Add a feed on your own network on the Feeds page:</tk-notice>
         <div class="feeds__urls">
           @foreach (var invalid in result.Invalid)
           {

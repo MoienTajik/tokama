@@ -25,6 +25,9 @@ internal static class IpRules
     private static readonly IPNetwork[] _ownNetwork = Parse(
         "10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7");
 
+    // Metadata addresses of two cloud providers inside those ranges.
+    private static readonly IPNetwork[] _metadata = Parse("100.100.100.200/32", "fd00:ec2::254/128");
+
     private static readonly IPNetwork[] _neverRead = Parse(
         "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4", "::/128", "::1/128", "fe80::/10", "ff00::/8");
 
@@ -104,14 +107,19 @@ internal static class IpRules
     }
 
     /// <summary>
-    /// Private, Tailscale and Docker addresses: what the owner can allow for a feed. Not loopback, not link-local. Never a
-    /// reason by itself to connect: that takes a <see cref="HomeHost"/>.
+    /// Private, Tailscale and Docker addresses: what the owner can allow for a feed. Not loopback, not link-local, and not
+    /// the known metadata addresses inside those ranges. Never a reason by itself to connect: that takes a
+    /// <see cref="HomeHost"/>.
     /// </summary>
-    public static bool IsOwnNetwork(IPAddress address) => Contains(_ownNetwork, Unmap(address));
+    public static bool IsOwnNetwork(IPAddress address)
+    {
+        var unmapped = Unmap(address);
+        return Contains(_ownNetwork, unmapped) && !Contains(_metadata, unmapped);
+    }
 
     /// <summary>
     /// This machine, link-local, multicast, broadcast and the unspecified address. Not all cloud metadata is here: some
-    /// providers also serve it inside <see cref="IsOwnNetwork"/>'s ranges.
+    /// providers serve it inside the private ranges, which <see cref="IsOwnNetwork"/> leaves out.
     /// </summary>
     public static bool IsNeverRead(IPAddress address) => Contains(_neverRead, Unmap(address));
 

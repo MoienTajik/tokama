@@ -11,7 +11,7 @@ public sealed class FeedDiscoveryTests
 {
     private static readonly FeedDiscovery _discovery = new(SafeHttpHarness.Create(allowLoopback: true));
 
-    private static Task<DiscoveryResult> DiscoverAsync(Uri url) => _discovery.DiscoverAsync(url, TestContext.Current.CancellationToken);
+    private static Task<DiscoveryResult> DiscoverAsync(Uri url) => _discovery.DiscoverAsync(url, null, TestContext.Current.CancellationToken);
 
     private static Task Html(HttpContext context, string html) => Serve(context, "text/html", html);
 
@@ -170,8 +170,8 @@ public sealed class FeedDiscoveryTests
             app.MapGet("/", c => Html(c, FeedsHarness.Fixture("page-three-links.html")));
         });
 
-        var feed = await _discovery.FetchFeedAsync(server.Url("/feed.xml"), TestContext.Current.CancellationToken);
-        var page = await _discovery.FetchFeedAsync(server.BaseUrl, TestContext.Current.CancellationToken);
+        var feed = await _discovery.FetchFeedAsync(server.Url("/feed.xml"), null, TestContext.Current.CancellationToken);
+        var page = await _discovery.FetchFeedAsync(server.BaseUrl, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(DiscoveryKind.Found, feed.Kind);
         Assert.Equal(DiscoveryKind.NotFound, page.Kind);

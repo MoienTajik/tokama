@@ -16,11 +16,14 @@ public sealed class FeedDiscovery(SafeHttpClient http)
         MaxBodyBytes = FeedsLimits.MaxBodyBytes,
     };
 
-    public async Task<DiscoveryResult> DiscoverAsync(Uri url, CancellationToken ct)
+    /// <param name="url">The typed address.</param>
+    /// <param name="home">The owner's permission for the host of <paramref name="url"/> on their own network, or null.</param>
+    /// <param name="ct">Cancels the requests.</param>
+    public async Task<DiscoveryResult> DiscoverAsync(Uri url, HomeHost? home, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var page = await http.GetAsync(url, _options, ct).ConfigureAwait(false);
+        var page = await http.GetAsync(url, With(home), ct).ConfigureAwait(false);
         var requests = 1;
         if (page.Error is SafeHttpError.TooLarge)
         {
@@ -40,6 +43,16 @@ public sealed class FeedDiscovery(SafeHttpClient http)
 
         // Not a feed: read it as a page.
         var candidates = HtmlFeedLinks.Find(page.Body, page.FinalUrl);
+
+        // The permission goes further only while the page was read from that host. A page that moved elsewhere gets none,
+        // and its links back there are left out: it chose them, not the owner.
+        var stillHome = home is not null && home.Matches(page.FinalUrl);
+        if (home is not null && !stillHome)
+        {
+            candidates = [.. candidates.Where(c => !home.Matches(c.Url))];
+        }
+
+        var further = With(stillHome ? home : null);
         if (candidates.Count > 1)
         {
             return new DiscoveryResult
@@ -54,7 +67,7 @@ public sealed class FeedDiscovery(SafeHttpClient http)
         if (candidates.Count == 1)
         {
             var linked = candidates[0].Url;
-            var response = await http.GetAsync(linked, _options, ct).ConfigureAwait(false);
+            var response = await http.GetAsync(linked, further, ct).ConfigureAwait(false);
             requests++;
             if (response.Error is SafeHttpError.Blocked or SafeHttpError.InvalidUrl)
             {
@@ -76,7 +89,7 @@ public sealed class FeedDiscovery(SafeHttpClient http)
             }
 
             var guess = new Uri(origin + path);
-            var response = await http.GetAsync(guess, _options, ct).ConfigureAwait(false);
+            var response = await http.GetAsync(guess, further, ct).ConfigureAwait(false);
             requests++;
             if (!response.IsSuccess)
             {
@@ -94,11 +107,11 @@ public sealed class FeedDiscovery(SafeHttpClient http)
     }
 
     /// <summary>One request, and the body must be a feed. No page discovery: the address came from a list this slice built.</summary>
-    public async Task<DiscoveryResult> FetchFeedAsync(Uri url, CancellationToken ct)
+    public async Task<DiscoveryResult> FetchFeedAsync(Uri url, HomeHost? home, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var response = await http.GetAsync(url, _options, ct).ConfigureAwait(false);
+        var response = await http.GetAsync(url, With(home), ct).ConfigureAwait(false);
         if (Failure(response, 1) is { } failed)
         {
             return failed;
@@ -107,6 +120,9 @@ public sealed class FeedDiscovery(SafeHttpClient http)
         var sniffed = FeedSniffer.Sniff(response.Body, response.FinalUrl);
         return sniffed.IsFeed ? Found(url, sniffed, 1) : new DiscoveryResult { Kind = DiscoveryKind.NotFound, Requests = 1 };
     }
+
+    // A copy: the shared options never carry a permission.
+    private static SafeRequestOptions With(HomeHost? home) => home is null ? _options : _options with { Home = home };
 
     // The first request of an add: a refused address, an unreachable site, or any other failure.
     private static DiscoveryResult? Failure(SafeResponse response, int requests)

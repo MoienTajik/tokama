@@ -15,6 +15,8 @@ public sealed class TokamaDbContext(DbContextOptions<TokamaDbContext> options)
 
     public DbSet<Feed> Feeds => Set<Feed>();
 
+    public DbSet<AllowedHomeHost> AllowedHomeHosts => Set<AllowedHomeHost>();
+
     public DbSet<FeedIcon> FeedIcons => Set<FeedIcon>();
 
     public DbSet<ItemPage> ItemPages => Set<ItemPage>();

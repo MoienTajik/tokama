@@ -33,6 +33,15 @@ public sealed class HomeHostCheck
         _allowLoopback = test.AllowLoopbackForTests;
     }
 
+    /// <summary>
+    /// A loopback address or <c>localhost</c>, as written; nothing is looked up. For the words of a refusal.
+    /// </summary>
+    public static bool NamesThisMachine(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return UrlRules.TryHost(url, out var name, out var ip) && (ip is null ? UrlRules.IsThisMachine(name) : IPAddress.IsLoopback(ip));
+    }
+
     public async Task<HostPlace> CheckAsync(Uri url, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(url);

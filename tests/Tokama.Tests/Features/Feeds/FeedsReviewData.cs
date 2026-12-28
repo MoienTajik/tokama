@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Icons;
@@ -39,6 +40,15 @@ internal static class FeedsReviewData
             Feed("nameless", "***", fetched: _now.AddMinutes(-20)), // no letter or digit: the rss icon
         };
         db.Feeds.AddRange(feeds);
+        // The card under the add form: the hosts on the own network that were allowed.
+        foreach (var (host, port) in new[] { ("192.168.1.20", 8080), ("nas.example", 8443) })
+        {
+            if (!await db.AllowedHomeHosts.AnyAsync(h => h.Host == host && h.Port == port, ct))
+            {
+                db.AllowedHomeHosts.Add(new AllowedHomeHost { Host = host, Port = port, CreatedAt = _now });
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         db.Subscriptions.AddRange(feeds.Select(f => new Subscription { FeedId = f.Id, CreatedAt = _now }));
         string[] withIcons = ["dailyfix", "papertrail", "kitchenbench"];

@@ -59,6 +59,7 @@ internal sealed class FeedFetcher(
             Timeout = settings.RequestTimeout,
             MaxBodyBytes = settings.MaxBodyBytes,
             Accept = _accept,
+            Home = row.Home,
             IfNoneMatch = row.Etag,
             IfModifiedSince = DateTimeOffset.TryParseExact(
                 row.LastModified, "R", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var since) ? since : null,

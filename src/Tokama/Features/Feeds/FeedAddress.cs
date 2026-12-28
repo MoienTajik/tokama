@@ -37,9 +37,10 @@ internal static partial class FeedAddress
         {
             text = "https:" + text;
         }
-        else if (SchemePrefix().Match(text) is { Success: true } scheme && !scheme.Groups[1].Value.Contains('.', StringComparison.Ordinal))
+        else if (SchemePrefix().Match(text) is { Success: true } scheme && !scheme.Groups[1].Value.Contains('.', StringComparison.Ordinal)
+            && !NameAndPort().IsMatch(text))
         {
-            // javascript:, data:, file:, feed:, mailto:, localhost:8080, C:\
+            // javascript:, data:, file:, feed:, mailto:, C:\
             return (null, FeedAddressError.Refused);
         }
         else
@@ -51,6 +52,27 @@ internal static partial class FeedAddress
             ? (url, null)
             : (null, FeedAddressError.Refused);
     }
+
+    /// <summary>
+    /// The address to use for a host on the own network: without a typed scheme it is <c>http</c>, as such a server
+    /// seldom has a certificate. <paramref name="url"/> is what <see cref="Parse"/> made of <paramref name="input"/>.
+    /// </summary>
+    public static Uri AtHome(string input, Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var text = input.Trim();
+        if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return url;
+        }
+
+        return Parse("http://" + text.TrimStart('/')).Url ?? url;
+    }
+
+    // A name without a dot and a port, as of a service on the own network: freshrss:8080.
+    [GeneratedRegex(@"^[A-Za-z0-9\-]+:[0-9]{1,5}(/|$)")]
+    private static partial Regex NameAndPort();
 
     [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9+.\-]*):")]
     private static partial Regex SchemePrefix();
