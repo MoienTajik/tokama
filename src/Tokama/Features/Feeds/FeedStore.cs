@@ -179,7 +179,7 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
         return
         [
             .. rows.OrderBy(h => h.Host, StringComparer.Ordinal).ThenBy(h => h.Port)
-                .Select(h => new HomeHostRow(h.Id, h.Host, h.Port, new HomeHost(h.Host, h.Port).ToString())),
+                .Select(h => new HomeHostRow(h.Id, new HomeHost(h.Host, h.Port).ToString())),
         ];
     }
 

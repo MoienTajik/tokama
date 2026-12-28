@@ -243,6 +243,14 @@ public sealed class HomeNetworkPageTests(TestDb db) : IClassFixture<TestDb>
     {
         await using var site = await StartAsync();
         const string Typed = "nas.example/links?u=/a.xml&u=http://other.example/b.xml&u=http://public.example/feed.xml";
+        // The other host is allowed too, and its feed was followed once: neither lets this page bring it back.
+        await site.PostAsync("/feeds?handler=allow", ("url", "other.example/b.xml"));
+        await using (var context = db.NewContext())
+        {
+            await context.Subscriptions.ExecuteDeleteAsync(Ct);
+        }
+
+        site.Asked.Clear();
 
         var html = await site.PostAsync("/feeds?handler=allow", ("url", Typed));
         Assert.Contains("Which one?", Text(html), StringComparison.Ordinal);
@@ -251,6 +259,7 @@ public sealed class HomeNetworkPageTests(TestDb db) : IClassFixture<TestDb>
         var other = Text(await site.PostAsync(
             "/feeds?handler=choose", ("url", Typed), ("allowed", "true"), ("feedUrl", "http://other.example/b.xml")));
         Assert.Contains(_refused, other, StringComparison.Ordinal);
+        Assert.Empty(await SubscribedFeedIdsAsync(db));
         await site.PostAsync("/feeds?handler=choose", ("url", Typed), ("allowed", "true"), ("feedUrl", "http://nas.example/a.xml"));
         await site.PostAsync("/feeds?handler=choose", ("url", Typed), ("allowed", "true"), ("feedUrl", "http://public.example/feed.xml"));
 

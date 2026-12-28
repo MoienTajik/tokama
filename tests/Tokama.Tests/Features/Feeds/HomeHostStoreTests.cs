@@ -38,7 +38,7 @@ public sealed class HomeHostStoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(followed ? SubscribeResult.AlreadyFollowing : SubscribeResult.Added, result);
         var row = await FeedAsync(feed);
         var host = Assert.Single(await HostsAsync(factory));
-        Assert.Equal(("nas.example", 8080), (host.Host, host.Port));
+        Assert.Equal("nas.example:8080", host.Address);
         Assert.Equal(host.Id, row.AllowedHomeHostId);
         Assert.Equal((FeedStatus.Active, 0, null), (row.Status, row.ConsecutiveErrors, row.LastErrorKind));
         Assert.Equal((_now, TimeSpan.FromHours(1), null), (row.NextFetchAt, row.FetchInterval, row.LockedUntil));
@@ -121,7 +121,7 @@ public sealed class HomeHostStoreTests(TestDb db) : IClassFixture<TestDb>
         }
 
         var hosts = await HostsAsync(factory);
-        Assert.Equal(["a.example:80", "a.example:9000", "b.example:80", "nas.example:8080"], hosts.Select(h => $"{h.Host}:{h.Port}"));
+        Assert.Equal(["a.example:80", "a.example:9000", "b.example:80", "nas.example:8080"], hosts.Select(h => h.Address));
         var nas = hosts[^1].Id;
 
         using var client = factory.CreateSignedInClient();

@@ -50,7 +50,5 @@ public sealed record ImportCounts(int Added, int Already, int OverCap);
 
 /// <summary>A host on the own network that the owner allowed, as the page shows it.</summary>
 /// <param name="Id">The row.</param>
-/// <param name="Host">The name or address.</param>
-/// <param name="Port">The port.</param>
 /// <param name="Address">Host and port as a person reads them.</param>
-public sealed record HomeHostRow(long Id, string Host, int Port, string Address);
+public sealed record HomeHostRow(long Id, string Address);
