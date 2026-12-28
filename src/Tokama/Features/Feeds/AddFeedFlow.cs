@@ -93,11 +93,6 @@ public sealed partial class AddFeedFlow(
             case DiscoveryKind.Found:
                 var feed = found.Feed!;
                 var row = await store.EnsureFeedAsync(CanonicalUrl.ForFeed(feed.Url), feed.Title, feed.SiteUrl, ct);
-                if (row.Status == FeedStatus.Gone)
-                {
-                    await store.ReviveAsync(row.Id, ct); // this request just fetched it
-                }
-
                 return await SubscribeAsync(row.Id, found.Requests, ct);
             case DiscoveryKind.Several:
                 return new AddOutcome

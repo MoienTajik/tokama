@@ -27,7 +27,6 @@ internal static class RunNowEndpoint
         [FromForm] string? drawn, HttpContext context, TokamaDbContext db, TimeProvider time, ILogger<DigestsFeature> logger,
         CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         IResult Answer(string outcome, string location)
         {
             logger.RunNow(outcome);
@@ -49,6 +48,9 @@ internal static class RunNowEndpoint
         {
             return Answer("no_page_time", "/today");
         }
+
+        // Begun only here: a press that does nothing takes no write lock.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // Locked: a run cannot start, and no second request can pass, until this one is decided.
         var mine = db.Schedules;
