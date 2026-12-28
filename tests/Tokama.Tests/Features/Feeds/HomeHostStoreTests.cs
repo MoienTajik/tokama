@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Feeds;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.SafeHttp;
 using Tokama.Tests.Infrastructure;
@@ -148,6 +149,78 @@ public sealed class HomeHostStoreTests(TestDb db) : IClassFixture<TestDb>
 
     private static async Task<string> PageAsync(HttpClient client) =>
         System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/feeds", Ct));
+
+    // Held between reading the host and linking the feed to it: a removal has to wait, or the link would be to a host
+    // that is gone.
+    [Fact]
+    public async Task A_removal_waits_for_a_feed_that_is_being_allowed()
+    {
+        var held = new HeldStatement(sql => sql.StartsWith("UPDATE feeds", StringComparison.Ordinal)
+            && sql.Contains("allowed_home_host_id = ", StringComparison.Ordinal));
+        await using var factory = Holding(held);
+        var (first, second, host) = await TwoAtOneHostAsync(factory);
+        held.Armed = true;
+
+        var allow = StoreAsync(factory, store => store.SubscribeAsync(second, _nas, Ct));
+        await held.ReachedAsync();
+        // Off this thread: SQLite waits for the write lock without yielding.
+        var remove = Task.Run(() => StoreAsync(factory, store => store.DisallowAsync(host, Ct)), Ct);
+        await db.WaitForWritersAsync(1, remove);
+        held.Release();
+
+        Assert.Equal(SubscribeResult.Added, await allow);
+        Assert.True(await remove);
+        foreach (var feed in new[] { first, second })
+        {
+            var row = await FeedAsync(feed);
+            Assert.Equal((FeedStatus.Failing, "blocked", null), (row.Status, row.LastErrorKind, row.AllowedHomeHostId));
+        }
+    }
+
+    // Held between marking the feeds and deleting the host: a feed that is allowed now has to wait, or it would be linked
+    // to the host after the marking and left without it, with nothing to say so.
+    [Fact]
+    public async Task A_feed_is_allowed_only_after_a_removal_that_is_under_way()
+    {
+        var held = new HeldStatement(sql => sql.StartsWith("DELETE FROM allowed_home_hosts", StringComparison.Ordinal));
+        await using var factory = Holding(held);
+        var (first, second, host) = await TwoAtOneHostAsync(factory);
+        held.Armed = true;
+
+        var remove = StoreAsync(factory, store => store.DisallowAsync(host, Ct));
+        await held.ReachedAsync();
+        var allow = Task.Run(() => StoreAsync(factory, store => store.SubscribeAsync(second, _nas, Ct)), Ct);
+        await db.WaitForWritersAsync(1, allow);
+        held.Release();
+
+        Assert.True(await remove);
+        Assert.Equal(SubscribeResult.Added, await allow);
+        var allowed = Assert.Single(await HostsAsync(factory));
+        Assert.Equal(allowed.Id, (await FeedAsync(second)).AllowedHomeHostId);
+        Assert.Equal(FeedStatus.Failing, (await FeedAsync(first)).Status);
+    }
+
+    private TokamaWebFactory Holding(HeldStatement held)
+    {
+        var factory = new TokamaWebFactory(
+            db.ConnectionString, testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        _ = factory.Services; // started before a statement is held
+        return factory;
+    }
+
+    /// <summary>A feed that is allowed, a second one at the same host that is not yet, and the host's row.</summary>
+    private async Task<(long First, long Second, long Host)> TwoAtOneHostAsync(TokamaWebFactory factory)
+    {
+        await using (var context = db.NewContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM subscriptions; DELETE FROM feeds; DELETE FROM allowed_home_hosts", Ct);
+        }
+
+        var first = await SeedAsync("http://nas.example:8080/first", followed: false);
+        var second = await SeedAsync("http://nas.example:8080/second", followed: false);
+        await StoreAsync(factory, store => store.SubscribeAsync(first, _nas, Ct));
+        return (first, second, Assert.Single(await HostsAsync(factory)).Id);
+    }
 
     private static async Task<T> StoreAsync<T>(TokamaWebFactory factory, Func<FeedStore, Task<T>> act)
     {
