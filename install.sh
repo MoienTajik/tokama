@@ -39,8 +39,8 @@ ask_port() {
 }
 
 main() {
-  # With one of these set, "docker compose" would work on something else than the file made here.
-  unset COMPOSE_FILE COMPOSE_PROJECT_NAME
+  # With one of these set, "cd" or "docker compose" would work on something else than the folder and file made here.
+  unset CDPATH COMPOSE_ENV_FILES COMPOSE_FILE COMPOSE_PROJECT_NAME
 
   command -v curl > /dev/null || stop "This script needs curl, and it isn't installed. Install curl and run this again."
   command -v docker > /dev/null || stop "Tokama runs in Docker, and Docker isn't installed. Get it at https://docs.docker.com/get-docker/ and run this again."
@@ -57,14 +57,22 @@ main() {
   fi
   # "docker compose down" leaves no container, and the data stays.
   if docker volume inspect tokama_data > /dev/null 2>&1; then
-    stop "This machine already has Tokama's data (the Docker volume tokama_data), so nothing was changed. To start Tokama with it, follow the steps by hand: $guide"
+    stop "This machine already has Tokama's data (the Docker volume tokama_data), so nothing was changed.
+To start Tokama again with that data, run these three:
+  mkdir -p tokama && cd tokama
+  curl -fsSLO $repo/releases/latest/download/compose.yaml
+  docker compose up -d
+Your password is the one you had. For a fresh start instead, see \"Remove Tokama\": $guide"
   fi
 
   port=8080
   ask_port
 
-  mkdir -p tokama
-  cd tokama
+  # Only a new folder: a compose.override.yaml, an .env or a link that is there would take effect.
+  rmdir tokama 2> /dev/null || :
+  mkdir tokama 2> /dev/null ||
+    stop "The folder tokama can't be made here, or it is there already with something in it, so nothing was changed. Run this in another folder."
+  cd ./tokama
   trap 'rm -f compose.yaml.new compose.yaml.port' EXIT
   trap 'exit 1' HUP INT TERM
   curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 -o compose.yaml.new "$repo/releases/latest/download/compose.yaml" ||
@@ -81,7 +89,7 @@ main() {
 
   say "Starting Tokama. The first time, Docker downloads it, which can take a minute or two."
   docker compose up -d < /dev/null ||
-    stop "Docker couldn't start Tokama. Its reason is above. When that is fixed, start it with:  cd $(pwd) && docker compose up -d"
+    stop "Docker couldn't start Tokama. Its reason is above. When that is fixed, start it with:  cd \"$(pwd)\" && docker compose up -d"
 
   waited=0
   until curl -fs -o /dev/null --noproxy '*' --max-time 5 "http://127.0.0.1:$port/health"; do
@@ -89,7 +97,7 @@ main() {
     if [ "$waited" -ge 90 ]; then
       docker compose logs --tail 20 < /dev/null >&2 || true
       stop "Tokama started but doesn't answer yet. It may only need more time: try http://localhost:$port in a minute. If it still doesn't open, the lines above say why, and the guide says what to do for each: $guide
-The whole log:  cd $(pwd) && docker compose logs"
+The whole log:  cd \"$(pwd)\" && docker compose logs"
     fi
     sleep 1
   done

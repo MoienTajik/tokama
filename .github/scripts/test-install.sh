@@ -15,7 +15,7 @@ new() {
   export BOX=$box COMPOSE=$root/compose.yaml TAKEN='' BROKEN='' OLD='' VOLUME='' SICK='' CURLFAIL=''
   cat > "$box/bin/docker" <<'E'
 #!/bin/bash
-echo "docker $* file=${COMPOSE_FILE:-none} project=${COMPOSE_PROJECT_NAME:-none}" >> "$BOX/calls"
+echo "docker $* file=${COMPOSE_FILE:-none} project=${COMPOSE_PROJECT_NAME:-none} env=${COMPOSE_ENV_FILES:-none} cdpath=${CDPATH:-none}" >> "$BOX/calls"
 case "$1 ${2:-}" in
   "compose version") [ "$BROKEN" != compose ] ;;
   "info ") [ "$BROKEN" != daemon ] ;;
@@ -29,7 +29,7 @@ E
 echo "curl $*" >> "$BOX/calls"
 url=${!#}; out=; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 case $url in
-  https://*) [ -z "$CURLFAIL" ] || exit 22; cp "$COMPOSE" "$out" ;;
+  https://*) [ -z "$CURLFAIL" ] || { echo "half a" > "$out"; exit 22; }; cp "$COMPOSE" "$out" ;;
   */health) [ -z "$SICK" ] || exit 7 ;;
   *) p=${url#http://127.0.0.1:}; p=${p%/}; case " $TAKEN " in *" $p "*) exit "${TAKENCODE:-0}" ;; *) exit 7 ;; esac ;;
 esac
@@ -53,17 +53,30 @@ is "fresh: starts, asks for the password, names the folder" '[ $code = 0 ] && gr
 is "no sudo" '! grep -q "^sudo" "$box/calls"'
 echo "# mine" >> "$box/home/tokama/compose.yaml"; before=$(cat "$box/home/tokama/compose.yaml"); : > "$box/calls"; go
 is "a second run changes nothing and starts nothing" '[ $code = 0 ] && [ "$before" = "$(cat "$box/home/tokama/compose.yaml")" ] && ! grep -q "compose up" "$box/calls"'
-new; export COMPOSE_FILE=/elsewhere.yaml COMPOSE_PROJECT_NAME=other; go; unset COMPOSE_FILE COMPOSE_PROJECT_NAME
-is "compose settings from outside are dropped" '[ $code = 0 ] && grep -q "compose up -d file=none project=none" "$box/calls" && ! grep -q -e elsewhere -e project=other "$box/calls"'
+new; mkdir -p "$box/other/tokama"; echo "# theirs" > "$box/other/tokama/compose.yaml"
+export CDPATH="$box/other" COMPOSE_ENV_FILES=/elsewhere.env COMPOSE_FILE=/elsewhere.yaml COMPOSE_PROJECT_NAME=other; go
+unset CDPATH COMPOSE_ENV_FILES COMPOSE_FILE COMPOSE_PROJECT_NAME
+is "settings from outside are dropped" '[ $code = 0 ] && grep -q "compose up -d file=none project=none env=none cdpath=none" "$box/calls" && ! grep -q -e elsewhere -e project=other "$box/calls"'
+is "CDPATH does not lead into another folder" '[ "$(cat "$box/other/tokama/compose.yaml")" = "# theirs" ] && cmp -s "$COMPOSE" "$box/home/tokama/compose.yaml"'
+
+refused='[ $code = 1 ] && grep -q "Run this in another folder" "$box/out" && ! grep -q "compose up" "$box/calls" && [ ! -e "$box/home/tokama/compose.yaml" ]'
+for name in compose.override.yaml .env notes.txt; do
+  new; mkdir "$box/home/tokama"; echo mine > "$box/home/tokama/$name"; go
+  is "a folder with $name in it: refused" "$refused"' && [ "$(cat "$box/home/tokama/'"$name"'")" = mine ]'
+done
+new; mkdir "$box/elsewhere"; ln -s "$box/elsewhere" "$box/home/tokama"; go
+is "a link in place of the folder: refused" "$refused"' && [ -z "$(ls -A "$box/elsewhere")" ]'
+new; mkdir "$box/home/tokama"; go; is "an empty folder is taken" '[ $code = 0 ] && cmp -s "$COMPOSE" "$box/home/tokama/compose.yaml"'
 for b in compose daemon; do new; BROKEN=$b; go; is "docker broken ($b): stops, makes nothing" "$untouched"; done
 new; OLD=abc; go; is "a Tokama from another folder: stops, makes nothing" "$untouched"
-new; VOLUME=1; go; is "data without a container: stops, makes nothing" "$untouched"' && grep -q "tokama_data" "$box/out"'
+new; VOLUME=1; go; is "data without a container: stops, shows how to start it" "$untouched"' && grep -qx "  mkdir -p tokama && cd tokama" "$box/out" && grep -qx "  docker compose up -d" "$box/out" && grep -q "see \"Remove Tokama\"" "$box/out"'
 new; TAKEN=8080; go; is "port taken, no terminal: stops, makes nothing" "$untouched"
 new; TAKEN=8080; export TAKENCODE=28; go; unset TAKENCODE; is "a port that takes the connection and is silent counts as taken" "$untouched"
 new; CURLFAIL=1; go; is "download fails: no compose.yaml, not started" '[ $code = 1 ] && [ -z "$(ls -A "$box/home/tokama")" ] && ! grep -q "compose up" "$box/calls"'
+CURLFAIL=''; go; is "a second try after a failed download works" '[ $code = 0 ] && cmp -s "$COMPOSE" "$box/home/tokama/compose.yaml"'
 new; echo "services: {}" > "$box/other"; COMPOSE=$box/other; go; is "another file: refused, not started" '[ $code = 1 ] && [ -z "$(ls -A "$box/home/tokama")" ] && ! grep -q "compose up" "$box/calls"'
-new; BROKEN=up; go; is "start fails: says how to try again" '[ $code = 1 ] && grep -q "start it with:" "$box/out"'
-new; SICK=1; go; is "never healthy: shows the log, exit 1" '[ $code = 1 ] && grep -q "compose logs --tail" "$box/calls"'
+new; BROKEN=up; go; is "start fails: says how to try again" '[ $code = 1 ] && grep -q "start it with:  cd \".*/home/tokama\" && docker compose up -d" "$box/out"'
+new; SICK=1; go; is "never healthy: shows the log, exit 1" '[ $code = 1 ] && grep -q "compose logs --tail" "$box/calls" && grep -q "The whole log:  cd \".*/home/tokama\" &&" "$box/out"'
 
 # Cut off after every line, and inside the last one: nothing may run.
 cut_off() { SCRIPT=$box/cut go; [ ! -s "$box/calls" ] && [ -z "$(ls -A "$box/home")" ]; }

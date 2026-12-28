@@ -13,16 +13,31 @@ There is no release and no ready image yet. So you build the image yourself from
 
 ## Install with one command
 
-For a released Tokama, from 1.0.0 on. Until then, use "Install" below. In the folder where you want Tokama to live:
+For a released Tokama, from 1.0.0 on. Until then, use "Install" below.
+
+**On a server that the internet can reach,** do not run the script: use the steps by hand below, and read "On a server
+that the internet can reach" before `docker compose up -d`.
+
+In the folder where you want Tokama to live:
 
 ```sh
 curl -fsSL https://tokama.ai/install.sh | sh
 ```
 
 The script checks that Docker and Docker Compose are there, makes the folder `tokama`, downloads `compose.yaml` into it
-and starts it. It asks for another port when 8080 is taken, and says where to open Tokama. It installs nothing, never
-uses `sudo`, and changes nothing that is there already. To read it first, open the address in a browser; each release
-also has it.
+and starts it. It asks for another port when 8080 is taken, and says where to open Tokama. It installs nothing besides
+Tokama, never uses `sudo`, and changes nothing that is there already. On a machine that still has Tokama's data, it
+stops and shows the commands that start Tokama with that data.
+
+To read it first, run what you have read:
+
+```sh
+curl -fsSLO https://tokama.ai/install.sh
+less install.sh
+sh install.sh
+```
+
+Each release also has the script.
 
 The same by hand:
 
@@ -32,8 +47,7 @@ curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/comp
 docker compose up -d
 ```
 
-Then open `http://localhost:8080` and **choose your password at once.** On a server that the internet can reach, do it
-by hand and read that section before `docker compose up -d`.
+Then open `http://localhost:8080` and **choose your password at once.**
 
 ## Install
 
