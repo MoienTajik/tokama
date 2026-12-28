@@ -149,7 +149,9 @@ expect /setup 200 "the password was reset"
 echo "== A stop leaves one database file"
 stop_cleanly
 check_rights "$(container)"
-left=$(docker cp "$(container):/data" - | tar -t | grep -E 'tokama\.db-(wal|shm)$' || true)
+# Listed first: a copy that fails must stop the check, not pass as "nothing left".
+listing=$(docker cp "$(container):/data" - | tar -t)
+left=$(grep -E 'tokama\.db-(wal|shm)$' <<< "$listing" || true)
 [ -z "$left" ] || fail "Left after the stop: $left"
 docker compose down -v
 

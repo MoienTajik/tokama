@@ -23,8 +23,9 @@ RUN mkdir -p /image && mkdir -m 700 /image/data
 
 # Chiseled "-extra" image: ICU and time zone data included, small, no shell, runs as the non-root user "app" (UID 1654).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
+# Copy first, then set the folder: the base image's user is not root, and a folder that WORKDIR makes would be its own.
+COPY --from=build /app /app/
 WORKDIR /app
-COPY --from=build /app .
 # A new named volume takes its owner and its mode from the image: the app's user, and closed to everybody else.
 COPY --from=build --chown=1654:1654 /image/ /
 # By number, so that a tool that asks for "not root" can read it. It is the image's user "app".
