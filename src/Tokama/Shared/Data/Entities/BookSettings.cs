@@ -77,6 +77,9 @@ internal sealed class BookSettingsConfiguration : IEntityTypeConfiguration<BookS
         builder.Property(x => x.LastSkippedReason).HasDefaultValue(BookSkipReason.Own);
         builder.Property(x => x.AskedAt).HasDefaultValueSql("'[]'");
         builder.Property(x => x.RunStarts).HasDefaultValueSql("'[]'");
+        // The times in a list are stored as every other time is.
+        builder.PrimitiveCollection(x => x.AskedAt).ElementType().HasConversion<MicrosecondsConverter>();
+        builder.PrimitiveCollection(x => x.RunStarts).ElementType().HasConversion<MicrosecondsConverter>();
         builder.HasIndex(x => x.NextAt).HasFilter("next_at IS NOT NULL");
     }
 }

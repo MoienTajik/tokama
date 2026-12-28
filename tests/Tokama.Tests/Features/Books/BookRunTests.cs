@@ -1246,7 +1246,12 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     {
         var reader = await ReaderAsync();
         DateTimeOffset[] earlier = [Now.AddHours(-25), .. Enumerable.Range(1, starts).Select(i => Now.AddHours(-i))];
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET run_starts = {earlier}");
+        await using (var context = Db.NewContext())
+        {
+            var startedEarlier = earlier.ToList();
+            await context.BookSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RunStarts, startedEarlier), Ct);
+        }
+
         using var harness = DigestHarness.Create(Db, Whole());
 
         await RunAsync(harness);

@@ -40,4 +40,27 @@ public sealed class StoredTimesTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(["https://a.example/", "https://b.example/"], asSql);
         Assert.Equal(elsewhere, await read.Feeds.MaxAsync(f => f.NextFetchAt, ct));
     }
+
+    [Fact]
+    public async Task The_times_in_a_list_are_stored_as_the_same_numbers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var at = new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.FromHours(2)).AddMicroseconds(5);
+        await using (var write = db.NewContext())
+        {
+            write.BookSettings.Add(new BookSettings
+            {
+                DayOfWeek = 1, LocalTime = new TimeOnly(7, 0), Minimum = 3, AskedAt = [at], RunStarts = [at],
+            });
+            await write.SaveChangesAsync(ct);
+        }
+
+        await using var read = db.NewContext();
+
+        var number = (at.ToUnixTimeMilliseconds() * 1000) + 5;
+        var stored = await read.Database
+            .SqlQuery<string>($"SELECT asked_at || run_starts AS \"Value\" FROM book_settings").SingleAsync(ct);
+        Assert.Equal($"[{number}][{number}]", stored);
+        Assert.Equal(at, Assert.Single((await read.BookSettings.SingleAsync(ct)).AskedAt));
+    }
 }
