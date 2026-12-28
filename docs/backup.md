@@ -64,6 +64,9 @@ docker compose up -d
 
 You should see `Put back:` and the name. What was there before is kept as a copy too, so you can undo this.
 
+Then sign in again: every browser and extension is signed out, and the password is the one you had on the day of the
+copy.
+
 ## Move to a new machine
 
 Put the keys back before the first start. After one start without them Tokama can no longer read your AI key and your
@@ -88,17 +91,18 @@ You should be able to sign in with the password you had.
 
 ## Only the database, without the keys
 
-With one copy and no `keys` folder, put it back before the first start.
+Your disk died and all you have is a copy from tokama-backups? On the new machine, in the folder with compose.yaml, put
+it back before the first start.
 
 ```sh
-docker compose run --rm -T tokama restore - < my-copy.db
+docker compose run --rm -T tokama restore - < tokama-backups/tokama-2026-12-28.db
 docker compose up -d
 ```
 
 PowerShell has no `<`. Use this in place of the first line:
 
 ```powershell
-cmd /c "docker compose run --rm -T tokama restore - < my-copy.db"
+cmd /c "docker compose run --rm -T tokama restore - < tokama-backups/tokama-2026-12-28.db"
 ```
 
 You should see `Put back: your file.` Sign in with the password of the day of the copy, then enter your AI key and your
@@ -133,5 +137,7 @@ docker compose up -d
 A copy brings back the password of its day. If you changed your password since then because somebody else knew it,
 change it again as soon as you have signed in. Every browser and extension is signed out, so sign in again and connect
 your extension again.
+
+Don't know that password any more? Set a new one: `docker compose exec tokama tokama reset-password`
 
 One digest and one email may come a second time, because the copy doesn't know they went out.

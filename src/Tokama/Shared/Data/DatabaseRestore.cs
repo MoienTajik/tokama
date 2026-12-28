@@ -36,7 +36,7 @@ public sealed class DatabaseRestore
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(input);
         using var held = DataFolderLock.TryTake(_root)
-            ?? throw new DatabaseStartException("Tokama is running, so nothing was changed. Stop it first:  docker compose stop");
+            ?? throw new DatabaseStartException("Tokama is running, so nothing was changed. Stop it, then run this again:  docker compose stop");
 
         var name = from == "-" ? null : from;
         var restored = _copies.Restore(name, name is null ? input() : Stream.Null, _time.GetUtcNow())
@@ -46,14 +46,14 @@ public sealed class DatabaseRestore
         var said = new StringBuilder($"Put back: {name ?? "your file."}\n");
         if (restored.Kept is { } kept)
         {
-            // What was damaged is kept too, but putting it back is not on offer.
-            var undo = restored.CanBePutBack ? ", so you can undo this." : ".";
-            said.Append(CultureInfo.InvariantCulture, $"What was there before is kept as {kept}{undo}\n");
+            said.Append(restored.CanBePutBack
+                ? $"What was there before is kept as {kept}, so you can undo this.\n"
+                : $"What was there before was damaged. It is kept as {kept}, but it can't be put back.\n");
         }
 
         if (restored.SignedOut)
         {
-            said.Append("Every browser and extension is signed out. The password is the one from the day of the copy.\n");
+            said.Append("Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.\n");
         }
 
         return said.Append("Start Tokama:  docker compose up -d").ToString();
@@ -63,7 +63,7 @@ public sealed class DatabaseRestore
     {
         if (copies.Count == 0)
         {
-            return "There are no copies yet. Tokama makes one every night.";
+            return "There are no copies in Tokama's data folder. If you kept one somewhere else, put it back with:  docker compose run --rm -T tokama restore - < your-copy.db";
         }
 
         var width = Math.Max(46, copies.Max(copy => copy.Name.Length) + 2);

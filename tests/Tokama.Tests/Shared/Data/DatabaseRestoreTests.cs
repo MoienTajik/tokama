@@ -60,7 +60,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal((0, ""), (done.ExitCode, done.Error));
         var lines = done.Output.TrimEnd().Split('\n');
-        Assert.Equal("Every browser and extension is signed out. The password is the one from the day of the copy.", lines[^2]);
+        Assert.Equal("Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.", lines[^2]);
         Assert.Equal($"Put back: {name}", lines[0]);
         Assert.Equal("Start Tokama:  docker compose up -d", lines[^1]);
         Assert.False(File.Exists(Live + "-wal") || File.Exists(Live + "-shm") || File.Exists(Live + ".new"));
@@ -74,8 +74,12 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         }
         else
         {
-            var undo = state == "newer" ? ", so you can undo this." : ".";
-            Assert.Equal($"What was there before is kept as {Path.GetFileName(Assert.Single(replaced))}{undo}", lines[1]);
+            var kept = Path.GetFileName(Assert.Single(replaced));
+            Assert.Equal(
+                state == "newer"
+                    ? $"What was there before is kept as {kept}, so you can undo this."
+                    : $"What was there before was damaged. It is kept as {kept}, but it can't be put back.",
+                lines[1]);
         }
 
         using var host = TestHosts.BuildWithAllWorkers(db.ConnectionString);
@@ -111,8 +115,12 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
 
             Assert.Equal((0, ""), (done.ExitCode, done.Error));
             Assert.Equal(
-                "Put back: your file.\nEvery browser and extension is signed out. The password is the one from the day of the copy.\nStart Tokama:  docker compose up -d",
+                "Put back: your file.\nEvery browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.\nStart Tokama:  docker compose up -d",
                 done.Output.TrimEnd());
+            // A new machine: nothing that the command made is open to others.
+            const UnixFileMode others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            Assert.All(Directory.GetFileSystemEntries(empty), path => Assert.Equal((UnixFileMode)0, File.GetUnixFileMode(path) & others));
             var live = Path.Combine(empty, "tokama.db");
             Assert.Equal(_ownerFile, File.GetUnixFileMode(live));
             Assert.Equal("then", await FeedAsync(live));
@@ -167,7 +175,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(0, listed.ExitCode);
         Assert.Contains(name, listed.Output, StringComparison.Ordinal);
         Assert.Equal(1, refused.ExitCode);
-        Assert.Equal("Tokama is running, so nothing was changed. Stop it first:  docker compose stop", refused.Error.TrimEnd());
+        Assert.Equal("Tokama is running, so nothing was changed. Stop it, then run this again:  docker compose stop", refused.Error.TrimEnd());
         Assert.Equal(before, await File.ReadAllBytesAsync(Live, Ct));
         Assert.Equal([name], Directory.GetFiles(Backups).Select(f => Path.GetFileName(f)));
     }
@@ -175,7 +183,9 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public void The_list_says_each_copy_with_its_size_and_kind()
     {
-        Assert.Equal("There are no copies yet. Tokama makes one every night.", Restore().List());
+        Assert.Equal(
+            "There are no copies in Tokama's data folder. If you kept one somewhere else, put it back with:  docker compose run --rm -T tokama restore - < your-copy.db",
+            Restore().List());
         Directory.CreateDirectory(Backups);
         foreach (var (name, megabytes) in new[]
         {
