@@ -7,13 +7,19 @@ namespace Tokama.Features.Auth;
 /// <c>tokama reset-password</c>: removes the password and ends every session, so that <c>/setup</c> opens again. Only
 /// somebody who can run a program beside the app reaches this; no page and no endpoint does.
 /// </summary>
-public sealed class PasswordReset(TokamaDbContext db)
+public sealed class PasswordReset(TokamaDbContext db, DatabaseFile database)
 {
     public const string Done = "The password is removed and every browser is signed out. Open Tokama now and choose a new one.";
 
     /// <summary>What to tell the person who ran it. The same when there was no password.</summary>
     public async Task<string> RunAsync()
     {
+        // The command runs beside the app and never makes or changes the database: that is the app's start.
+        if (await database.StateAsync(CancellationToken.None) != DatabaseState.Current)
+        {
+            throw new DatabaseStartException("Start Tokama once before you reset the password.");
+        }
+
         // One statement needs no transaction. It has one for the failure: without it a database that cannot be reached
         // arrives wrapped, and the command names the wrong cause.
         await using var transaction = await db.Database.BeginTransactionAsync();

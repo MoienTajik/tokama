@@ -79,7 +79,6 @@ internal sealed class SaveDigestNoteConfiguration : IEntityTypeConfiguration<Sav
         builder.ToTable("save_digest_notes");
         builder.HasKey(x => x.SaveId);
         builder.Property(x => x.SaveId).ValueGeneratedNever();
-        builder.Property(x => x.Points).HasColumnType("jsonb");
         builder.Property(x => x.InputTokens).HasDefaultValue(0);
         builder.Property(x => x.OutputTokens).HasDefaultValue(0);
         builder.Property(x => x.CacheReadTokens).HasDefaultValue(0);

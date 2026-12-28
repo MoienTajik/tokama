@@ -75,6 +75,17 @@ public sealed class TokamaDbContext(DbContextOptions<TokamaDbContext> options)
 
     public DbSet<BookExclusion> BookExclusions => Set<BookExclusion>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        // Both: the first is for the columns, the second for a value of the type that stands alone in a query.
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<MicrosecondsConverter>();
+        configurationBuilder.DefaultTypeMapping<DateTimeOffset>().HasConversion<MicrosecondsConverter>();
+        configurationBuilder.Properties<TimeSpan>().HaveConversion<SpanConverter>();
+        configurationBuilder.DefaultTypeMapping<TimeSpan>().HasConversion<SpanConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TokamaDbContext).Assembly);

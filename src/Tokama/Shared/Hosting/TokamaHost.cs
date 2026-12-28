@@ -90,6 +90,12 @@ public static partial class TokamaHost
             (output ?? Console.Out).WriteLine(command(scope.ServiceProvider).GetAwaiter().GetResult());
             return 0;
         }
+        catch (DatabaseStartException ex)
+        {
+            // Fixed text for the owner.
+            (error ?? Console.Error).WriteLine(ex.Message);
+            return 1;
+        }
 #pragma warning disable CA1031 // The process boundary: every failure becomes exit code 1.
         catch (Exception ex)
 #pragma warning restore CA1031

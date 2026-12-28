@@ -13,11 +13,8 @@
     <PackageReference Include="Anthropic" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="MailKit" />
-    <!-- Pinned: the Npgsql provider alone brings an older Relational than the rest of EF Core. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="NodaTime" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="System.ServiceModel.Syndication" />
   </ItemGroup>
 

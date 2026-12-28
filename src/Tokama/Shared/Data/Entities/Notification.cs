@@ -56,7 +56,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
 {
     public void Configure(EntityTypeBuilder<Notification> builder)
     {
-        builder.ToTable("notifications", t => t.HasCheckConstraint("ck_notifications_digest_or_book", "num_nonnulls(digest_id, book_id) = 1"));
+        builder.ToTable("notifications", t => t.HasCheckConstraint("ck_notifications_digest_or_book", "(digest_id IS NULL) <> (book_id IS NULL)"));
         builder.HasKey(x => x.Id);
         builder.HasOne<Digest>().WithMany().HasForeignKey(x => x.DigestId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Book>().WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Cascade);

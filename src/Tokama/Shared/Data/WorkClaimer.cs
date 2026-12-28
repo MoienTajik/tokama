@@ -57,7 +57,7 @@ public sealed class WorkClaimer(IDbContextFactory<TokamaDbContext> contexts, Tim
             WHERE {{spec.KeyColumn}} IN (
               SELECT {{spec.KeyColumn}} FROM {{spec.Table}}
               WHERE {{spec.DueColumn}} <= {1} AND ({{spec.LeaseColumn}} IS NULL OR {{spec.LeaseColumn}} < {1}){{filter}}
-              ORDER BY {{spec.DueColumn}} LIMIT {2}{{RowLock.SkipLocked}})
+              ORDER BY {{spec.DueColumn}} LIMIT {2})
             RETURNING {{spec.KeyColumn}} AS "Value"
             """, until, now, limit).ToListAsync(ct);
 #pragma warning restore EF1002

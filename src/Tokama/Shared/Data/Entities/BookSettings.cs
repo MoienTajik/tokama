@@ -75,8 +75,8 @@ internal sealed class BookSettingsConfiguration : IEntityTypeConfiguration<BookS
         // BookStore inserts the row with plain SQL, which names none of these columns.
         builder.Property(x => x.Retrying).HasDefaultValue(false);
         builder.Property(x => x.LastSkippedReason).HasDefaultValue(BookSkipReason.Own);
-        builder.Property(x => x.AskedAt).HasDefaultValueSql("'{}'");
-        builder.Property(x => x.RunStarts).HasDefaultValueSql("'{}'");
+        builder.Property(x => x.AskedAt).HasDefaultValueSql("'[]'");
+        builder.Property(x => x.RunStarts).HasDefaultValueSql("'[]'");
         builder.HasIndex(x => x.NextAt).HasFilter("next_at IS NOT NULL");
     }
 }

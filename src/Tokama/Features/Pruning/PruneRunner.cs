@@ -97,21 +97,11 @@ internal sealed class PruneRunner(
                     || (f.OrphanedAt < unusedCutoff
                         && !db.Items.Any(i => i.FeedId == f.Id && db.DigestItems.Any(d => d.ItemId == i.Id)))));
 
-            // One feed per transaction: a feed that no digest used can hold tens of thousands of items.
+            // One statement per feed, which checks again: a feed that no digest used can hold tens of thousands of items, and
+            // nothing else can write while one goes.
             foreach (var id in await canGo.Select(f => f.Id).ToListAsync(ct))
             {
-                // A follow in progress holds the feed's row, and the feed is passed over instead of waited for. The delete
-                // is a second statement that checks again, so it sees a follow that committed just before the lock.
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                var locked = await db.Database
-                    .SqlQueryRaw<long>("SELECT id AS \"Value\" FROM feeds WHERE id = {0}" + RowLock.SkipLocked, id)
-                    .ToListAsync(ct);
-                if (locked.Count > 0)
-                {
-                    feeds += await canGo.Where(f => f.Id == id).ExecuteDeleteAsync(ct);
-                }
-
-                await transaction.CommitAsync(ct);
+                feeds += await canGo.Where(f => f.Id == id).ExecuteDeleteAsync(ct);
             }
 
             completed = true;
