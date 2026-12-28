@@ -105,7 +105,7 @@ lie on the same disk as Tokama. Against a broken disk you need a copy somewhere 
 folder you are in:
 
 ```sh
-docker cp "$(docker compose ps -aq tokama)":/data/backups ./tokama-backups
+docker cp "$(docker compose ps -aq tokama)":/data/backups/. ./tokama-backups
 ```
 
 A copy holds everything in readable form: your feeds, interests, saved pages and digests. Only your AI key and your
@@ -176,4 +176,4 @@ A start that fails says why, in one of these sentences. Docker then tries again 
 docker compose down
 ```
 
-With `docker compose down -v`, your data goes too.
+With `docker compose down -v`, your data goes too. A folder of your own stays. Delete it yourself.
