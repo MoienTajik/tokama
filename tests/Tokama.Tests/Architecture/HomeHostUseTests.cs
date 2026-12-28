@@ -23,6 +23,9 @@ public sealed class HomeHostUseTests
         Regex.Escape("Tokama.Features.Fetching.FeedFetcher"),
         // Writes the link, from the address the owner typed.
         Regex.Escape("Tokama.Features.Feeds.FeedStore"),
+        // The add flow: asks about the typed address and reads it with the permission.
+        Regex.Escape("Tokama.Features.Feeds.AddFeedFlow"),
+        Regex.Escape("Tokama.Features.Feeds.Discovery.FeedDiscovery"),
     ];
 
     private static readonly string _permission =

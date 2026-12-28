@@ -104,9 +104,11 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     }
 
     public async Task<ExistingFeed?> FindAsync(string canonicalUrl, CancellationToken ct) =>
-        await db.Feeds.Where(f => f.Url == canonicalUrl)
-            .Select(f => new ExistingFeed(f.Id, f.Status))
-            .SingleOrDefaultAsync(ct);
+        await ByUrl(canonicalUrl).SingleOrDefaultAsync(ct);
+
+    private IQueryable<ExistingFeed> ByUrl(string canonicalUrl) =>
+        db.Feeds.Where(f => f.Url == canonicalUrl)
+            .Select(f => new ExistingFeed(f.Id, f.Status, f.AllowedHomeHostId != null, db.Subscriptions.Any(s => s.FeedId == f.Id)));
 
     /// <summary>
     /// Inserts the feed when no row has the address, and returns the row either way. Insert only: an existing row is
@@ -122,9 +124,7 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
             VALUES ({canonicalUrl}, {title}, {siteUrl}, 'active', {now}, {_firstInterval}, 0, {now})
             ON CONFLICT (url) DO NOTHING
             """, ct);
-        return await db.Feeds.Where(f => f.Url == canonicalUrl)
-            .Select(f => new ExistingFeed(f.Id, f.Status))
-            .SingleAsync(ct);
+        return await ByUrl(canonicalUrl).SingleAsync(ct);
     }
 
     /// <summary>
@@ -137,8 +137,14 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     /// host for the address they typed: the host is stored, the feed is linked to it and is due at once, also when it is
     /// followed already. At the cap nothing is stored.
     /// </summary>
+    /// <exception cref="ArgumentException">The permission is for another host or port than the feed's address.</exception>
     public async Task<SubscribeResult> SubscribeAsync(long feedId, HomeHost? allow, CancellationToken ct)
     {
+        if (allow is not null && !allow.Matches(new Uri(await db.Feeds.Where(f => f.Id == feedId).Select(f => f.Url).SingleAsync(ct))))
+        {
+            throw new ArgumentException("The permission is for another address than the feed's.", nameof(allow));
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AccountLock.TakeAsync(db, ct);
         var followed = await db.Subscriptions.AnyAsync(s => s.FeedId == feedId, ct);
@@ -169,13 +175,24 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     /// <summary>The hosts on the own network that the owner allowed, by name and then port.</summary>
     public async Task<IReadOnlyList<HomeHostRow>> HomeHostsAsync(CancellationToken ct)
     {
-        var rows = await db.AllowedHomeHosts.Select(h => new HomeHostRow(h.Id, h.Host, h.Port)).ToListAsync(ct);
-        return [.. rows.OrderBy(h => h.Host, StringComparer.Ordinal).ThenBy(h => h.Port)];
+        var rows = await db.AllowedHomeHosts.Select(h => new { h.Id, h.Host, h.Port }).ToListAsync(ct);
+        return
+        [
+            .. rows.OrderBy(h => h.Host, StringComparer.Ordinal).ThenBy(h => h.Port)
+                .Select(h => new HomeHostRow(h.Id, h.Host, h.Port, new HomeHost(h.Host, h.Port).ToString())),
+        ];
+    }
+
+    /// <summary>Whether the owner has allowed this host and port already.</summary>
+    public Task<bool> IsAllowedAsync(HomeHost host, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return db.AllowedHomeHosts.AnyAsync(h => h.Host == host.Host && h.Port == host.Port, ct);
     }
 
     /// <summary>
     /// Takes a permission back. The feeds that had it say at once that they cannot be read, and a read of one that is
-    /// running is dropped. False when there is no such host.
+    /// running is dropped; a request that has started can still go out. False when there is no such host.
     /// </summary>
     public async Task<bool> DisallowAsync(long hostId, CancellationToken ct)
     {

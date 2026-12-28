@@ -46,6 +46,23 @@ public sealed class HomeHostStoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(1, await after.Subscriptions.CountAsync(Ct));
     }
 
+    [Theory]
+    [InlineData("http://public.example/feed")]
+    [InlineData("http://nas.example:9999/feed")]
+    public async Task A_permission_for_another_address_than_the_feeds_is_refused(string url)
+    {
+        await using var factory = new TokamaWebFactory(db.ConnectionString);
+        var feed = await SeedAsync(url, followed: false);
+        await using var context = db.NewContext();
+        var hosts = await context.AllowedHomeHosts.CountAsync(Ct);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => StoreAsync(factory, store => store.SubscribeAsync(feed, _nas, Ct)));
+
+        Assert.Equal(hosts, await context.AllowedHomeHosts.CountAsync(Ct));
+        Assert.False(await context.Subscriptions.AnyAsync(s => s.FeedId == feed, Ct));
+        Assert.Null((await FeedAsync(feed)).AllowedHomeHostId);
+    }
+
     [Fact]
     public async Task At_the_cap_nothing_is_stored_and_a_followed_feed_can_still_be_allowed()
     {

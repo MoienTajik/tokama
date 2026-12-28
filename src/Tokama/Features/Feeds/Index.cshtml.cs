@@ -69,6 +69,15 @@ public sealed class IndexModel(
     /// <summary>Several feeds were found: the card that asks which one.</summary>
     public AddOutcome? Several { get; private set; }
 
+    /// <summary>The owner allowed the typed address; the card of several feeds posts it back.</summary>
+    public bool Allowed { get; private set; }
+
+    /// <summary>The host and port to ask about, when the typed address is on the own network.</summary>
+    public string? AskHost { get; private set; }
+
+    /// <summary>The hosts on the own network that the owner allowed.</summary>
+    public IReadOnlyList<HomeHostRow> HomeHosts { get; private set; } = [];
+
     /// <summary>The first-run layout: no feeds yet, and not asking which of several to follow.</summary>
     public bool FirstRun => Count == 0 && Several is null;
 
@@ -102,14 +111,32 @@ public sealed class IndexModel(
     public async Task<IActionResult> OnPostAsync(string? url, CancellationToken ct)
     {
         Address = url;
-        return await ShowAsync(await flow.AddAsync(url, ct), ct);
+        return await ShowAsync(await flow.AddAsync(url, allowed: false, ct), ct);
     }
 
-    public async Task<IActionResult> OnPostChooseAsync(string? feedUrl, CancellationToken ct)
+    /// <summary>The owner's yes to reading from a host on their own network. The host comes from the address alone.</summary>
+    public async Task<IActionResult> OnPostAllowAsync(string? url, CancellationToken ct)
+    {
+        (Address, Allowed) = (url, true);
+        return await ShowAsync(await flow.AddAsync(url, allowed: true, ct), ct);
+    }
+
+    /// <summary>The owner's no: the page as before, with the address still in the box.</summary>
+    public async Task<IActionResult> OnPostKeepAsync(string? url, CancellationToken ct)
+    {
+        Address = url;
+        await LoadAsync(ct);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostChooseAsync(string? feedUrl, string? url, bool allowed, CancellationToken ct)
     {
         Address = feedUrl;
-        return await ShowAsync(await flow.ChooseAsync(feedUrl, ct), ct);
+        return await ShowAsync(await flow.ChooseAsync(url, feedUrl, allowed, ct), ct);
     }
+
+    public async Task<IActionResult> OnPostDisallowAsync(long hostId, CancellationToken ct) =>
+        await store.DisallowAsync(hostId, ct) ? LocalRedirect("/feeds") : NotFound();
 
     public async Task<IActionResult> OnPostRemoveAsync(long feedId, long? next, string? sort, CancellationToken ct)
     {
@@ -161,6 +188,9 @@ public sealed class IndexModel(
             case AddKind.Several:
                 Several = outcome;
                 break;
+            case AddKind.AskHome:
+                AskHost = outcome.Host;
+                break;
             case AddKind.TooLarge:
                 AddressTooLarge = true;
                 break;
@@ -176,6 +206,11 @@ public sealed class IndexModel(
     private async Task LoadAsync(CancellationToken ct)
     {
         Count = await store.CountAsync(ct);
+        if (Several is null)
+        {
+            HomeHosts = await store.HomeHostsAsync(ct);
+        }
+
         if (Count > 0 && Several is null)
         {
             Rows = await store.ListAsync(BusiestFirst, ct);
@@ -186,6 +221,8 @@ public sealed class IndexModel(
     {
         AddKind.Empty => "Enter the address of a site or feed.",
         AddKind.Refused => RefusedText,
+        AddKind.ThisMachine => "Tokama never reads from this address. It belongs to the machine Tokama runs on.",
+        AddKind.NeverRead => "Tokama never reads from this address. No feed can be there.",
         AddKind.Unreachable => "Tokama couldn’t reach this site. Check the address, or try again later.",
         AddKind.AtCap => $"You follow {max} feeds, the most allowed. Remove one to add another.",
         _ => "Tokama couldn’t find a feed at this address. Try the site’s home page, or paste the feed address if you know it.",

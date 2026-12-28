@@ -1,0 +1,35 @@
+@model IndexModel
+@if (Model.AskHost is { } host)
+{
+  <form method="post" action="/feeds" asp-antiforgery="true">
+    <input type="hidden" name="url" value="@Model.Address">
+    <tk-notice kind="info" block="true" title="Allow Tokama to read from @host?">
+      That address is on your own network, not on the internet. Tokama reads from such an address only when you allow it, one address at a time.
+      <tk-notice-actions>
+        <button class="button button--primary" type="submit" asp-page-handler="allow">Allow and add the feed</button>
+        <button class="button button--quiet" type="submit" asp-page-handler="keep">Cancel</button>
+      </tk-notice-actions>
+    </tk-notice>
+  </form>
+}
+@if (Model.HomeHosts.Count > 0)
+{
+  <section class="card">
+    <h2 class="card__title">Allowed on your network</h2>
+    <ul class="rows">
+      @foreach (var home in Model.HomeHosts)
+      {
+        <li class="row">
+          <div class="row__main"><span class="row__title u-break">@home.Address</span></div>
+          <div class="row__end">
+            <form method="post" asp-page-handler="disallow">
+              <input type="hidden" name="hostId" value="@home.Id">
+              <button class="button button--quiet button--sm" type="submit" aria-label="Remove @home.Address">Remove</button>
+            </form>
+          </div>
+        </li>
+      }
+    </ul>
+    <p class="page__note">Without its address a feed there can’t be read any more.</p>
+  </section>
+}

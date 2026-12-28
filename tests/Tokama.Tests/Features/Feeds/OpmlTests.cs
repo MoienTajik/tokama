@@ -43,7 +43,7 @@ public sealed class OpmlTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Added 3 feeds. Their newest posts will be in your next digest.", text, StringComparison.Ordinal);
         Assert.Contains("1 was already in your list.", text, StringComparison.Ordinal);
-        Assert.Contains("6 addresses aren’t web addresses, so they were left out:", text, StringComparison.Ordinal);
+        Assert.Contains("6 addresses were left out. An import reads only from the internet.", text, StringComparison.Ordinal);
         foreach (var invalid in new[] { "javascript:alert(1)", "feed://old.example/rss", @"C:\Users\ada\local.xml", "http://127.0.0.1/rss", "https://x.example:8443/f", "<script>alert(1)</script>" })
         {
             Assert.Contains($"<span>{WebUtility.HtmlEncode(invalid)}</span>", html, StringComparison.Ordinal);
@@ -79,7 +79,7 @@ public sealed class OpmlTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var text = Text(await BodyAsync(response));
         Assert.Contains("Added 2 feeds.", text, StringComparison.Ordinal);
-        Assert.Contains("1 address isn’t a web address, so it was left out:", text, StringComparison.Ordinal);
+        Assert.Contains("1 address was left out. An import reads only from the internet.", text, StringComparison.Ordinal);
         Assert.Equal(2, (await SubscribedFeedIdsAsync(db)).Count);
     }
 
