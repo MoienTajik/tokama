@@ -1,6 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
-using Npgsql;
 using Tokama.Features.Books;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
@@ -8,7 +8,7 @@ using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests.Features.Books;
 
-/// <summary>What the next book is written from, against real Postgres.</summary>
+/// <summary>What the next book is written from, against a real database.</summary>
 public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -222,18 +222,14 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
         await reader.PickAsync("the pick", url: url);
 
         // The second insert, the one for the pick, fails.
-        await using var context = db.NewContext();
-        var refuse = FormattableString.Invariant(
-            $"""
-            CREATE FUNCTION refuse_exclusion() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END';
-            CREATE TRIGGER refuse BEFORE INSERT ON book_exclusions FOR EACH ROW
-                WHEN (NEW.kind = 'pick') EXECUTE FUNCTION refuse_exclusion()
-            """);
-        await context.Database.ExecuteSqlRawAsync(refuse, Ct);
+        var fault = new DbFault("book_exclusions", () => DbFaults.Refused(), nth: 2);
+        await using var context = new TokamaDbContext(
+            new DbContextOptionsBuilder<TokamaDbContext>(TestDb.Options(db.ConnectionString)).AddInterceptors(fault).Options);
         var store = new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now));
 
-        await Assert.ThrowsAsync<PostgresException>(() => store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
+        await Assert.ThrowsAnyAsync<DbException>(() => store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
 
+        Assert.True(fault.Happened);
         Assert.Empty(await reader.ExclusionsAsync());
     }
 

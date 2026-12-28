@@ -23,10 +23,7 @@ internal static class BooksReviewData
 
     public static async Task InsertAsync(string connectionString)
     {
-        await using var db = new TokamaDbContext(new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options);
+        await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var ct = CancellationToken.None;
 
         var old = new Save

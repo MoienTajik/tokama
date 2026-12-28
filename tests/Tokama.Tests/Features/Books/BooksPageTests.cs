@@ -507,7 +507,14 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
             }
 
             await reader.Reader.SqlAsync($"UPDATE books SET status = 'failed'");
-            await reader.Reader.SqlAsync($"UPDATE book_settings SET asked_at = '{{}}', next_at = {Now.AddDays(1)}");
+            await using (var freed = db.NewContext())
+            {
+                var row = await freed.BookSettings.SingleAsync(Ct);
+                row.AskedAt = [];
+                row.NextAt = Now.AddDays(1);
+                await freed.SaveChangesAsync(Ct);
+            }
+
             await reader.Reader.StateAsync(pick, PickRating.NotInterested, ratedAt: Now);
         }
         else
