@@ -118,9 +118,14 @@ public sealed partial class DatabaseFile(
             RemoveLeftovers();
             if (!File.Exists(Live))
             {
-                if (File.Exists(Live + "-wal"))
+                // SQLite would write either into a new database of that name. Something went wrong outside Tokama, so
+                // nothing is removed here: a person decides.
+                foreach (var end in (string[])["-wal", "-journal"])
                 {
-                    throw new DatabaseStartException($"tokama.db is missing but tokama.db-wal is there. {_restore}");
+                    if (File.Exists(Live + end))
+                    {
+                        throw new DatabaseStartException($"tokama.db is missing but tokama.db{end} is there. {_restore}");
+                    }
                 }
 
                 step = Step.Create;

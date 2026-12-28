@@ -32,6 +32,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
     [InlineData("can't be read")]
     [InlineData("newer")]
     [InlineData("missing")]
+    [InlineData("missing, with a journal")]
     public async Task The_program_lists_and_puts_back_when_the_app_cannot_start(string state)
     {
         await SetFeedAsync("then");
@@ -44,6 +45,10 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
                 break;
             case "newer":
                 await ExecuteAsync(Live, "INSERT INTO __EFMigrationsHistory VALUES ('99990101000000_Later', '10.0.0')");
+                break;
+            case "missing, with a journal":
+                File.Delete(Live);
+                await File.WriteAllTextAsync(Live + "-journal", "left behind", Ct);
                 break;
             default:
                 File.Delete(Live);
@@ -63,11 +68,11 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal("Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.", lines[^2]);
         Assert.Equal($"Put back: {name}", lines[0]);
         Assert.Equal("Start Tokama:  docker compose up -d", lines[^1]);
-        Assert.False(File.Exists(Live + "-wal") || File.Exists(Live + "-shm") || File.Exists(Live + ".new"));
+        Assert.False(File.Exists(Live + "-wal") || File.Exists(Live + "-shm") || File.Exists(Live + "-journal") || File.Exists(Live + ".new"));
         Assert.Equal(_ownerFile, File.GetUnixFileMode(Live));
         Assert.Equal("then", await FeedAsync(Live));
         var replaced = Directory.GetFiles(Backups, "replaced-*.db");
-        if (state == "missing")
+        if (state.StartsWith("missing", StringComparison.Ordinal))
         {
             Assert.Equal(3, lines.Length);
             Assert.Empty(replaced);
@@ -270,7 +275,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         await SetFeedAsync("then");
         var name = Night(20);
         File.Copy(Path.Combine(Backups, name), Live + ".new");
-        await KillInTheMiddleOfAWriteAsync(Live + ".new");
+        await KilledWrite.LeaveAsync(Live + ".new", "UPDATE feeds SET url = 'half';");
 
         Restore().Restore(name, NoInput);
 
@@ -386,7 +391,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         await SetFeedAsync("then");
         var name = Night(20);
         await SetFeedAsync("now");
-        await KillInTheMiddleOfAWriteAsync(Live);
+        await KilledWrite.LeaveAsync(Live, "UPDATE feeds SET url = 'half';");
 
         var said = Restore().Restore(name, NoInput);
 
@@ -397,40 +402,6 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         var kept = Assert.Single(Directory.GetFiles(Backups, "replaced-*"));
         Assert.Equal("ok", await ScalarAsync(kept, "PRAGMA integrity_check"));
         Assert.Equal("now", await FeedAsync(kept));
-    }
-
-    /// <summary>The <c>sqlite3</c> program writes more than its cache holds, so the file itself has changed, and dies.</summary>
-    private static async Task KillInTheMiddleOfAWriteAsync(string path)
-    {
-        SqliteConnection.ClearAllPools(); // leaving WAL takes the file for itself
-        var length = new FileInfo(path).Length;
-        using var process = Process.Start(new ProcessStartInfo("sqlite3", [path]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
-        try
-        {
-            await process.StandardInput.WriteAsync(
-                """
-                PRAGMA journal_mode = DELETE;
-                PRAGMA cache_size = 1;
-                PRAGMA cache_spill = 1;
-                BEGIN;
-                UPDATE feeds SET url = 'half';
-                CREATE TABLE half (x BLOB);
-                INSERT INTO half WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) SELECT randomblob(2000) FROM n;
-
-                """);
-            await process.StandardInput.FlushAsync(Ct);
-            var waited = Stopwatch.StartNew();
-            while (!File.Exists(path + "-journal") || new FileInfo(path).Length < length + (1024 * 1024))
-            {
-                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "sqlite3 did not get into its write");
-                await Task.Delay(TimeSpan.FromMilliseconds(10), Ct);
-            }
-        }
-        finally
-        {
-            process.Kill();
-            await process.WaitForExitAsync(Ct);
-        }
     }
 
     [Theory]
