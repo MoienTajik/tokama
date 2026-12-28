@@ -35,7 +35,7 @@ public sealed class DataFolderLock : IDisposable
     public void Dispose() => _file.Dispose();
 
     /// <summary>The number of "somebody else has the lock": EWOULDBLOCK on Linux and macOS, a sharing violation on Windows.</summary>
-    private static bool IsHeld(IOException e)
+    internal static bool IsHeld(IOException e)
     {
         if (OperatingSystem.IsWindows())
         {

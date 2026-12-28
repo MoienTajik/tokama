@@ -19,6 +19,8 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     private readonly string _root = Directory.CreateTempSubdirectory("tokama-tests-").FullName;
 
+    private readonly NoLockedDatabase _locked = new();
+
     private string Template => Path.Combine(_root, "template", "tokama.db");
 
     public async ValueTask InitializeAsync()
@@ -39,6 +41,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public ValueTask DisposeAsync()
     {
         Directory.Delete(_root, recursive: true);
+        _locked.Dispose(); // throws, and so fails the run, when SQLite said "database is locked"
         return ValueTask.CompletedTask;
     }
 

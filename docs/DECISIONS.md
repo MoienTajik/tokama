@@ -23,8 +23,7 @@ fields of any name stay.
 
 ## SQLite
 
-The database is a file in the app's data folder, so there is no database server to run. Not built yet: the app still
-uses PostgreSQL.
+The database is a file in the app's data folder, so there is no database server to run.
 
 ## MIT
 
