@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Schedules.ScheduleHtml;

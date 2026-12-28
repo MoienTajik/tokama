@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
+using Microsoft.Data.Sqlite;
 using Tokama.Shared.Data;
 
 namespace Tokama.Tests.Infrastructure;
@@ -9,7 +9,7 @@ namespace Tokama.Tests.Infrastructure;
 /// <summary>
 /// Class fixture: one migrated database per test, because the database belongs to one person.
 /// <see cref="ConnectionString"/> makes it when a test first asks for it and drops the one of the test before; tests of
-/// one class run one after another. It is the <c>postgres</c> superuser: tests seed and assert with it.
+/// one class run one after another.
 /// </summary>
 public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -55,15 +55,7 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
         }
     }
 
-    private async Task DropAsync(string database)
-    {
-        await postgres.DropDatabaseAsync(database);
-        var folder = TestDataFolder.For(database);
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-    }
+    private static Task DropAsync(string database) => PostgresFixture.DropDatabaseAsync(database);
 
     /// <summary>
     /// Returns when <paramref name="count"/> writers wait for a transaction that the test holds. <paramref name="work"/>
@@ -85,32 +77,26 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
 #pragma warning restore EF1002
     }
 
-    /// <summary>Closes this database to everybody, its open connections too, or opens it again.</summary>
+    /// <summary>Takes the database away from everybody who opens it from now on, or gives it back.</summary>
     public async Task AllowConnectionsAsync(bool allow)
     {
-        var database = new NpgsqlConnectionStringBuilder(ConnectionString).Database!;
-        var server = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = "postgres", Pooling = false };
-        await using var connection = new NpgsqlConnection(server.ConnectionString);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"ALTER DATABASE \"{database}\" ALLOW_CONNECTIONS {(allow ? "true" : "false")}";
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        if (!allow)
+        var file = new SqliteConnectionStringBuilder(ConnectionString).DataSource;
+        await using (var connection = new SqliteConnection(ConnectionString))
         {
-            command.CommandText = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @database";
-            command.Parameters.AddWithValue("database", database);
-            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            SqliteConnection.ClearPool(connection);
         }
+
+        var (from, to) = allow ? (file + ".away", file) : (file, file + ".away");
+        File.Move(from, to);
     }
 
-    /// <summary>A context as the <c>postgres</c> superuser, for seeding, asserting and migrating.</summary>
+    /// <summary>A context for seeding and asserting.</summary>
     public TokamaDbContext NewContext() => new(Options(ConnectionString));
 
     /// <summary>The options of every context that the tests make themselves: the one place that names the provider.</summary>
     public static DbContextOptions<TokamaDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
+            .UseTokamaSqlite(connectionString)
             .AddInterceptors(WaitingWriters.Of(connectionString))
             .Options;
 

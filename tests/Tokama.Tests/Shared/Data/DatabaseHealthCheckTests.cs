@@ -47,7 +47,7 @@ public sealed class DatabaseHealthCheckTests(TestDb db) : IClassFixture<TestDb>
     {
         using var released = new ManualResetEventSlim();
         await using var services = new ServiceCollection()
-            .AddDbContext<TokamaDbContext>(options => options.UseNpgsql(db.ConnectionString).AddInterceptors(new Blocks(released)))
+            .AddDbContext<TokamaDbContext>(options => options.UseTokamaSqlite(db.ConnectionString).AddInterceptors(new Blocks(released)))
             .BuildServiceProvider();
         using var check = new DatabaseHealthCheck(services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System);
         var context = new HealthCheckContext { Registration = new HealthCheckRegistration("database", check, HealthStatus.Unhealthy, null) };

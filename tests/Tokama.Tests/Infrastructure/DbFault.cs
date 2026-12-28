@@ -1,7 +1,7 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Npgsql;
+using Microsoft.Data.Sqlite;
 
 namespace Tokama.Tests.Infrastructure;
 
@@ -65,14 +65,14 @@ internal sealed class DbFault(string table, Func<Exception> fault, int nth = 1) 
 internal static class DbFaults
 {
     /// <summary>The database refuses the data itself. <paramref name="message"/> is what it says about the row.</summary>
-    public static Exception Refused(string message = "refused for the test") => Of(PostgresErrorCodes.CheckViolation, message);
+    public static Exception Refused(string message = "refused for the test") => Of(19, 275, message);
 
-    public static Exception Unique() => Of(PostgresErrorCodes.UniqueViolation, "duplicate key for the test");
+    public static Exception Unique() => Of(19, 2067, "duplicate key for the test");
 
-    /// <summary>The connection is gone; the same write can succeed later.</summary>
-    public static Exception Transient() => Of(PostgresErrorCodes.AdminShutdown, "terminated for the test");
+    /// <summary>The database is busy; the same write can succeed later.</summary>
+    public static Exception Transient() => Of(5, 5, "busy for the test");
 
-    public static Exception DiskFull(string message = "no space left for the test") => Of(PostgresErrorCodes.DiskFull, message);
+    public static Exception DiskFull(string message = "no space left for the test") => Of(13, 13, message);
 
-    private static PostgresException Of(string code, string message) => new(message, "ERROR", "ERROR", code);
+    private static SqliteException Of(int code, int extended, string message) => new(message, code, extended);
 }

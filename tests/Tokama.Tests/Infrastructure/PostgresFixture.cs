@@ -1,75 +1,103 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Testcontainers.PostgreSql;
+using Microsoft.Extensions.Logging.Abstractions;
 using Tokama.Shared.Data;
+using Tokama.Shared.Versioning;
 
 [assembly: AssemblyFixture(typeof(Tokama.Tests.Infrastructure.PostgresFixture))]
 
 namespace Tokama.Tests.Infrastructure;
 
 /// <summary>
-/// One PostgreSQL container per test run, with a migrated template database. Each test clones the template (see
+/// One migrated database file per test run. Each test gets a copy of it in a folder of its own (see
 /// <see cref="TestDb"/>).
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    /// <summary>The server's password. An unmistakable value: tests check that no message holds it.</summary>
+    /// <summary>An unmistakable value: tests check that no message holds it.</summary>
     public const string Password = "test-db-Zq7";
 
-    private const string _template = "tokama_template";
+    private readonly string _root = Directory.CreateTempSubdirectory("tokama-tests-").FullName;
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine")
-        // Postgres 18 images keep the data in /var/lib/postgresql/<major>/docker.
-        .WithTmpfsMount("/var/lib/postgresql")
-        .WithPassword(Password)
-        .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")
-        .Build();
+    private string Template => Path.Combine(_root, "template", "tokama.db");
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync();
-        await ExecuteAsync($"CREATE DATABASE {_template}");
+        var folder = Path.GetDirectoryName(Template)!;
+        Directory.CreateDirectory(folder);
 
-        // Not pooled, like the migrations bundle: a pooled connection would keep the template open.
-        var options = new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(ConnectionStringFor(_template)) { Pooling = false }.ConnectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options;
-        await using (var context = new TokamaDbContext(options))
+        // As the app's first start does it, which also proves Initial.
+        var database = new DatabaseFile(folder, Open, AppVersion.Running, TimeProvider.System, NullLogger<DatabaseFile>.Instance);
+        await database.PrepareAsync(CancellationToken.None);
+        await using var context = Open(DatabaseFile.ConnectionString(Template, pooling: false));
+        await TestAccount.SetAsync(context);
+    }
+
+    private static TokamaDbContext Open(string connectionString) =>
+        new(new DbContextOptionsBuilder<TokamaDbContext>().UseTokamaSqlite(connectionString).Options);
+
+    public ValueTask DisposeAsync()
+    {
+        Directory.Delete(_root, recursive: true);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Creates a folder with a copy of the template and returns the connection string of the copy.</summary>
+    public Task<string> CreateDatabaseAsync()
+    {
+        var folder = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "tokama.db");
+        File.Copy(Template, file);
+        return Task.FromResult(DatabaseFile.ConnectionString(file));
+    }
+
+    /// <summary>
+    /// Removes the database and its folder. Fails when a column of numbers holds anything else: a time written as text
+    /// gives no error, the row is only never found.
+    /// </summary>
+    public static async Task DropDatabaseAsync(string connectionString)
+    {
+        var file = new SqliteConnectionStringBuilder(connectionString).DataSource;
+        await using (var connection = new SqliteConnection(connectionString))
         {
-            await context.Database.MigrateAsync();
-            await TestAccount.SetAsync(context);
+            SqliteConnection.ClearPool(connection);
         }
 
-        // CREATE DATABASE ... TEMPLATE fails while any connection to the template is open.
-        NpgsqlConnection.ClearAllPools();
+        var wrong = File.Exists(file) ? await TextInNumberColumnsAsync(file) : [];
+        Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        Assert.True(wrong.Count == 0, $"Not a number in: {string.Join(", ", wrong)}");
     }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
-
-    /// <summary>Creates a database that is a copy of the migrated template and returns its connection string.</summary>
-    public async Task<string> CreateDatabaseAsync()
+    private static async Task<List<string>> TextInNumberColumnsAsync(string file)
     {
-        var name = $"t_{Guid.NewGuid():N}";
-        // FILE_COPY: with fsync off, copying the few files of the template is about three times as fast as the default,
-        // which writes every page to the log, and each test makes a database of its own.
-        await ExecuteAsync($"CREATE DATABASE \"{name}\" TEMPLATE {_template} STRATEGY FILE_COPY");
-        return ConnectionStringFor(name);
-    }
-
-    public Task DropDatabaseAsync(string connectionString) =>
-        ExecuteAsync($"DROP DATABASE IF EXISTS \"{new NpgsqlConnectionStringBuilder(connectionString).Database}\" WITH (FORCE)");
-
-    private string ConnectionStringFor(string database) =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database }.ConnectionString;
-
-    private async Task ExecuteAsync(string sql)
-    {
-        // Not pooled: the admin connection must not keep a database busy.
-        var admin = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString;
-        await using var connection = new NpgsqlConnection(admin);
+        await using var connection = new SqliteConnection(DatabaseFile.ConnectionString(file, pooling: false));
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync();
+        var columns = new List<(string Table, string Column)>();
+        await using (var list = connection.CreateCommand())
+        {
+            list.CommandText =
+                "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND c.type = 'INTEGER'";
+            await using var reader = await list.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                columns.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        var wrong = new List<string>();
+        foreach (var (table, column) in columns)
+        {
+            await using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // Names from the database that the migrations made.
+            command.CommandText = $"SELECT EXISTS (SELECT 1 FROM \"{table}\" WHERE typeof(\"{column}\") NOT IN ('integer', 'null'))";
+#pragma warning restore CA2100
+            if ((long)(await command.ExecuteScalarAsync())! == 1)
+            {
+                wrong.Add($"{table}.{column}");
+            }
+        }
+
+        return wrong;
     }
 }

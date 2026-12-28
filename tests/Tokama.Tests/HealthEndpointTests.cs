@@ -1,15 +1,11 @@
 using System.Net;
-using System.Net.Sockets;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Tokama.Shared.Data;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests;
 
-/// <summary>Starts Tokama.Web against a real PostgreSQL. Proves that DI, configuration and the database connection work together.</summary>
+/// <summary>Starts Tokama.Web against a real database. Proves that DI, configuration and the database connection work together.</summary>
 public sealed class HealthEndpointTests(TestDb db) : IClassFixture<TestDb>
 {
     [Fact]
@@ -73,25 +69,5 @@ public sealed class HealthEndpointTests(TestDb db) : IClassFixture<TestDb>
 
         pulse.Beat("SomeWorker", idle);
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await AskAsync());
-    }
-
-    // Not through the web host: with a silent database that test takes 15 seconds longer.
-    [Fact]
-    public async Task A_database_that_hangs_is_down_within_seconds()
-    {
-        using var silent = new TcpListener(IPAddress.Loopback, 0); // takes a connection and never says a word
-        silent.Start();
-        var port = ((IPEndPoint)silent.LocalEndpoint).Port;
-        await using var services = new ServiceCollection()
-            .AddDbContext<TokamaDbContext>(options => options.UseNpgsql($"Host=127.0.0.1;Port={port};Database=x;Username=x;Password=x"))
-            .BuildServiceProvider();
-        using var check = new DatabaseHealthCheck(services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System);
-        var context = new HealthCheckContext { Registration = new HealthCheckRegistration("database", check, HealthStatus.Unhealthy, null) };
-
-        // Npgsql gives up after 15 seconds on its own.
-        var result = await check.CheckHealthAsync(context, TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        Assert.Equal(HealthStatus.Unhealthy, result.Status);
     }
 }

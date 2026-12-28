@@ -1,10 +1,8 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Infrastructure;
-using Tokama.Tests.Probe;
 
 namespace Tokama.Tests;
 
@@ -69,115 +67,6 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Host_without_a_connection_string_fails_at_start()
-    {
-        using var host = TestHosts.BuildFetcher("");
-
-        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
-
-        Assert.Contains("ConnectionStrings:Tokama", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Include Error Detail", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("Production", "Include Error Detail=true")]
-    [InlineData("Production", "IncludeErrorDetail=True")]
-    [InlineData("Production", "INCLUDEERRORDETAIL=TRUE")]
-    [InlineData("Production", " include error detail = true ")]
-    [InlineData("Staging", "Include Error Detail=true")]
-    public async Task Include_error_detail_is_refused_outside_development(string environment, string setting)
-    {
-        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => TestHosts.StartWebAsync(
-            environment, db.ConnectionString, WithSetting(setting), new ProbeFeature()));
-
-        Assert.Contains("Include Error Detail", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(PostgresFixture.Password, ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Include_error_detail_false_is_accepted_outside_development()
-    {
-        await using var app = await TestHosts.StartWebAsync(
-            Environments.Production, db.ConnectionString, WithSetting("Include Error Detail=false"), new ProbeFeature());
-    }
-
-    [Fact]
-    public async Task Include_error_detail_is_allowed_in_development()
-    {
-        await using var app = await TestHosts.StartWebAsync(
-            db.ConnectionString, WithSetting("Include Error Detail=true"), new ProbeFeature());
-    }
-
-    [Fact]
-    public async Task Include_error_detail_is_refused_by_a_host_with_workers()
-    {
-        using var host = TestHosts.BuildFetcher(Environments.Production, db.ConnectionString, new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Tokama"] = db.ConnectionString + ";Include Error Detail=true",
-        });
-
-        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
-
-        Assert.Contains(
-            "Connection string 'ConnectionStrings:Tokama' must not set 'Include Error Detail' outside Development",
-            ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(PostgresFixture.Password, ex.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("Password=Zq7MarkA;Zq7MarkB=Zq7MarkC")]
-    [InlineData("Password=Zq7MarkA;Zq7MarkB;Database=d")]
-    [InlineData("Port=Zq7MarkP")]
-    [InlineData("Include Error Detail=Zq7MarkX")]
-    public async Task A_malformed_connection_string_fails_the_start_without_its_text(string setting)
-    {
-        var error = new StringWriter();
-        var ct = TestContext.Current.CancellationToken;
-
-        // Bounded: if the malformed validator is lost, validation passes and Run blocks in host.Run() for ever.
-        // On a timeout the host is stopped, so it cannot outlive the test and change the exit code of the run.
-        IHost? built = null;
-        var run = Task.Run(
-            () => TokamaHost.Run(() => built = TestHosts.BuildFetcher(Environments.Production, db.ConnectionString, WithSetting(setting)), error),
-            ct);
-        int exitCode;
-        try
-        {
-            exitCode = await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
-        }
-        catch (TimeoutException)
-        {
-            // On a busy machine the host may not be built yet. Wait for it, so that it can be stopped.
-            while (built is null && !run.IsCompleted)
-            {
-                await Task.Delay(100, ct);
-            }
-
-            if (!run.IsCompleted)
-            {
-                await built!.StopAsync(ct);
-            }
-
-            await run;
-            throw new TimeoutException("The start took longer than 30 s, so the host did not refuse the connection string in time.");
-        }
-
-        var output = error.ToString();
-        Assert.Equal(1, exitCode);
-        Assert.Contains("is malformed", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("Zq7Mark", output, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(PostgresFixture.Password, output, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Settings whose connection string is the database's plus <paramref name="setting"/>, spelled as given.
-    /// </summary>
-    private Dictionary<string, string?> WithSetting(string setting) => new()
-    {
-        ["ConnectionStrings:Tokama"] = db.ConnectionString + ";" + setting,
-    };
-
     [Theory]
     [InlineData("reset-pasword")]
     [InlineData("reset-password", "now")]
@@ -214,15 +103,22 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_command_that_fails_exits_with_1_and_quotes_no_setting()
+    public async Task Reset_password_without_a_database_makes_none_and_exits_with_1()
     {
-        // Nothing listens on port 1.
-        var (exitCode, output, error) = await RunProgramAsync(
-            "Host=127.0.0.1;Port=1;Database=Zq7MarkD;Username=Zq7MarkU;Password=Zq7MarkP", db.ConnectionString, ["reset-password"]);
+        var folder = Directory.CreateTempSubdirectory("tokama-test-");
+        try
+        {
+            var (exitCode, output, error) = await RunProgramInAsync(folder.FullName, ["reset-password"]);
 
-        Assert.Equal(1, exitCode);
-        Assert.Contains("The command failed (NpgsqlException).", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("Zq7Mark", output + error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(1, exitCode);
+            Assert.Equal("", output);
+            Assert.Equal("Start Tokama once before you reset the password.", error.TrimEnd());
+            Assert.False(File.Exists(Path.Combine(folder.FullName, "tokama.db")));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -241,9 +137,9 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
 
     /// <summary>The built program as a process of its own, in Production, which is how a container runs it.</summary>
     private static Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string connectionString, params string[] args) =>
-        RunProgramAsync(connectionString, connectionString, args);
+        RunProgramInAsync(TestDataFolder.For(connectionString), args);
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunProgramAsync(string connectionString, string dataOf, string[] args)
+    private static async Task<(int ExitCode, string Output, string Error)> RunProgramInAsync(string dataFolder, string[] args)
     {
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
@@ -258,8 +154,7 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
         }
 
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
-        start.Environment["ConnectionStrings__Tokama"] = connectionString;
-        start.Environment["Shared__DataFolder"] = TestDataFolder.For(dataOf);
+        start.Environment["Shared__DataFolder"] = dataFolder;
         using var process = Process.Start(start)!;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromMinutes(1));
@@ -295,9 +190,12 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
     {
         var error = new StringWriter();
 
-        var exitCode = TokamaHost.Run(() => TestHosts.BuildFetcher(""), error);
+        // A data folder inside the app's own files is refused at start.
+        var exitCode = TokamaHost.Run(
+            () => TestHosts.BuildFetcher(db.ConnectionString, new Dictionary<string, string?> { ["Shared:DataFolder"] = AppContext.BaseDirectory }),
+            error);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("ConnectionStrings:Tokama", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("data folder", error.ToString(), StringComparison.Ordinal);
     }
 }
