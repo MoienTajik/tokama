@@ -101,7 +101,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Task<HttpResponseMessage>[] posts;
         await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
-
             posts = [Post(one, onePage, "the first password"), Post(two, twoPage, "the second password")];
             await db.WaitForWritersAsync(2);
 

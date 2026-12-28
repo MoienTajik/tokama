@@ -144,7 +144,7 @@ public sealed class TagsTests(TestDb db) : IClassFixture<TestDb>
         var eleven = tags.Take(11).Select(t => t.Key).ToArray();
         await SaveAsync(first, eleven);
 
-        // Both saves stop at the account row, which this holds, and go on together.
+        // Both saves stop at the start of their transaction while this one holds the database, and go on together.
         await using var holder = db.NewContext();
         await using var held = await holder.Database.BeginTransactionAsync(Ct);
 

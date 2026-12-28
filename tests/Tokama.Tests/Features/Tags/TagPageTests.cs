@@ -211,7 +211,7 @@ public sealed class TagPageTests(TestDb db) : IClassFixture<TestDb>
         using var second = factory.CreateSignedInClient();
         Task<HttpResponseMessage>[] adds;
 
-        // Both stop at the account row, which this holds, and go on together.
+        // Both stop at the start of their transaction while this one holds the database, and go on together.
         await using (var holder = db.NewContext())
         await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
