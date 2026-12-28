@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Starts the image through compose.yaml and checks what only a container shows: who it runs as, the rights of /data,
+# the folder lock, the password across a new container, a stop, and a folder of the machine in place of the volume.
+# The image is already built under the name in compose.yaml.
+#
+#   bash .github/scripts/check-image.sh <version> <revision>
+#
+# For a machine that is thrown away afterwards, such as a CI runner: it takes port 8080, the project "tokama" and its
+# volume, and it uses sudo for the folder in the last part. It refuses to start when the volume is there already.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+version=${1:?the version the image was built with}
+revision=${2:?the commit the image was built from}
+url=http://127.0.0.1:8080
+password='only for this check'
+image=$(docker compose config --images)
+work=$(mktemp -d)
+
+# To stderr: fail is also called inside $( ), where what goes to stdout is taken for the answer.
+fail() {
+  echo "::error::$*" >&2
+  exit 1
+}
+
+show_logs() {
+  local code=$?
+  if [ "$code" -ne 0 ]; then
+    for container in $(docker ps -aq); do
+      echo "--- the log of $(docker inspect -f '{{.Name}}' "$container")"
+      docker logs --tail 50 "$container" 2>&1 || true
+    done
+  fi
+}
+trap show_logs EXIT
+
+status() { curl -s -o /dev/null -w '%{http_code}' "$@" || true; }
+
+expect() {
+  local code
+  code=$(status "$url$1")
+  [ "$code" = "$2" ] || fail "$1 answers $code, not $2: $3"
+}
+
+wait_until_healthy() {
+  local code
+  for _ in $(seq 60); do
+    code=$(status "$url/health")
+    [ "$code" = 200 ] && return 0
+    sleep 1
+  done
+  fail "/health did not answer 200 within a minute. The last answer: $code"
+}
+
+# Sends the form of a page: the page's address, then the fields as name=value. Prints the status code of the answer.
+send() {
+  local path=$1 token field
+  shift
+  token=$(curl -sf -c "$work/cookies" -b "$work/cookies" "$url$path" |
+    sed -nE 's/.*name="__RequestVerificationToken" type="hidden" value="([^"]+)".*/\1/p' | head -n 1)
+  [ -n "$token" ] || fail "No form on $path"
+  local data=(--data-urlencode "__RequestVerificationToken=$token")
+  for field in "$@"; do
+    data+=(--data-urlencode "$field")
+  done
+  status -b "$work/cookies" -c "$work/cookies" "${data[@]}" "$url$path"
+}
+
+set_password() {
+  local code
+  rm -f "$work/cookies"
+  code=$(send /setup "password=$password" "time=07:00" "timeZone=UTC")
+  [ "$code" = 302 ] || fail "Setting the password answered $code"
+  expect /setup 404 "a password is set"
+}
+
+# The running or stopped container of the compose file.
+container() { docker compose ps -aq tokama; }
+
+# Every folder in /data is 0700, every file is 0600, and all of it belongs to the app's user. The first argument is a
+# container, the others are names that must be there besides the ones it always has.
+check_rights() {
+  local listing wrong name id=$1
+  shift
+  listing=$(docker cp "$id:/data" - | tar -tv --numeric-owner)
+  wrong=$(awk '$2 != "1654/1654" || !($1 == "drwx------" || $1 == "-rw-------")' <<< "$listing")
+  [ -z "$wrong" ] || fail "In /data, these are open or not the app's: $wrong"
+  for name in data/ data/keys/ data/tokama.db data/tokama.lock "$@"; do
+    awk -v name="$name" '$NF == name { found = 1 } END { exit !found }' <<< "$listing" || fail "No $name in /data"
+  done
+}
+
+stop_cleanly() {
+  local began seconds code
+  began=$(date +%s)
+  docker compose stop
+  seconds=$(($(date +%s) - began))
+  [ "$seconds" -lt 45 ] || fail "The stop took $seconds seconds"
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$(container)")
+  [ "$code" = 0 ] || fail "The stop ended the app with $code (137: it was killed)"
+}
+
+echo "== The image"
+label() { docker image inspect -f "{{index .Config.Labels \"org.opencontainers.image.$1\"}}" "$image"; }
+[ "$(label version)" = "$version" ] || fail "The label version is $(label version), not $version"
+[ "$(label revision)" = "$revision" ] || fail "The label revision is $(label revision), not $revision"
+[ -n "$(label source)" ] || fail "No label source"
+ports=$(docker image inspect -f '{{range $port, $_ := .Config.ExposedPorts}}{{$port}} {{end}}' "$image")
+[ "$ports" = "8080/tcp " ] || fail "The image exposes: $ports"
+# Besides /data, the app's user owns only the home folder that the .NET image gives it. A copy that also gave it /, or
+# its own program, would show here.
+created=$(docker create "$image")
+owned=$(docker cp "$created:/" - | tar -tv --numeric-owner | awk '$2 ~ /^1654\// && $NF !~ /^(\.?\/)?(data|home\/app)(\/|$)/')
+docker rm "$created" > /dev/null
+[ -z "$owned" ] || fail "Outside /data, these belong to the app's user: $(head -n 5 <<< "$owned")"
+
+echo "== The first start, on an empty volume"
+! docker volume inspect tokama_data > /dev/null 2>&1 || fail "The volume tokama_data is there already"
+docker compose up -d --pull never
+wait_until_healthy
+[ "$(docker inspect -f '{{.Config.User}}' "$(container)")" = 1654 ] || fail "The container does not run as user 1654"
+[ "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$(container)")" = local ] || fail "The log driver is not local"
+set_password
+# While the app runs there is a -wal file and a -shm file: this also shows that the check after the stop can see one.
+check_rights "$(container)" data/tokama.db-wal data/tokama.db-shm
+
+echo "== A second container on the same volume stops"
+docker run -d --name second -v tokama_data:/data "$image" > /dev/null
+code=$(timeout 60 docker wait second)
+[ "$code" = 1 ] || fail "The second container ended with $code"
+docker logs second 2>&1 | grep -F "Another Tokama is using this data folder. Stop it first."
+expect /health 200 "the first one still runs"
+docker rm second > /dev/null
+
+echo "== A new container keeps the password"
+docker compose down
+docker compose up -d --pull never
+wait_until_healthy
+expect /setup 404 "the password is still set"
+rm -f "$work/cookies"
+code=$(send /signin "password=$password")
+[ "$code" = 302 ] || fail "Signing in after the new container answered $code"
+check_rights "$(container)"
+
+echo "== A password reset beside the running app"
+docker compose exec -T tokama tokama reset-password
+expect /setup 200 "the password was reset"
+
+echo "== A stop leaves one database file"
+stop_cleanly
+check_rights "$(container)"
+left=$(docker cp "$(container):/data" - | tar -t | grep -E 'tokama\.db-(wal|shm)$' || true)
+[ -z "$left" ] || fail "Left after the stop: $left"
+docker compose down -v
+
+echo "== A folder of the machine in place of the volume"
+mkdir -m 700 "$work/data" "$work/foreign"
+# The folder of somebody else first: one sentence that says what to do, and no second start.
+docker run -d --name foreign -v "$work/foreign:/data" "$image" > /dev/null
+code=$(timeout 60 docker wait foreign)
+[ "$code" = 1 ] || fail "With a folder it may not write to, the app ended with $code"
+docker logs foreign 2>&1 |
+  grep -Fx "Tokama host failed: Tokama can't write to its data folder. Check the volume and that user 1654 owns it."
+docker rm foreign > /dev/null
+
+sudo chown 1654:1654 "$work/data"
+printf 'services:\n  tokama:\n    volumes:\n      - %s:/data\n' "$work/data" > "$work/folder.yaml"
+export COMPOSE_FILE="compose.yaml:$work/folder.yaml"
+docker compose up -d --pull never
+wait_until_healthy
+set_password
+check_rights "$(container)" data/tokama.db-wal
+sudo test -f "$work/data/tokama.db" || fail "The database is not in the folder of the machine"
+stop_cleanly
+sudo test ! -e "$work/data/tokama.db-wal" || fail "tokama.db-wal is left after the stop"
+docker compose down
+
+echo "The image is fine."
