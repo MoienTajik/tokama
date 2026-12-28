@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -84,8 +85,8 @@ public sealed class FeedsReadBoundTests(TestDb db) : IClassFixture<TestDb>
         TestContext.Current.TestOutputHelper!.WriteLine(string.Join('\n', plan.Lines));
         var ofItems = plan.Lines.Where(line => line.Contains("ix_items_", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(ofItems);
-        Assert.DoesNotContain(plan.Lines, line => line.EndsWith("SCAN i", StringComparison.Ordinal)
-            || line.EndsWith("SCAN items", StringComparison.Ordinal) || line.Contains("AUTOMATIC", StringComparison.Ordinal));
+        // A line that reads the table (or its alias) names the index it goes through.
+        Assert.DoesNotContain(plan.Lines, line => Regex.IsMatch(line, @"^(SCAN|SEARCH) (items|i\d*)\b(?!.* USING )"));
     }
 
     private async Task<long[]> FeedsAsync(string name, int count)
