@@ -13,8 +13,6 @@ public sealed class TokamaDbContext(DbContextOptions<TokamaDbContext> options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
-
-
     public DbSet<Feed> Feeds => Set<Feed>();
 
     public DbSet<FeedIcon> FeedIcons => Set<FeedIcon>();

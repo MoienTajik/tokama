@@ -73,7 +73,7 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Each_sign_lefteverywhere_writes_another_stamp()
+    public async Task Each_sign_out_everywhere_writes_another_stamp()
     {
         await using var app = Start();
         var stamps = new List<string?> { await StampAsync() };
@@ -88,7 +88,7 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_code_withlefta_stamp_or_withlefta_password_to_go_with_it_opens_nothing()
+    public async Task A_code_without_a_stamp_or_without_a_password_to_go_with_it_opens_nothing()
     {
         await using var app = Start();
         using var extension = await ExtensionAsync(app);
@@ -121,9 +121,9 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
         using var browser = await SignedInAsync(app);
         var openForm = await browser.GetStringAsync("/settings/account", Ct);
 
-        using (var left = await PostFormAsync(browser, signOut, openForm))
+        using (var done = await PostFormAsync(browser, signOut, openForm))
         {
-            Assert.Equal(HttpStatusCode.Redirect, left.StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
         }
 
         Assert.Equal(HttpStatusCode.Redirect, await OpenAsync(browser));

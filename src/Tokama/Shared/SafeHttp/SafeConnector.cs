@@ -60,7 +60,7 @@ internal sealed class SafeConnector
         {
             UseProxy = false,
             AllowAutoRedirect = false,
-            UseCookies = false, // no cookie jar shared between users' fetches
+            UseCookies = false, // no cookie jar shared between fetches
             ActivityHeadersPropagator = null, // no traceparent, tracestate or baggage to a host the user chose
             AutomaticDecompression = DecompressionMethods.All,
             ConnectTimeout = TimeSpan.FromSeconds(10),

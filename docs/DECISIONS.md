@@ -18,8 +18,8 @@ What keeps others out, now that no query filters by a user:
 - A session holds a random stamp that changes when the password changes, on a reset and on "Sign out everywhere".
 - Where two requests could pass the same limit, they lock the one account row before they count.
 
-The tests that refused a user or profile id in a request went with the ids. The ones that refuse a request taking any
-name stay.
+The tests that refused a user or profile id in a request went with the ids. The tests that refuse an endpoint which accepts
+fields of any name stay.
 
 ## SQLite
 
