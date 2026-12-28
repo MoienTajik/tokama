@@ -9,7 +9,7 @@ namespace Tokama.Features.Feeds;
 /// <summary>
 /// Every database read and write of the slice, through EF Core. <see cref="ListAsync"/> reads of each feed only its
 /// newest items. Plain SQL where it must not race: the inserts of a shared feed row and of a subscription
-/// (<c>ON CONFLICT DO NOTHING</c>). <see cref="AccountLock"/> keeps the cap exact. Feeds only inserts <c>feeds</c>
+/// (<c>ON CONFLICT DO NOTHING</c>). The cap is counted in the transaction that adds. Feeds only inserts <c>feeds</c>
 /// rows, and changes one in one case only: a follow of a <c>gone</c> feed makes it due again.
 /// </summary>
 public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<FeedsOptions> options)
@@ -126,12 +126,11 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     }
 
     /// <summary>
-    /// Follows the feed, unless that would pass the cap. Adds take turns (<see cref="AccountLock"/>).
+    /// Follows the feed, unless that would pass the cap.
     /// </summary>
     public async Task<SubscribeResult> SubscribeAsync(long feedId, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AccountLock.TakeAsync(db, ct);
         if (await db.Subscriptions.AnyAsync(s => s.FeedId == feedId, ct))
         {
             // Added again while it is gone: asked once more, like a new follow.
@@ -200,7 +199,6 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     public async Task<ImportCounts> ImportAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AccountLock.TakeAsync(db, ct);
         var own = (await FollowedUrlsAsync(ct)).ToHashSet(StringComparer.Ordinal);
         var chosen = new List<string>();
         int already = 0, over = 0;
@@ -228,11 +226,16 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
 
     /// <summary>
     /// Follows every address that is not followed yet, or none: false when that would pass the cap. Runs in the
-    /// caller's transaction, under the same lock as adding one feed, and fetches nothing.
+    /// caller's transaction, which keeps the cap exact, and fetches nothing.
     /// </summary>
     public async Task<bool> FollowAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
     {
-        await AccountLock.TakeAsync(db, ct);
+        // Without one, two adds could both count below the cap.
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Following needs the caller's transaction.");
+        }
+
         var own = await FollowedUrlsAsync(ct);
         var added = canonicalUrls.Except(own, StringComparer.Ordinal).ToArray();
         if (added.Length > 0 && own.Count + added.Length > Max)
@@ -244,14 +247,10 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
         return true;
     }
 
-    /// <summary>
-    /// The missing feed rows go in one by one, in the order of their addresses: two writers of the same new
-    /// addresses then wait for each other and never deadlock, whatever the order of their files. Insert only, as
-    /// <see cref="EnsureFeedAsync"/>.
-    /// </summary>
+    /// <summary>The missing feed rows go in one by one. Insert only, as <see cref="EnsureFeedAsync"/>.</summary>
     private async Task EnsureFeedsAsync(string[] urls, CancellationToken ct)
     {
-        foreach (var url in urls.Order(StringComparer.Ordinal))
+        foreach (var url in urls)
         {
             await EnsureFeedAsync(url, null, null, ct);
         }

@@ -245,7 +245,7 @@ internal static class FeedSniffer
     private static string? StringProperty(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    // Drops control and format characters, U+0000 included (Postgres rejects it).
+    // Drops control and format characters, U+0000 included.
     private static string? CleanTitle(string? raw)
     {
         var cleaned = HtmlText.CleanText(raw, FeedsLimits.TitleMax);

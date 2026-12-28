@@ -52,10 +52,8 @@ internal static class RunNowEndpoint
         // Begun only here: a press that does nothing takes no write lock.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // Locked: a run cannot start, and no second request can pass, until this one is decided.
-        var mine = db.Schedules;
-        await mine.ExecuteUpdateAsync(set => set.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct);
-        var schedules = await mine.AsNoTracking().ToListAsync(ct);
+        // In the transaction a run cannot start, and no second request can pass, until this one is decided.
+        var schedules = await db.Schedules.AsNoTracking().ToListAsync(ct);
         if (schedules.Count == 0)
         {
             return Answer("no_schedule", "/settings/schedule");

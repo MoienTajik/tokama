@@ -130,6 +130,31 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     public void Only_a_kindle_address_is_read(string? typed, string? stored) => Assert.Equal(stored, KindleAddress.Read(typed));
 
     [Fact]
+    public async Task Two_presses_of_send_at_once_make_one_email()
+    {
+        var reader = await ReaderAsync();
+        await BookAsync(reader);
+        using var h = new Harness(db);
+        var held = new HeldStatement(sql => sql.StartsWith("INSERT INTO book_sends", StringComparison.Ordinal));
+
+        async Task<KindleAsk> PressAsync()
+        {
+            await using var context = db.NewContext(held);
+            return await new KindleStore(context, h.Clock).AskAsync(null, Ct);
+        }
+
+        held.Armed = true;
+        var first = PressAsync();
+        await held.ReachedAsync();
+        var second = Task.Run(PressAsync, Ct);
+        await db.WaitForWritersAsync(1, second);
+        held.Release();
+
+        Assert.Equal([KindleAsk.Waiting, KindleAsk.Waiting], await Task.WhenAll(first, second));
+        Assert.Single(await RowsAsync(reader));
+    }
+
+    [Fact]
     public void The_local_part_has_at_most_64_characters()
     {
         Assert.NotNull(KindleAddress.Read(new string('a', 64) + "@kindle.com"));

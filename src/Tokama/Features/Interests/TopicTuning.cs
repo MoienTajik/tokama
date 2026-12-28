@@ -23,7 +23,7 @@ internal static class TopicTuning
 {
     public const int MinOffTopic = 3;
 
-    /// <summary>A longer name gets no offer: Postgres could refuse it as a key of <c>interest_answers</c>.</summary>
+    /// <summary>A longer name gets no offer: it is a key of <c>interest_answers</c>.</summary>
     public const int MaxNameChars = 500;
 
     public static readonly TimeSpan Window = TimeSpan.FromDays(30);

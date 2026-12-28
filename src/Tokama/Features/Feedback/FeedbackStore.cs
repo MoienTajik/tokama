@@ -92,9 +92,8 @@ internal sealed class FeedbackStore(TokamaDbContext db, TimeProvider time)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // Locked: pruning cannot delete the row between this check and the insert.
-        var sent = db.DigestItems.Where(i => i.DigestId == digestId && i.ItemId == itemId);
-        if (await sent.ExecuteUpdateAsync(set => set.SetProperty(i => i.Score, i => i.Score), ct) == 0)
+        // In the transaction: pruning cannot delete the row between this check and the insert.
+        if (!await db.DigestItems.AnyAsync(i => i.DigestId == digestId && i.ItemId == itemId, ct))
         {
             return FeedbackResult.NotFound;
         }

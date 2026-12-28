@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the image through compose.yaml and checks what only a container shows: who it runs as, the rights of /data,
-# the folder lock, the password across a new container, a stop, and a folder of the machine in place of the volume.
+# the folder lock, the password across a new container, a stop, a folder of the machine in place of the volume, and
+# the command that puts a copy back, on both.
 # The image is already built under the name in compose.yaml.
 #
 #   bash .github/scripts/check-image.sh <version> <revision>
@@ -100,6 +101,75 @@ stop_cleanly() {
   [ "$code" = 0 ] || fail "The stop ended the app with $code (137: it was killed)"
 }
 
+# Puts copies back where COMPOSE_FILE has the data, which must be new and empty. The argument is the command that makes
+# it so again, so that a copy from a file can go into a data folder that never had a start.
+check_restore() {
+  local empty_it=$1 listing name out code
+  docker compose up -d --pull never
+  wait_until_healthy
+  set_password
+  # The night's work runs when the app starts, and copies only once a password is set.
+  docker compose restart
+  wait_until_healthy
+  for _ in $(seq 60); do
+    listing=$(docker cp "$(container):/data" - | tar -t)
+    name=$(sed -n 's|^data/backups/\(tokama-[0-9-]*\.db\)$|\1|p' <<< "$listing")
+    [ -z "$name" ] || break
+    sleep 1
+  done
+  [ -n "$name" ] || fail "No nightly copy a minute after the start"
+
+  out=$(docker compose run --rm -T tokama restore)
+  grep -F "$name" <<< "$out" || fail "The list does not name $name: $out"
+  code=0
+  out=$(docker compose run --rm -T tokama restore "$name" 2>&1) || code=$?
+  [ "$code" = 1 ] || fail "While Tokama runs, restore ended with $code: $out"
+  grep -F "Tokama is running, so nothing was changed." <<< "$out" || fail "While Tokama runs, restore says: $out"
+
+  docker cp "$(container):/data/backups/$name" "$work/copy.db"
+  # Something to undo: the copy has a password, and this takes it away.
+  docker compose exec -T tokama tokama reset-password
+  stop_cleanly
+  out=$(docker compose run --rm -T tokama restore "$name")
+  grep -Fx "Put back: $name" <<< "$out" || fail "Putting $name back says: $out"
+  check_restored
+
+  stop_cleanly
+  "$empty_it"
+  out=$(docker compose run --rm -T tokama restore - < "$work/copy.db")
+  grep -Fx "Put back: your file." <<< "$out" || fail "Putting the file back says: $out"
+  check_restored
+  docker compose down
+}
+
+# The app starts on what was put back, with the password of the copy, and everything in /data is its own.
+check_restored() {
+  local code
+  docker compose up -d --pull never
+  wait_until_healthy
+  expect /setup 404 "the copy has a password"
+  rm -f "$work/cookies"
+  code=$(send /signin "password=$password")
+  [ "$code" = 302 ] || fail "Signing in after the restore answered $code"
+  check_rights "$(container)"
+}
+
+# A folder of the machine at $1 in place of the volume, for every docker compose after this.
+use_folder() {
+  mkdir -m 700 "$1"
+  sudo chown 1654:1654 "$1"
+  printf 'services:\n  tokama:\n    volumes:\n      - %s:/data\n' "$1" > "$work/folder.yaml"
+  export COMPOSE_FILE="compose.yaml:$work/folder.yaml"
+}
+
+empty_volume() { docker compose down -v; }
+
+# Another folder, never used, in place of the one that was.
+empty_folder() {
+  docker compose down
+  use_folder "$work/restore-empty"
+}
+
 echo "== The image"
 label() { docker image inspect -f "{{index .Config.Labels \"org.opencontainers.image.$1\"}}" "$image"; }
 [ "$(label version)" = "$version" ] || fail "The label version is $(label version), not $version"
@@ -155,8 +225,12 @@ left=$(grep -E 'tokama\.db-(wal|shm)$' <<< "$listing" || true)
 [ -z "$left" ] || fail "Left after the stop: $left"
 docker compose down -v
 
+echo "== Putting a copy back, on a volume"
+check_restore empty_volume
+docker compose down -v
+
 echo "== A folder of the machine in place of the volume"
-mkdir -m 700 "$work/data" "$work/foreign"
+mkdir -m 700 "$work/foreign"
 # The folder of somebody else first: one sentence that says what to do, and no second start.
 docker run -d --name foreign -v "$work/foreign:/data" "$image" > /dev/null
 code=$(timeout 60 docker wait foreign)
@@ -165,9 +239,7 @@ docker logs foreign 2>&1 |
   grep -Fx "Tokama host failed: Tokama can't write to its data folder. Check the volume and that user 1654 owns it."
 docker rm foreign > /dev/null
 
-sudo chown 1654:1654 "$work/data"
-printf 'services:\n  tokama:\n    volumes:\n      - %s:/data\n' "$work/data" > "$work/folder.yaml"
-export COMPOSE_FILE="compose.yaml:$work/folder.yaml"
+use_folder "$work/data"
 docker compose up -d --pull never
 wait_until_healthy
 set_password
@@ -206,5 +278,9 @@ install_tokama
 [ "$(started)" = "$first" ] || fail "A second run of install.sh touched the container"
 cmp compose.yaml "$work/install/tokama/compose.yaml"
 (cd "$work/install/tokama" && docker compose down -v)
+
+echo "== Putting a copy back, on a folder of the machine"
+use_folder "$work/restore"
+check_restore empty_folder
 
 echo "The image is fine."
