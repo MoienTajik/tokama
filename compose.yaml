@@ -1,0 +1,20 @@
+# Tokama. Start: docker compose up -d. Then open http://localhost:8080 and choose your password.
+# Guide: https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md
+name: tokama
+
+services:
+  tokama:
+    image: ghcr.io/mojtabatajik/tokama:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    # Time to finish what is running, so a digest that is already paid for isn't lost.
+    stop_grace_period: 45s
+    # Docker's own format, which limits the size of the log.
+    logging:
+      driver: local
+
+volumes:
+  data:

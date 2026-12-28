@@ -17,18 +17,27 @@ RUN dotnet publish src/Tokama.Web/Tokama.Web.csproj -c Release --no-restore -p:V
 # The command "tokama": the program that runs Tokama.Web.dll in its own folder, under a second name. The assembly keeps
 # its name, because tokama.dll and Tokama.dll are one file on a Mac.
 RUN cp /app/Tokama.Web /app/tokama
-# The data folder, for the copy below: the image has no shell to make it.
-RUN mkdir -p /data
+# The data folder, for the copy below: the image has no shell to make it. COPY takes what a folder holds and not the
+# folder itself, so /data is made one level down, or it would lose its mode.
+RUN mkdir -p /image && mkdir -m 700 /image/data
 
 # Chiseled "-extra" image: ICU and time zone data included, small, no shell, runs as the non-root user "app" (UID 1654).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
 WORKDIR /app
 COPY --from=build /app .
-# A new named volume takes its owner from the image: the app's user.
-COPY --from=build --chown=1654:1654 /data /data
-USER app
+# A new named volume takes its owner and its mode from the image: the app's user, and closed to everybody else.
+COPY --from=build --chown=1654:1654 /image/ /
+# By number, so that a tool that asks for "not root" can read it. It is the image's user "app".
+USER 1654
 # The image has no shell: "docker exec <container> tokama reset-password" finds the program here.
 ENV PATH=/app:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-# The app listens on $PORT when it is set, otherwise on 8080.
+# The app listens on 8080. For another port on the machine, change the left number in compose.yaml.
 EXPOSE 8080
+ARG VERSION=0.0.0
+ARG REVISION=
+LABEL org.opencontainers.image.title="Tokama" \
+      org.opencontainers.image.source="https://github.com/MojtabaTajik/tokama" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.revision="$REVISION"
 ENTRYPOINT ["dotnet", "Tokama.Web.dll"]
