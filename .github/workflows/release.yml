@@ -244,8 +244,7 @@ jobs:
           bash .github/scripts/package-extension.sh "extension-v$(jq -er .version extension/manifest.json)"
           "$RUNNER_TEMP/save-to-tokama.zip"
 
-      # A draft: no installed Tokama sees it, and no text is taken from the tag. install.sh is not written yet; until it
-      # is, the check at the start refuses every release.
+      # A draft: no installed Tokama sees it, and no text is taken from the tag.
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}

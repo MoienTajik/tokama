@@ -35,6 +35,15 @@ public sealed class SourceRepoTests
     }
 
     [Fact]
+    public void The_install_script_names_the_same_repo()
+    {
+        var script = File.ReadAllText(Path.Combine(ArchitectureTests.FindRepositoryRoot(), "install.sh"));
+
+        Assert.Contains($"\nrepo={SourceRepo.Url}\n", script, StringComparison.Ordinal);
+        Assert.Contains($"\nimage=ghcr.io/{SourceRepo.Path.ToLowerInvariant()}\n", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void No_other_source_file_names_github()
     {
         var src = Path.Combine(ArchitectureTests.FindRepositoryRoot(), "src");

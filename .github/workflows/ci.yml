@@ -278,9 +278,33 @@ jobs:
       - name: Check the image
         run: bash .github/scripts/check-image.sh 0.0.0 "$GITHUB_SHA"
 
+  install-script:
+    name: Install script
+    if: github.event_name != 'schedule' || github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint
+        run: shellcheck install.sh .github/scripts/test-install.sh
+
+      # With the shells that "sh" can be: Ubuntu's, a Mac's and Alpine's. A shell that is not there fails the step.
+      - name: Test against a made-up docker
+        run: |
+          for shell in dash bash "busybox sh"; do
+            echo "== $shell"
+            # "busybox sh" is two words on purpose.
+            # shellcheck disable=SC2086
+            bash .github/scripts/test-install.sh $shell
+          done
+
   ci-ok:
     name: ci-ok
-    needs: [guards, format, test, guard-tests, sign-off, image]
+    needs: [guards, format, test, guard-tests, sign-off, image, install-script]
     # always(): a required check that is skipped counts as passed, so this job must run when another one fails.
     if: always() && (github.event_name != 'schedule' || github.event.repository.fork == false)
     runs-on: ubuntu-latest

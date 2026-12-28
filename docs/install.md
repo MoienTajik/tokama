@@ -11,6 +11,30 @@ There is no release and no ready image yet. So you build the image yourself from
   local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
   there.
 
+## Install with one command
+
+For a released Tokama, from 1.0.0 on. Until then, use "Install" below. In the folder where you want Tokama to live:
+
+```sh
+curl -fsSL https://tokama.ai/install.sh | sh
+```
+
+The script checks that Docker and Docker Compose are there, makes the folder `tokama`, downloads `compose.yaml` into it
+and starts it. It asks for another port when 8080 is taken, and says where to open Tokama. It installs nothing, never
+uses `sudo`, and changes nothing that is there already. To read it first, open the address in a browser; each release
+also has it.
+
+The same by hand:
+
+```sh
+mkdir tokama && cd tokama
+curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/compose.yaml
+docker compose up -d
+```
+
+Then open `http://localhost:8080` and **choose your password at once.** On a server that the internet can reach, do it
+by hand and read that section before `docker compose up -d`.
+
 ## Install
 
 Get the source and build the image. Give it a version number: without one, Tokama never looks for a new version.

@@ -30,6 +30,7 @@ allowed=(
   Tokama.sln
   compose.yaml
   global.json
+  install.sh
   src/Tokama.Web/Dockerfile
   src/Tokama.Web/Properties/launchSettings.json
   src/Tokama.Web/Tokama.Web.csproj
