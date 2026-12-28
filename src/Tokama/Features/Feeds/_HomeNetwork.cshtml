@@ -6,7 +6,7 @@
     <tk-notice kind="info" block="true" title="Allow Tokama to read from @host?">
       That address is on your own network, not on the internet. Tokama reads from such an address only when you allow it, one address at a time.
       <tk-notice-actions>
-        <button class="button button--primary" type="submit" asp-page-handler="allow">Allow and add the feed</button>
+        <button class="button button--primary" type="submit" asp-page-handler="allow">Allow and add</button>
         <button class="button button--quiet" type="submit" asp-page-handler="keep">Cancel</button>
       </tk-notice-actions>
     </tk-notice>
@@ -30,6 +30,6 @@
         </li>
       }
     </ul>
-    <p class="page__note">Without its address a feed there can’t be read any more.</p>
+    <p class="page__note">Remove an address and Tokama stops reading the feeds there.</p>
   </section>
 }

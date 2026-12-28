@@ -222,7 +222,7 @@ public sealed class IndexModel(
         AddKind.Empty => "Enter the address of a site or feed.",
         AddKind.Refused => RefusedText,
         AddKind.ThisMachine => "Tokama never reads from this address. It belongs to the machine Tokama runs on.",
-        AddKind.NeverRead => "Tokama never reads from this address. No feed can be there.",
+        AddKind.NeverRead => "Tokama never reads from this address. It leads back to this machine, or to a part of the network that holds no feeds.",
         AddKind.Unreachable => "Tokama couldn’t reach this site. Check the address, or try again later.",
         AddKind.AtCap => $"You follow {max} feeds, the most allowed. Remove one to add another.",
         _ => "Tokama couldn’t find a feed at this address. Try the site’s home page, or paste the feed address if you know it.",

@@ -85,8 +85,8 @@ public sealed class HomeNetworkPageTests(TestDb db) : IClassFixture<TestDb>
     [Theory]
     [InlineData("localhost:9000/feed", "It belongs to the machine Tokama runs on.")]
     [InlineData("http://127.0.0.1/", "It belongs to the machine Tokama runs on.")]
-    [InlineData("http://169.254.169.254/latest/", "No feed can be there.")]
-    [InlineData("http://[fe80::1]/", "No feed can be there.")]
+    [InlineData("http://169.254.169.254/latest/", "It leads back to this machine, or to a part of the network that holds no feeds.")]
+    [InlineData("http://[fe80::1]/", "It leads back to this machine, or to a part of the network that holds no feeds.")]
     public async Task An_address_that_is_never_read_gets_a_sentence_and_no_question(string address, string sentence)
     {
         await using var site = await StartAsync();
