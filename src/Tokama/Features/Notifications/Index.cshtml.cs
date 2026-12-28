@@ -6,6 +6,7 @@ using Tokama.Shared.Books;
 using Tokama.Shared.Data;
 using Tokama.Shared.Email;
 using Tokama.Shared.Scheduling;
+using Tokama.Shared.Web;
 
 namespace Tokama.Features.Notifications;
 
@@ -108,7 +109,7 @@ public sealed class IndexModel(
 
         await LoadAsync(ct);
         Form = MailFormReader.Fields(kind, request);
-        if (MailFormReader.Read(kind, request, Account, $"{Request.Scheme}://{Request.Host.Value}", Errors) is not { } candidate)
+        if (MailFormReader.Read(kind, request, Account, RequestScheme.Address(Request), Errors) is not { } candidate)
         {
             return Page();
         }
