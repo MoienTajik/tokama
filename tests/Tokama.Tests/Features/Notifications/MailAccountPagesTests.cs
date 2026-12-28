@@ -70,6 +70,41 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         Assert.DoesNotContain(factory.Logs.Lines, line => line.Contains("canary", StringComparison.Ordinal));
     }
 
+    // A new account from a browser without the script, which leaves the address for links empty.
+    [Theory]
+    [InlineData(null, "http://nas.local:8080")]
+    [InlineData("https", "https://nas.local:8080")]
+    [InlineData("javascript:alert(1)//", "http://nas.local:8080")]
+    public async Task Without_the_script_the_links_get_the_address_the_browser_uses(string? forwarded, string address)
+    {
+        using var smtp = new FakeSmtp(FakeSmtpTls.Plain);
+        await using var factory = Factory(smtp);
+        await ResetAsync();
+        // The cookie by hand: behind a proxy it is Secure, and this client would not send it back over http.
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = false,
+            BaseAddress = new Uri("http://nas.local:8080"),
+        });
+        client.DefaultRequestHeaders.Add(TestAuthHandler.HeaderName, "1");
+        if (forwarded is not null)
+        {
+            client.DefaultRequestHeaders.Add("X-Forwarded-Proto", forwarded);
+        }
+
+        using var page = await client.GetAsync(_settings, Ct);
+        client.DefaultRequestHeaders.Add("Cookie", page.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+        var token = AntiforgeryRegex().Match(await page.Content.ReadAsStringAsync(Ct)).Groups[1].Value;
+        using var content = new FormUrlEncodedContent(Other(smtp.Port, origin: "")
+            .Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2)));
+        using var posted = await client.PostAsync($"{_settings}?handler=Connect", content, Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+        Assert.Equal(address, (await AccountAsync())!.SiteAddress);
+        Assert.Contains(address, Assert.Single(smtp.Messages).TextBody, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("AUTH", "535 5.7.8 canary-words", "The mail server refused the sign-in. Check the user name and the password.")]
     [InlineData("MAIL", "550 5.7.1 canary-words", "The mail server refused the address ada@example.test as the sender.")]

@@ -1,7 +1,7 @@
 # Tokama
 
-**You can't install Tokama yet.** There is no release, no image and no install guide. The code here is being turned
-into an app you run yourself.
+**You can't install Tokama yet.** There is no release and no ready image. The code here is being turned into an app
+you run yourself. To try it, [build it from this source](docs/install.md).
 
 Tokama reads your feeds and ranks what is new against a plain-text list of what you care about. On your schedule it
 puts the picks on one page. Every pick says why it was chosen and quotes the item, and code checks that the quote is
@@ -31,12 +31,11 @@ extension connects to your own installation. It isn't in a browser store yet.
 
 ## Where it is going
 
-One person, one container, one data folder, with SQLite. Today it still runs on PostgreSQL. The
-[decision log](docs/DECISIONS.md) has what is settled.
+One person, one container, one data folder, with SQLite. The [decision log](docs/DECISIONS.md) has what is settled.
 
 ## Build and test
 
-You need the .NET 10 SDK, a running Docker daemon and PowerShell.
+You need the .NET 10 SDK and PowerShell.
 
 ```sh
 dotnet build

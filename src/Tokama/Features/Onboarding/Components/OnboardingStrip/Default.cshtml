@@ -1,6 +1,6 @@
 @model Tokama.Features.Onboarding.SetupStrip
 <aside class="onboarding" aria-label="Setup">
-  <div class="onboarding__strip@(Model.Next is not null ? " onboarding__strip--next" : "")">
+  <div class="onboarding__strip">
     <div class="onboarding__welcome">
       <p class="onboarding__title">@Model.Title</p>
       <p class="page__note">@Model.Help</p>
@@ -27,9 +27,6 @@
         </li>
       }
     </ol>
-    @if (Model.Next is not null)
-    {
-      <a class="button button--primary button--block-phone" href="@Model.Next">@(Model.AllDone ? "Go to Today" : "Continue")</a>
-    }
+    <a class="button @(Model.Button.Quiet ? "button--quiet" : "button--primary button--block-phone")" href="@Model.Button.Href">@Model.Button.Label</a>
   </div>
 </aside>

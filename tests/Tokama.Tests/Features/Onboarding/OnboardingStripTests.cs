@@ -39,7 +39,7 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
 
         var feeds = await PageAsync(browser, "/feeds");
 
-        Assert.Equal("Welcome to Tokama", feeds.QuerySelector(_title)!.TextContent);
+        Assert.Equal("Later", feeds.QuerySelector(_button)!.TextContent);
         var feed = new Feed { Url = "https://walk.example/feed", Title = "Walk", NextFetchAt = Now, FetchInterval = TimeSpan.FromHours(1), CreatedAt = Now };
         context.Feeds.Add(feed);
         await context.SaveChangesAsync(Ct);
@@ -51,7 +51,7 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal("/interests", Location(saved));
 
         var key = await FollowAsync(browser, "/interests", _key);
-        Assert.Null(key.QuerySelector(_button));
+        Assert.Equal("Later", key.QuerySelector(_button)!.TextContent);
         context.ApiKeys.Add(new ApiKey
         {
             Provider = "anthropic",
@@ -90,21 +90,22 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Theory]
-    [InlineData(false, false, null, "/feeds", "Welcome to Tokama", "Three short steps to your first digest. Start with what you read.", null, 0)]
-    [InlineData(false, false, null, "/feeds/import", "Welcome to Tokama", "Three short steps to your first digest. Start with what you read.", null, 0)]
-    [InlineData(false, false, null, _key, "Welcome to Tokama", "Paste your key and save it.", null, 0)]
-    [InlineData(true, false, null, "/feeds", "Three steps to your first digest", "Add as many as you like, then continue.", "/interests", 1)]
-    [InlineData(true, false, null, "/interests", "Three steps to your first digest", "Make the list yours, then save it.", null, 1)]
-    [InlineData(false, true, null, "/interests", "Three steps to your first digest", "You can change the list at any time.", "/feeds", 1)]
-    [InlineData(false, true, null, "/feeds", "Three steps to your first digest", "Tokama needs at least one feed to read.", null, 1)]
-    [InlineData(true, true, null, "/feeds", "Three steps to your first digest", "Add as many as you like, then continue.", _key, 2)]
-    [InlineData(true, true, null, _key, "Three steps to your first digest", "Last step. Paste your key and you’re set.", null, 2)]
-    [InlineData(true, true, "refused", _key, "Three steps to your first digest", "Last step. Paste your key and you’re set.", null, 2)]
-    [InlineData(false, false, "saved", _key, "Three steps to your first digest", "Your key works. Now the rest.", "/feeds", 1)]
-    [InlineData(true, true, "saved", _key, "You’re set", "Your first digest will be on Today.", "/today", 3)]
-    [InlineData(true, true, "saved", "/feeds", "You’re set", "Your first digest will be on Today.", "/today", 3)]
+    [InlineData(false, false, null, "/feeds", "Start with what you read: tick a few tags, or add a site.", "Later", "/interests", 0)]
+    [InlineData(false, false, null, "/feeds/import", "Start with what you read: tick a few tags, or add a site.", "Later", "/interests", 0)]
+    [InlineData(false, false, null, _key, "Paste your key and save it. The steps you skipped wait here.", "Later", "/today", 0)]
+    [InlineData(true, false, null, "/feeds", "Add as many as you like, then continue.", "Continue", "/interests", 1)]
+    [InlineData(true, false, null, "/interests", "Make the list yours, then save it.", "Later", _key, 1)]
+    [InlineData(false, true, null, "/interests", "You can change the list at any time.", "Continue", _key, 1)]
+    [InlineData(false, true, null, "/feeds", "Start with what you read: tick a few tags, or add a site.", "Later", _key, 1)]
+    [InlineData(true, true, null, "/feeds", "Add as many as you like, then continue.", "Continue", _key, 2)]
+    [InlineData(true, true, null, _key, "Last step. Paste your key and you’re set.", "Later", "/today", 2)]
+    [InlineData(true, true, "refused", _key, "Last step. Paste your key and you’re set.", "Later", "/today", 2)]
+    [InlineData(true, false, "saved", "/interests", "Make the list yours, then save it.", "Later", "/today", 2)]
+    [InlineData(false, false, "saved", _key, "Your key works. Now the steps you skipped.", "Continue", "/feeds", 1)]
+    [InlineData(true, true, "saved", _key, "Your first digest comes tomorrow at 07:00. It will be on Today.", "Go to Today", "/today", 3)]
+    [InlineData(true, true, "saved", "/feeds", "Your first digest comes tomorrow at 07:00. It will be on Today.", "Go to Today", "/today", 3)]
     public async Task The_strip_says_where_the_reader_is_and_what_comes_next(
-        bool feed, bool interests, string? key, string path, string title, string help, string? next, int done)
+        bool feed, bool interests, string? key, string path, string help, string button, string href, int done)
     {
         var reader = await DigestPageSeed.CreateAsync(db);
         // The schedule runs overnight: a run that only said what was missing keeps the strip.
@@ -126,11 +127,42 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
 
         var page = await reader.GetAsync(path);
 
-        Assert.Equal(title, page.TextOf(_title));
+        Assert.Equal(done == 3 ? "You’re set" : "Three steps to your first digest", page.TextOf(_title));
         Assert.Equal(help, page.TextOf($"{_strip} .page__note"));
-        Assert.Equal(next, page.Document.QuerySelector(_button)?.GetAttribute("href"));
+        var link = page.Document.QuerySelector(_button)!;
+        Assert.Equal((button, href), (link.TextContent, link.GetAttribute("href")));
+        Assert.Equal(button == "Later", link.ClassList.Contains("button--quiet"));
         Assert.Equal(done, page.Count($"{_strip} .onboarding__step--done"));
         Assert.Equal(1, page.Count($"{_strip} [aria-current='step']"));
+    }
+
+    [Theory]
+    [InlineData(0, "Your first digest is on its way. It will be on Today.")]
+    [InlineData(4 * 24, "Your first digest comes on Friday at 13:00. It will be on Today.")]
+    [InlineData(null, "Your first digest will be on Today.")]
+    public async Task With_every_step_done_the_strip_says_when_the_first_digest_comes(int? hours, string help)
+    {
+        var reader = await DigestPageSeed.CreateAsync(db, schedule: false);
+        await reader.FeedAsync();
+        await InterestsAsync(reader);
+        await KeyAsync(reader, valid: true);
+        if (hours is { } later)
+        {
+            await using var context = db.NewContext();
+            context.Schedules.Add(new Schedule
+            {
+                TimeZone = "Europe/Amsterdam",
+                Days = [1],
+                Times = [new(13, 0)],
+                NextDueAt = DigestPageSeed.Now.AddHours(later),
+                UpdatedAt = DigestPageSeed.Now,
+            });
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var page = await reader.GetAsync("/feeds");
+
+        Assert.Equal(help, page.TextOf($"{_strip} .page__note"));
     }
 
     [Fact]

@@ -71,7 +71,7 @@ public sealed class DatabaseStartupTests : IDisposable
         var code = TokamaHost.Run(() => Build(worker, typeof(SmallContext.Bad)), error);
 
         const string Why =
-            "The update of the database failed. Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before.";
+            "The update of the database failed. Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before, then run  docker compose up -d";
         Assert.Equal(1, code);
         Assert.Equal($"Tokama host failed: {Why}{Environment.NewLine}", error.ToString());
         Assert.Null(worker.FoundTheDatabase);
@@ -117,8 +117,9 @@ public sealed class DatabaseStartupTests : IDisposable
     {
         var builder = Host.CreateEmptyApplicationBuilder(settings: null);
         builder.Logging.AddProvider(_logs);
-        Add(builder.Services, _ => _root, next);
+        // The worker first: hosted services start in this order, so only a preparation in StartingAsync is before it.
         builder.Services.AddSingleton<IHostedService>(worker);
+        Add(builder.Services, _ => _root, next);
         return builder.Build();
     }
 

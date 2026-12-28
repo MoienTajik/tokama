@@ -1,6 +1,6 @@
 # Architecture
 
-Tokama is an ASP.NET Core app (.NET 10, Razor Pages, EF Core on PostgreSQL). One process serves the pages and runs the
+Tokama is an ASP.NET Core app (.NET 10, Razor Pages, EF Core on SQLite). One process serves the pages and runs the
 background workers.
 
 ```
@@ -12,6 +12,15 @@ extension           the browser extension, plain JavaScript without a build step
 
 Tokama is for one person. A request is signed in or not; nothing asks who, and no table has a column for a user. A
 test fails on a `user_id` or `profile_id` column.
+
+## The data folder
+
+Everything Tokama keeps is in one folder, `/data` in the container; the database is the file `tokama.db` in it. It must
+be on a local disk or in a Docker volume, never on a network folder: SQLite needs locks that network folders don't give.
+Only one Tokama uses a folder at a time.
+
+An update changes the database when the app starts, and keeps a copy of the file as it was before. If the update fails,
+nothing is changed: go back to the version you had before.
 
 ## Slices
 
@@ -66,7 +75,7 @@ never throws.
 Few tests, each for a behaviour or a risk.
 
 - A slice is tested from its edge: a request goes in, then the response and the database are checked. The database is a
-  real PostgreSQL; there are no mocked repositories.
+  real SQLite file; there are no mocked repositories.
 - Only outside services are faked, at their HTTP or network boundary.
 - Tables of cases for pure logic where bugs hide: quote matching, parsing the interests, times across daylight saving,
   addresses.

@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,7 +15,8 @@ namespace Tokama.Features.Pruning;
 /// </para>
 /// </summary>
 internal sealed class PruneRunner(
-    IDbContextFactory<TokamaDbContext> contexts, TimeProvider time, IOptions<PruningOptions> options, ILogger<PruneRunner> logger)
+    IDbContextFactory<TokamaDbContext> contexts, DatabaseCopies copies, TimeProvider time, IOptions<PruningOptions> options,
+    ILogger<PruneRunner> logger)
 {
     /// <summary>
     /// A fetch stores at most 200 entries of a feed. Twice that leaves room for 200 rows the feed no longer lists (renamed
@@ -24,6 +27,8 @@ internal sealed class PruneRunner(
 
     private const int _itemBatch = 1000;
 
+    private const int _freePagesKept = 1000; // 4 MB
+
     // How long a feed that no digest used stays marked before it goes. Longer than a digest run or an Undo, and than the
     // time between two restarts, each of which runs one more pass; shorter than a day, so the next nightly pass takes it.
     private static readonly TimeSpan _unusedFor = TimeSpan.FromHours(12);
@@ -31,20 +36,99 @@ internal sealed class PruneRunner(
     private DateOnly? _doneDay;
 
     /// <summary>
-    /// Runs the day's pass when it is due: at or after <see cref="PruningOptions.RunAtUtc"/>, until one pass of that UTC day
-    /// ends without an error. The day is kept in memory, so a restart later that day costs one more pass, which is harmless.
+    /// Runs the day's work when it is due, until the copy and one pass end without an error. The day is that of the last
+    /// <see cref="PruningOptions.RunAtUtc"/> that has passed, so a machine that is off at that time does the work when it is
+    /// next on. The day is kept in memory, so a restart costs one more pass, which is harmless, and no second copy: the file
+    /// is what says that there is one.
     /// </summary>
     public async Task RunIfDueAsync(CancellationToken ct)
     {
-        var now = time.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
-        if (_doneDay == today || TimeOnly.FromDateTime(now) < options.Value.RunAtUtc)
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime - options.Value.RunAtUtc.ToTimeSpan());
+        if (_doneDay == today)
         {
             return;
         }
 
-        await RunOnceAsync(ct);
+        // The copy comes first: what the pass deletes is gone for good.
+        var copied = await CopyAsync(today, ct);
+
+        // On a full disk the pass is what helps. After any other failure the file may be damaged, and deleting rows and
+        // moving pages would make that worse, every few minutes.
+        if (copied || copies.LastTryFoundTheDiskFull)
+        {
+            await RunOnceAsync(ct);
+            await CompactAsync(ct);
+        }
+
+        if (!copied)
+        {
+            // Said only now, after the pass. The worker tries again soon, and /health turns red while it keeps failing.
+            // Fixed text and no inner exception: the worker logs all of it.
+            throw new InvalidOperationException("The nightly copy failed.");
+        }
+
         _doneDay = today;
+    }
+
+    private async Task<bool> CopyAsync(DateOnly today, CancellationToken ct)
+    {
+        var started = time.GetTimestamp();
+        try
+        {
+            // The calls block their thread. A stop does not wait for them: what they leave, the next start removes.
+            if (await Task.Run(() => copies.WriteNightly(today), ct).WaitAsync(ct) is { } copy)
+            {
+                var durationMs = (long)time.GetElapsedTime(started).TotalMilliseconds;
+                PruningLog.Copied(logger, copy.Name, copy.Bytes / 1024 / 1024, durationMs);
+                if (copy.OldCopiesStay is { } error)
+                {
+                    PruningLog.OldCopiesStay(logger, error);
+                }
+            }
+
+            return true;
+        }
+#pragma warning disable CA1031 // Whatever stops the copy is logged, and the caller decides about the pass.
+        catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            // Never SQLite's text or a path: the fixed message, or what kind of failure it was.
+            PruningLog.CopyFailed(logger, e switch
+            {
+                DatabaseStartException => e.Message,
+                SqliteException sqlite => string.Create(CultureInfo.InvariantCulture, $"SQLite code {sqlite.SqliteErrorCode}"),
+                _ => e.GetType().Name,
+            });
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gives the free pages back to the disk, a few at a time so that other writers get their turn, and lets SQLite
+    /// bring its statistics up to date. Never a <c>VACUUM</c> of the live file.
+    /// </summary>
+    private async Task CompactAsync(CancellationToken ct)
+    {
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        async Task<long> FreePagesAsync() =>
+            (await db.Database.SqlQueryRaw<long>("SELECT freelist_count AS \"Value\" FROM pragma_freelist_count").ToListAsync(ct))[0];
+
+        for (var free = await FreePagesAsync(); free > _freePagesKept;)
+        {
+            await db.Database.ExecuteSqlRawAsync("PRAGMA incremental_vacuum(1000)", ct);
+            var left = await FreePagesAsync();
+            if (left >= free)
+            {
+                break;
+            }
+
+            free = left;
+
+            // Real time, not the app's clock: this is a turn for the other writers.
+            await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+        }
+
+        await db.Database.ExecuteSqlRawAsync("PRAGMA optimize", ct);
     }
 
     public async Task<PruneResult> RunOnceAsync(CancellationToken ct)

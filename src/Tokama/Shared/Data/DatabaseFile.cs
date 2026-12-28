@@ -41,10 +41,16 @@ public sealed partial class DatabaseFile(
     private const long _spare = 64L * 1024 * 1024;
 
     private const string _goBack =
-        "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before.";
+        "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before, then run  docker compose up -d";
 
-    private const string _beforeRestore =
-        "Before you put a copy back, stop Tokama and delete tokama.db-wal and tokama.db-shm.";
+    private const string _restore =
+        "To put a copy back, run  docker compose stop  and then  docker compose run --rm tokama restore  "
+        + "in the folder that holds compose.yaml. The second command lists your copies.";
+
+    private const string _inUse =
+        "tokama.db is in use by another program. Close that program and start Tokama again.";
+
+    private const string _files = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
 
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -87,13 +93,14 @@ public sealed partial class DatabaseFile(
 
         try
         {
+            OpenForWriting();
             await using var db = open(ConnectionString(Live, pooling: false));
             return await StateOfAsync(db, ct);
         }
-        catch (SqliteException e)
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
-            LogFailed(logger, e.GetType().Name, e.SqliteErrorCode, "none");
-            throw new DatabaseStartException(Unreadable(e));
+            LogFailed(logger, e.GetType().Name, SqliteCode(e), "none");
+            throw new DatabaseStartException(Text(Step.Read, e));
         }
     }
 
@@ -113,8 +120,7 @@ public sealed partial class DatabaseFile(
             {
                 if (File.Exists(Live + "-wal"))
                 {
-                    throw new DatabaseStartException(
-                        "tokama.db is missing but tokama.db-wal is there. Put tokama.db back, or delete tokama.db-wal and tokama.db-shm.");
+                    throw new DatabaseStartException($"tokama.db is missing but tokama.db-wal is there. {_restore}");
                 }
 
                 step = Step.Create;
@@ -125,6 +131,7 @@ public sealed partial class DatabaseFile(
             }
 
             string from;
+            OpenForWriting();
 
             // Without a pool: when this closes, SQLite puts everything into the one file and removes the -wal.
             await using (var db = open(ConnectionString(Live, pooling: false)))
@@ -134,7 +141,8 @@ public sealed partial class DatabaseFile(
                 {
                     case DatabaseState.Unknown:
                         throw new DatabaseStartException(
-                            $"This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update. {_beforeRestore}");
+                            "This database was changed by a newer Tokama. Set the image line in compose.yaml to that version and start it "
+                            + $"again, or put back the copy made before the update: its name starts with before-. {_restore}");
                     case DatabaseState.Current:
                         return null;
                 }
@@ -145,7 +153,6 @@ public sealed partial class DatabaseFile(
             }
 
             var closed = Stamp();
-            ThrowIfInUse(closed);
             await MigrateAsync(ct);
             return Replace(from, closed);
         }
@@ -161,8 +168,16 @@ public sealed partial class DatabaseFile(
         }
     }
 
-    private static string Unreadable(SqliteException e) =>
-        string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}). {_beforeRestore}");
+    /// <summary>
+    /// Why the live file could not be read. Only a damaged file (SQLITE_CORRUPT, SQLITE_NOTADB) gets the advice to put
+    /// a copy back: that advice deletes the -wal, which can hold the newest data.
+    /// </summary>
+    private static string Unreadable(SqliteException e) => e.SqliteErrorCode switch
+    {
+        5 or 6 => _inUse,
+        11 or 26 => string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}). {_restore}"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{_files} (SQLite code {e.SqliteErrorCode})"),
+    };
 
     private static int SqliteCode(Exception? e)
     {
@@ -177,18 +192,23 @@ public sealed partial class DatabaseFile(
         return 0;
     }
 
+    /// <summary>SQLITE_FULL, or ENOSPC from a file that the app writes itself.</summary>
+    internal static bool IsDiskFull(Exception e) =>
+        SqliteCode(e) == 13 || (e is IOException && e.HResult is 28 or unchecked((int)0x80070070));
+
     private static string Text(Step step, Exception e)
     {
-        // SQLITE_FULL, or ENOSPC from a file that the app writes itself.
-        var full = SqliteCode(e) == 13 || (e is IOException && e.HResult is 28 or unchecked((int)0x80070070));
+        var full = IsDiskFull(e);
         return step switch
         {
             Step.Update when full => $"The disk is full. {_goBack}",
+            Step.Update when SqliteCode(e) is 5 or 6 => $"{_inUse} {_goBack}",
             Step.Update => $"The update of the database failed. {_goBack}",
             Step.Create when full => "The disk is full, so no database was made. Free some space and start again.",
             Step.Create => "The database could not be made. Check the data folder.",
             _ when e is SqliteException sqlite => Unreadable(sqlite),
-            _ => "Tokama can't use the files of its database. Check the data folder and the owner of its files.",
+            _ when e is IOException io && DataFolderLock.IsHeld(io) => _inUse,
+            _ => _files,
         };
     }
 
@@ -238,7 +258,7 @@ public sealed partial class DatabaseFile(
     /// An empty file that only the app's user can read. SQLite gives a new file the usual rights of the process; a file
     /// that is there keeps its own, and the -wal and -shm beside it get the same.
     /// </summary>
-    private static FileStream NewFile(string path)
+    internal static FileStream NewFile(string path)
     {
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
@@ -247,6 +267,19 @@ public sealed partial class DatabaseFile(
         }
 
         return new FileStream(path, options);
+    }
+
+    /// <summary>Makes a folder for copies, open to the app's user only.</summary>
+    internal static void MakeFolder(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+        }
+        else
+        {
+            Directory.CreateDirectory(path, _ownerFile | UnixFileMode.UserExecute);
+        }
     }
 
     private static void TryDelete(params string[] paths)
@@ -264,6 +297,12 @@ public sealed partial class DatabaseFile(
         }
     }
 
+    /// <summary>
+    /// Before SQLite does: a file that belongs to somebody else must not come out as a damaged one. Never call it while
+    /// this process has the database open, because closing the file would drop SQLite's locks on it.
+    /// </summary>
+    private void OpenForWriting() => new FileStream(Live, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite).Dispose();
+
     private (long Length, DateTime Written) Stamp()
     {
         var file = new FileInfo(Live);
@@ -278,7 +317,7 @@ public sealed partial class DatabaseFile(
     {
         if (File.Exists(Live + "-wal") || Stamp() != closed)
         {
-            throw new DatabaseStartException($"tokama.db is in use by another program. {_goBack}");
+            throw new DatabaseStartException($"{_inUse} {_goBack}");
         }
     }
 
@@ -292,9 +331,12 @@ public sealed partial class DatabaseFile(
 
         if (Directory.Exists(Backups))
         {
-            foreach (var left in Directory.GetFiles(Backups, "*.tmp"))
+            foreach (var pattern in (string[])["*.tmp", "*.tmp-journal", "*.tmp-wal", "*.tmp-shm"])
             {
-                File.Delete(left);
+                foreach (var left in Directory.GetFiles(Backups, pattern))
+                {
+                    File.Delete(left);
+                }
             }
         }
     }
@@ -398,15 +440,7 @@ public sealed partial class DatabaseFile(
         var name = string.Create(
             CultureInfo.InvariantCulture, $"before-{version}-from-{from}-{time.GetUtcNow():yyyyMMdd-HHmmss}.db");
         var copy = Path.Combine(Backups, name);
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(Backups);
-        }
-        else
-        {
-            Directory.CreateDirectory(Backups, _ownerFile | UnixFileMode.UserExecute);
-        }
-
+        MakeFolder(Backups);
         var copied = false;
         var replaced = false;
         try
@@ -441,8 +475,25 @@ public sealed partial class DatabaseFile(
             }
         }
 
+        RemoveOldCopies(name);
         return name;
     }
+
+    private void RemoveOldCopies(string justWritten)
+    {
+        try
+        {
+            new DatabaseCopies(Root).RemoveOld(justWritten);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The update has worked, so the start goes on. The next night tries again.
+            LogOldCopiesStay(logger, e.GetType().Name);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Old copies of the database could not be removed: {Error}")]
+    private static partial void LogOldCopiesStay(ILogger logger, string error);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The database could not be prepared: {Error}, SQLite code {Code}, migration {Migration}")]
     private static partial void LogFailed(ILogger logger, string error, int code, string migration);
