@@ -102,6 +102,16 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(stay.Append("tokama-2027-01-20.db").Order(StringComparer.Ordinal), Kept());
     }
 
+    [Fact]
+    public void What_a_restore_replaced_goes_on_a_full_disk_too()
+    {
+        Seed("replaced-20270112-235959.db");
+
+        Assert.Throws<DatabaseStartException>(() => new DatabaseCopies(Root, _ => 0).WriteNightly(_day));
+
+        Assert.Empty(Kept());
+    }
+
     // A clock that was ahead for a while leaves names from the future.
     [Fact]
     public void The_copy_just_written_stays_beside_later_names()

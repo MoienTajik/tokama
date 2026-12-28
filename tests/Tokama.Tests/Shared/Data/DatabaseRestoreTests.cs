@@ -195,7 +195,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         foreach (var (name, megabytes) in new[]
         {
             ("tokama-2027-01-19.db", 2), ("tokama-2027-01-20.db", 82), ("before-1.5.0-from-1.4.2-20270110-091500.db", 80),
-            ("replaced-20270120-091500.db", 1), ("replaced-20270119-091500.db", 1), ("replaced-20270119-091500.db-wal", 1),
+            ("replaced-20270120-091500.db", 1), ("replaced-20270119-091500.db", 1), ("replaced-20270119-091500.db-wal", 1), ("replaced-20270118-091500.db", 1), ("replaced-20270118-091500.db-journal", 1),
             ("notes.db", 1),
         })
         {

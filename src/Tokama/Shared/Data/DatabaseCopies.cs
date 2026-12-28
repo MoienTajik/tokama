@@ -89,6 +89,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
 
         var part = copy + ".tmp";
         var noRoom = false;
+        string? oldStay = null;
         try
         {
             DatabaseFile.MakeFolder(Folder);
@@ -99,6 +100,16 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
                 {
                     _diskWasFull = false;
                     return null;
+                }
+
+                // Before the room is measured: on a full disk they would otherwise stay for good and keep it full.
+                try
+                {
+                    RemoveReplaced(day);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    oldStay = e.GetType().Name; // no reason to make no copy
                 }
 
                 var size = Scalar(live, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size");
@@ -137,7 +148,6 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         try
         {
             RemoveOld(name);
-            RemoveReplaced(day);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -145,7 +155,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             return written with { OldCopiesStay = e.GetType().Name };
         }
 
-        return written;
+        return written with { OldCopiesStay = oldStay };
     }
 
     /// <summary>What can be put back: the nightly copies, then those from before an update, then the replaced ones.</summary>
