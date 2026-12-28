@@ -18,8 +18,6 @@ public sealed class TagsTests(TestDb db) : IClassFixture<TestDb>
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const long _reader = TestOwner.Id;
-
     [Fact]
     public async Task Choosing_a_tag_adds_its_feeds_once_and_they_reach_the_digest_window()
     {

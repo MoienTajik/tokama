@@ -9,7 +9,7 @@ namespace Tokama.Features.Auth;
 
 /// <summary>
 /// Setup, sign-in with the one password, sessions and sign-out everywhere. Auth is the only writer of
-/// <c>account</c>, <c>users</c> and (until a Profiles slice exists) <c>profiles</c>. No ASP.NET Core Identity tables.
+/// <c>account</c>. No ASP.NET Core Identity tables.
 /// </summary>
 public sealed class AuthFeature : IFeature
 {

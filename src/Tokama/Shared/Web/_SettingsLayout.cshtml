@@ -1,9 +1,7 @@
-@using Tokama.Shared.Auth
-@inject ICurrentUser CurrentUser
 @{
     Layout = "/Shared/Web/_Layout.cshtml";
 }
-@if (CurrentUser.IsAuthenticated)
+@if (User.Identity?.IsAuthenticated == true)
 {
   <div class="page page--split">
     <tk-nav area="Settings" />

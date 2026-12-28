@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -269,7 +268,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         }
 
         var client = factory.CreateSignInClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.HeaderName, TestOwner.Id.ToString(CultureInfo.InvariantCulture));
+        client.DefaultRequestHeaders.Add(TestAuthHandler.HeaderName, "1");
         return client;
     }
 

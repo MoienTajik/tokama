@@ -8,8 +8,18 @@ Tokama is an open source app that you host. There is no hosted version to sign u
 
 ## One person per installation
 
-No sign-up, no accounts for other people, one password. A user or profile id still in the code is left over and goes.
-Rejected: keeping one fixed user row, which would stay in every query and test for good.
+No sign-up, no accounts for other people, one password. No table and no query names a user: what is in the database is
+the one person's. Rejected: keeping one fixed user row, which would stay in every query and test for good.
+
+What keeps others out, now that no query filters by a user:
+
+- Every page and endpoint needs a sign-in. The few that don't are listed in a test.
+- A page slot shows nothing to a signed-out visitor unless its component asks for that by name.
+- A session holds a random stamp that changes when the password changes, on a reset and on "Sign out everywhere".
+- Where two requests could pass the same limit, they lock the one account row before they count.
+
+The tests that refused a user or profile id in a request went with the ids. The tests that refuse an endpoint which accepts
+fields of any name stay.
 
 ## SQLite
 

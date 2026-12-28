@@ -1,16 +1,14 @@
-using System.Globalization;
-using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Tokama.Shared.Auth;
+using Tokama.Features.Auth;
 
 namespace Tokama.Tests.Infrastructure;
 
 /// <summary>
-/// Signs a request in from the header <c>X-Test-Signed-In: 1</c> with the same claims as production, as the one person
-/// of the template database. Without the header the request stays anonymous.
+/// Signs a request in from the header <c>X-Test-Signed-In: 1</c> with the same claims as production and the stamp of the
+/// template database. Without the header the request stays anonymous.
 /// </summary>
 public sealed class TestAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
@@ -26,10 +24,7 @@ public sealed class TestAuthHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, TestOwner.Id.ToString(CultureInfo.InvariantCulture)), new Claim(SessionStamp.Claim, TestAccount.Stamp)],
-            SchemeName);
-        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
+        var ticket = new AuthenticationTicket(SessionClaims.Create(TestAccount.Stamp), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }
 }

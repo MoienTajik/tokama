@@ -21,7 +21,6 @@ public sealed class IndexModel(
     IPasswordHasher<Shared.Data.Entities.Account> hasher,
     SignInTries tries,
     KnownBrowserCookie knownBrowser,
-    ICurrentUser user,
     ILogger<IndexModel> logger) : PageModel
 {
     private const string _changedFlag = "account.password-changed";
@@ -68,7 +67,6 @@ public sealed class IndexModel(
             return Page();
         }
 
-        var userId = user.UserId;
         var account = new Shared.Data.Entities.Account();
         var hash = await db.Accounts.Select(a => a.PasswordHash).SingleAsync(ct);
         if (hash is null || hasher.VerifyHashedPassword(account, hash, PostedCurrent ?? "") == PasswordVerificationResult.Failed)
@@ -84,8 +82,8 @@ public sealed class IndexModel(
             return Refuse();
         }
 
-        AuthLog.PasswordChanged(logger, userId);
-        await Session.SignInAsync(HttpContext, knownBrowser, userId, stamp);
+        AuthLog.PasswordChanged(logger);
+        await Session.SignInAsync(HttpContext, knownBrowser, stamp);
         TempData[_changedFlag] = true;
         return LocalRedirect("/settings/account");
     }

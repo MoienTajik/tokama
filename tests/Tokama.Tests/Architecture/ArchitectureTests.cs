@@ -2,7 +2,6 @@ using System.Reflection;
 using ArchUnitNET.xUnitV3;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Infrastructure;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
@@ -45,13 +44,6 @@ public sealed class ArchitectureTests(TestDb db) : IClassFixture<TestDb>
         Types().That().DoNotResideInNamespaceMatching(@"^Tokama\.Shared\.Scheduling(\..*)?$")
             .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^NodaTime(\..*)?$")
             .Check(_arch);
-
-    /// <summary><c>ProfileLookup</c> trusts the <c>ICurrentUser</c> it is given, so no slice may write its own.</summary>
-    [global::Xunit.Fact]
-    public void Only_HttpContextCurrentUser_implements_ICurrentUser() =>
-        global::Xunit.Assert.Equal(
-            ["Tokama.Shared.Auth.HttpContextCurrentUser"],
-            _library.GetTypes().Where(t => !t.IsInterface && typeof(ICurrentUser).IsAssignableFrom(t)).Select(t => t.FullName));
 
     // Fetching reads untrusted feeds: it never uses AI code, stored secrets or the key ring.
     [global::Xunit.Fact]

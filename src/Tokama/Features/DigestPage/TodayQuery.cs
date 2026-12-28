@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Ai;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
-using Tokama.Shared.Profiles;
 using Tokama.Shared.Text;
 using Tokama.Shared.Web.Components.Favicon;
 

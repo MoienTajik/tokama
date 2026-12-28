@@ -21,13 +21,10 @@ internal sealed class DigestPageSeed
 
     private readonly TestDb _db;
 
-    private DigestPageSeed(TestDb db, long userId)
+    private DigestPageSeed(TestDb db)
     {
         _db = db;
-        UserId = userId;
     }
-
-    public long UserId { get; }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -35,7 +32,6 @@ internal sealed class DigestPageSeed
     public static async Task<DigestPageSeed> CreateAsync(TestDb db, bool schedule = true)
     {
         await using var context = db.NewContext();
-        var userId = TestOwner.Id;
         if (schedule)
         {
             context.Schedules.Add(new Schedule
@@ -49,7 +45,7 @@ internal sealed class DigestPageSeed
             await context.SaveChangesAsync(Ct);
         }
 
-        return new DigestPageSeed(db, userId);
+        return new DigestPageSeed(db);
     }
 
     private static readonly byte[] _oneByte = [1];

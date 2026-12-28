@@ -28,8 +28,6 @@ internal sealed class BooksSeed
 
     public DigestPageSeed Reader { get; }
 
-    public long UserId => Reader.UserId;
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public static async Task<BooksSeed> CreateAsync(TestDb db) => new(db, await DigestPageSeed.CreateAsync(db));

@@ -6,8 +6,8 @@ using Tokama.Shared.Data.Entities;
 namespace Tokama.Features.Icons;
 
 /// <summary>
-/// A stored icon. Any signed-in user may load any: a pick can belong to a feed the reader has left, and a site's icon is
-/// public. The bytes come from outside, so the type is one of three constants and the response is sandboxed.
+/// A stored icon. Every stored icon can be loaded: a pick can belong to a feed that is no longer followed, and a site's
+/// icon is public. The bytes come from outside, so the type is one of three constants and the response is sandboxed.
 /// </summary>
 internal static class IconEndpoint
 {

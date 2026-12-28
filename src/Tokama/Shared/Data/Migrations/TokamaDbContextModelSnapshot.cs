@@ -1327,33 +1327,6 @@ namespace Tokama.Shared.Data.Migrations
                     b.ToTable("pick_states", (string)null);
                 });
 
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.Profile", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_profiles");
-
-                    b.HasIndex("UserId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_profiles_user_id");
-
-                    b.ToTable("profiles", (string)null);
-                });
-
             modelBuilder.Entity("Tokama.Shared.Data.Entities.Save", b =>
                 {
                     b.Property<long>("Id")
@@ -1680,42 +1653,6 @@ namespace Tokama.Shared.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.User", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Email")
-                        .HasColumnType("text")
-                        .HasColumnName("email");
-
-                    b.Property<DateTimeOffset?>("LastSignInAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("last_sign_in_at");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("status");
-
-                    b.HasKey("Id")
-                        .HasName("pk_users");
-
-                    b.HasIndex("Email")
-                        .IsUnique()
-                        .HasDatabaseName("ix_users_email");
-
-                    b.ToTable("users", (string)null);
-                });
-
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSend", b =>
                 {
                     b.HasOne("Tokama.Shared.Data.Entities.Book", null)
@@ -1857,16 +1794,6 @@ namespace Tokama.Shared.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_pick_states_picks_pick_id");
-                });
-
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.Profile", b =>
-                {
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_profiles_users_user_id");
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.SaveDigestNote", b =>

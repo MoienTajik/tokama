@@ -14,18 +14,6 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Second_profile_for_the_same_user_fails()
-    {
-        var userId = TestOwner.Id;
-
-        await using var second = db.NewContext();
-        second.Profiles.Add(new Profile { UserId = userId, CreatedAt = _now });
-
-        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(Ct));
-        AssertUnique(ex.InnerException, "ix_profiles_user_id");
-    }
-
-    [Fact]
     public async Task Second_pick_of_the_same_item_fails()
     {
         await using var context = db.NewContext();

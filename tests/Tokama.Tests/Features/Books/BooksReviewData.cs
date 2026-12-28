@@ -25,7 +25,6 @@ internal static class BooksReviewData
     {
         await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var ct = CancellationToken.None;
-        const long userId = TestOwner.Id;
 
         var old = new Save
         {
@@ -61,12 +60,12 @@ internal static class BooksReviewData
 
         if (state is not ("offer" or "none" or "first"))
         {
-            await ReadyAsync(db, userId, new DateOnly(2026, 12, 6), "Draughts, hill repeats and one very good soup",
+            await ReadyAsync(db, new DateOnly(2026, 12, 6), "Draughts, hill repeats and one very good soup",
                 ["Where the draught comes from", "Hill repeats without the knees", "A soup that forgives"], saves: 4, picks: 2);
-            await ReadyAsync(db, userId, new DateOnly(2026, 12, 13), "A recall, a marathon plan and the case for a cold frame",
+            await ReadyAsync(db, new DateOnly(2026, 12, 13), "A recall, a marathon plan and the case for a cold frame",
                 ["What the recall covers", "Sixteen weeks, four runs", "Glass, straw and a lid", "The tyre that leaks slowly", "Rye at home"],
                 saves: 7, picks: 5);
-            await ReadyAsync(db, userId, new DateOnly(2026, 12, state is "writing" or "failed" ? 14 : 20), "Warm houses, worn shoes and a slow loaf",
+            await ReadyAsync(db, new DateOnly(2026, 12, state is "writing" or "failed" ? 14 : 20), "Warm houses, worn shoes and a slow loaf",
                 ["What a heat pump costs in a cold week", "Insulation first, or the pump first?", "The shoe that was cut in half", "A loaf that waits in the fridge"],
                 saves: 2, picks: 1, filled: 2);
         }
@@ -112,7 +111,7 @@ internal static class BooksReviewData
     }
 
     private static async Task ReadyAsync(
-        TokamaDbContext db, long userId, DateOnly date, string title, string[] chapters, int saves, int picks, int filled = 0)
+        TokamaDbContext db, DateOnly date, string title, string[] chapters, int saves, int picks, int filled = 0)
     {
         var content = new BookContent([.. chapters.Select((c, i) => new BookChapter(c, 1500 - (i * 150),
             [new BookBlock(Text: "You saved two pieces that disagree about one number.", Sources: [1])], []))]);

@@ -31,9 +31,8 @@ public sealed class SaveLogTests(TestDb db) : IClassFixture<TestDb>
             ("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "Trace"),
         ];
         await using var web = SaveHarness.Create(db, everything);
-        var userId = TestOwner.Id;
         await ApiKeyRows.SeedAsync(db, DigestWorld.ApiKey);
-        var world = DigestWorld.For(db, userId);
+        var world = DigestWorld.For(db);
         await world.SqlAsync($"UPDATE api_keys SET model = {DigestWorld.Model}");
         var token = await web.CreateTokenAsync();
         using var client = web.Client(token);

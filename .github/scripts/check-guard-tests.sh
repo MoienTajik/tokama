@@ -24,7 +24,7 @@ cd "$(git rev-parse --show-toplevel)"
 guards=(
   'tests/Tokama.Tests/Architecture/**/*.cs'
   tests/Tokama.Tests/Shared/Auth/AnonymousEndpointTests.cs
-  tests/Tokama.Tests/Shared/Auth/ProfileIdGuardTests.cs
+  tests/Tokama.Tests/Shared/Auth/OpenTypeGuardTests.cs
 )
 
 folder=${1:?the results folder}

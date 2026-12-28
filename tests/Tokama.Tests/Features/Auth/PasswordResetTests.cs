@@ -92,8 +92,6 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     private static async Task SeedAsync(TestDb db)
     {
         await using var context = db.NewContext();
-        var user = await context.Users.SingleAsync(Ct);
-        var profile = await context.Profiles.SingleAsync(Ct);
         var feed = new Feed { Url = "https://example.org/feed", NextFetchAt = Now, FetchInterval = TimeSpan.FromHours(1), CreatedAt = Now };
         context.Add(feed);
         await context.SaveChangesAsync(Ct);
@@ -114,7 +112,6 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     private static async Task<HttpClient> ExtensionAsync(TokamaWebFactory app, TestDb db)
     {
         await using var context = db.NewContext();
-        var user = await context.Users.SingleAsync(Ct);
         await using var scope = app.Services.CreateAsyncScope();
         var (token, _) = await scope.ServiceProvider.GetRequiredService<ExtensionTokens>().CreateAsync(await context.Accounts.Select(a => a.SessionStamp).SingleAsync(Ct), Ct);
         var client = app.CreateSignInClient();
@@ -134,7 +131,7 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
         await connection.OpenAsync(Ct);
         var tables = new List<string>();
         await using (var list = new NpgsqlCommand(
-                         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('account', 'users') ORDER BY 1",
+                         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('account') ORDER BY 1",
                          connection))
         await using (var reader = await list.ExecuteReaderAsync(Ct))
         {

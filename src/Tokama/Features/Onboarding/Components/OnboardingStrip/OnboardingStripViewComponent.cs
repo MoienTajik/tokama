@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
-using Tokama.Shared.Profiles;
 
 namespace Tokama.Features.Onboarding.Components.OnboardingStrip;
 

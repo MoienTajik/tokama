@@ -108,6 +108,35 @@ public sealed class SessionStampTests(TestDb db) : IClassFixture<TestDb>
 
     private TokamaWebFactory Start() => new(db.ConnectionString, signIn: TestSignIn.Cookie, clockStart: _now);
 
+    /// <summary>
+    /// Antiforgery binds a form's token to the name in the session. The name is the same in every session, so the form
+    /// that was open before is still taken. "Sign out everywhere" also changes the stamp.
+    /// </summary>
+    [Theory]
+    [InlineData("/signout")]
+    [InlineData("/settings/account/signout-all")]
+    public async Task A_form_that_was_open_before_a_new_sign_in_is_still_taken(string signOut)
+    {
+        await using var app = Start();
+        using var browser = await SignedInAsync(app);
+        var openForm = await browser.GetStringAsync("/settings/account", Ct);
+
+        using (var done = await PostFormAsync(browser, signOut, openForm))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Redirect, await OpenAsync(browser));
+        using (var again = await SubmitAsync(browser, "/signin", ("password", TestAccount.Password)))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+        }
+
+        using var posted = await PostFormAsync(browser, "/settings/account", openForm, ("current", TestAccount.Password), ("new", _new));
+
+        Assert.Equal(HttpStatusCode.Redirect, posted.StatusCode);
+    }
+
     private async Task<string?> StampAsync()
     {
         await using var context = db.NewContext();

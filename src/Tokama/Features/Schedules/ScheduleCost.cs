@@ -4,8 +4,7 @@ using Tokama.Shared.Text;
 namespace Tokama.Features.Schedules;
 
 /// <summary>
-/// What the reader's own digests cost, and what that comes to a month at the saved schedule. No other reader's digests
-/// count: with few readers, a number across them would be one stranger's cost.
+/// What the reader's own digests cost, and what that comes to a month at the saved schedule.
 /// </summary>
 public static class ScheduleCost
 {

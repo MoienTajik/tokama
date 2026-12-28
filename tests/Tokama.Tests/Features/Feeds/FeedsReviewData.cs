@@ -23,7 +23,6 @@ internal static class FeedsReviewData
     {
         await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var ct = CancellationToken.None;
-        const long userId = TestOwner.Id;
 
         var feeds = new[]
         {
@@ -54,7 +53,7 @@ internal static class FeedsReviewData
 
         if (Environment.GetEnvironmentVariable("TOKAMA_REVIEW_TODAY") is null)
         {
-            await InsertActivityAsync(db, userId, ct);
+            await InsertActivityAsync(db, ct);
         }
 
         void Post(string host, DateTimeOffset publishedAt)
@@ -72,7 +71,7 @@ internal static class FeedsReviewData
         }
     }
 
-    private static async Task InsertActivityAsync(TokamaDbContext db, long userId, CancellationToken ct)
+    private static async Task InsertActivityAsync(TokamaDbContext db, CancellationToken ct)
     {
         var digest = new DigestRow
         {

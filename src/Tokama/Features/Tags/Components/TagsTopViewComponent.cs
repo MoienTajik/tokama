@@ -9,7 +9,7 @@ public sealed record TagsTopModel(
     bool FirstRun, bool Alone, IReadOnlyList<CatalogTag> Tags, IReadOnlyList<CatalogTag> Chosen,
     IReadOnlyDictionary<string, int> Unseen, bool SuggestTopics);
 
-/// <summary>Tags on <c>/feeds</c>: the picker on the first run, a small card for every other reader.</summary>
+/// <summary>Tags on <c>/feeds</c>: the picker on the first run, a small card after that.</summary>
 public sealed class TagsTopViewComponent(TagCatalog catalog, TagStore store) : ViewComponent
 {
     /// <summary>The TempData flag a save that added a tag leaves, for one look at the card.</summary>

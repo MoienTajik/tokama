@@ -23,7 +23,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
     /// <param name="drawnMsAgo">How long before the post the page with the button was drawn; null posts no page time.</param>
     /// <param name="drawnText">Posted as the page time instead.</param>
     private static async Task<HttpResponseMessage> PostAsync(
-        TokamaWebFactory factory, long userId, bool token = true, int? drawnMsAgo = 60_000, string? drawnText = null)
+        TokamaWebFactory factory, bool token = true, int? drawnMsAgo = 60_000, string? drawnText = null)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -71,7 +71,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         var world = await WorldAsync(nextDueAt: _now.AddHours(dueInHours));
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        AssertRedirect("/today", await PostAsync(factory, world.UserId));
+        AssertRedirect("/today", await PostAsync(factory));
 
         var schedule = await world.ScheduleAsync();
         Assert.Equal((_now.AddHours(expectedHours), _now, null), (schedule.NextDueAt, schedule.RunNowAt, schedule.LockedUntil));
@@ -91,7 +91,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         await world.EarlierDigestAsync(_now.AddMinutes(-minutesAgo), status);
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        AssertRedirect(location, await PostAsync(factory, world.UserId));
+        AssertRedirect(location, await PostAsync(factory));
 
         Assert.Equal(queued ? _now : null, (await world.ScheduleAsync()).RunNowAt);
     }
@@ -122,7 +122,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
 
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        AssertRedirect(location, await PostAsync(factory, world.UserId));
+        AssertRedirect(location, await PostAsync(factory));
 
         Assert.Equal(location == "/today" ? _now : null, (await world.ScheduleAsync()).RunNowAt);
     }
@@ -160,7 +160,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
 
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        AssertRedirect(location, await PostAsync(factory, world.UserId));
+        AssertRedirect(location, await PostAsync(factory));
 
         Assert.Equal(queued ? _now : null, (await world.ScheduleAsync()).RunNowAt);
     }
@@ -176,7 +176,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         var world = await WorldAsync();
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        var response = await PostAsync(factory, world.UserId, drawnMsAgo: milliseconds, drawnText: text);
+        var response = await PostAsync(factory, drawnMsAgo: milliseconds, drawnText: text);
 
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal(expected == HttpStatusCode.SeeOther ? "/today" : null, response.Headers.Location?.OriginalString);
@@ -197,9 +197,9 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
             testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(first)));
         using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now));
 
-        var one = PostAsync(factory, world.UserId);
+        var one = PostAsync(factory);
         await first.Reached.WaitAsync(TimeSpan.FromSeconds(60), Ct);
-        var two = PostAsync(factory, world.UserId);
+        var two = PostAsync(factory);
         // With the lock the second press now waits for the first; without it, it is done well within this time.
         await Task.WhenAny(two, Task.Delay(TimeSpan.FromSeconds(3), Ct));
         var between = Task.Run(() => worker.RunAsync(), Ct);
@@ -245,7 +245,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         await world.SqlAsync($"DELETE FROM schedules");
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        AssertRedirect("/settings/schedule", await PostAsync(factory, world.UserId));
+        AssertRedirect("/settings/schedule", await PostAsync(factory));
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         var world = await WorldAsync();
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
 
-        var withoutToken = await PostAsync(factory, world.UserId, token: false);
+        var withoutToken = await PostAsync(factory, token: false);
         var anonymous = await factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
             .PostAsync("/digests/run-now", new FormUrlEncodedContent([]), Ct);
 

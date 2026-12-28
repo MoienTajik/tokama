@@ -40,7 +40,7 @@ public sealed class SetupTests(PostgresFixture postgres)
         WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
 
     [Fact]
-    public async Task It_makes_the_one_user_profile_and_schedule_signs_in_and_leads_to_the_feeds()
+    public async Task It_makes_the_schedule_signs_in_and_leads_to_the_feeds()
     {
         await using var db = await NewInstallationAsync();
         await using var app = Start(db);
@@ -58,11 +58,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, feeds.StatusCode);
 
         await using var context = db.NewContext();
-        var user = await context.Users.SingleAsync(Ct);
-        Assert.Null(user.Email);
-        Assert.Equal(UserStatus.Active, user.Status);
-        var profile = await context.Profiles.SingleAsync(Ct);
-        Assert.Equal(user.Id, profile.UserId);
         var schedule = await context.Schedules.SingleAsync(Ct);
         Assert.Equal("Europe/Berlin", schedule.TimeZone);
         Assert.Equal([1, 2, 3, 4, 5, 6, 7], schedule.Days);
@@ -89,7 +84,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Assert.Equal("/signin", Location(again));
         Assert.False(SetsSession(again));
         Assert.Equal(hash, await context.Accounts.AsNoTracking().Select(a => a.PasswordHash).SingleAsync(Ct));
-        Assert.Equal(1, await context.Users.CountAsync(Ct));
     }
 
     [Fact]
@@ -123,7 +117,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Assert.True(SetsSession(answers[winner]));
         Assert.False(SetsSession(answers[1 - winner]));
         await using var after = db.NewContext();
-        Assert.Equal(1, await after.Users.CountAsync(Ct));
         Assert.Equal(1, await after.Schedules.CountAsync(Ct));
         using var browser = app.CreateSignInClient();
         using var wrong = await SubmitAsync(browser, "/signin", ("password", winner == 0 ? "the second password" : "the first password"));
@@ -133,7 +126,7 @@ public sealed class SetupTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_schedule_that_fails_leaves_no_password_and_no_user()
+    public async Task A_schedule_that_fails_leaves_no_password_and_no_schedule()
     {
         await using var db = await NewInstallationAsync();
         await using var app = Start(
@@ -149,7 +142,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Assert.DoesNotContain(app.Logs.Lines, line => line.Contains(_password, StringComparison.Ordinal));
         await using var context = db.NewContext();
         Assert.Null(await context.Accounts.Select(a => a.PasswordHash).SingleAsync(Ct));
-        Assert.Equal(0, await context.Users.CountAsync(Ct));
         Assert.Equal(0, await context.Schedules.CountAsync(Ct));
     }
 
@@ -191,7 +183,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         var after = await context.Schedules.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((before.TimeZone, before.UpdatedAt), (after.TimeZone, after.UpdatedAt));
         Assert.Equal(before.Times, after.Times);
-        Assert.Equal(1, await context.Users.CountAsync(Ct));
         var newStamp = await context.Accounts.AsNoTracking().Select(a => a.SessionStamp).SingleAsync(Ct);
         Assert.NotEqual(stamp, newStamp);
         // 32 random bytes as base64url.
@@ -200,6 +191,31 @@ public sealed class SetupTests(PostgresFixture postgres)
         // The session from before the reset is over.
         using var old = await first.GetAsync("/settings/account", Ct);
         Assert.Equal(HttpStatusCode.Redirect, old.StatusCode);
+    }
+
+    [Fact]
+    public async Task With_followed_feeds_and_no_schedule_it_is_still_a_reset_and_asks_for_the_schedule_that_is_missing()
+    {
+        await using var db = await NewInstallationAsync();
+        await using (var context = db.NewContext())
+        {
+            var feed = new Feed { Url = "https://example.org/feed", NextFetchAt = Now, FetchInterval = TimeSpan.FromHours(1), CreatedAt = Now };
+            context.Add(feed);
+            await context.SaveChangesAsync(Ct);
+            context.Add(new Subscription { FeedId = feed.Id, CreatedAt = Now });
+            await context.SaveChangesAsync(Ct);
+        }
+
+        await using var app = Start(db);
+        using var browser = app.CreateSignInClient();
+        var page = WebUtility.HtmlDecode(await browser.GetStringAsync("/setup", Ct));
+        Assert.Contains("Choose a new", page, StringComparison.Ordinal);
+        Assert.Contains("name=\"timeZone\"", page, StringComparison.Ordinal);
+
+        using var done = await SetUpAsync(browser);
+
+        // The schedule was made now, so there is setting up left to do: on to the feeds.
+        Assert.Equal("/feeds", Location(done));
     }
 
     [Fact]

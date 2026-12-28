@@ -10,8 +10,8 @@ tests/Tokama.Tests  the tests
 extension           the browser extension, plain JavaScript without a build step
 ```
 
-Tokama is for one person. A user or profile id that you still find is left from a time when it served many people.
-Don't add new uses.
+Tokama is for one person. A request is signed in or not; nothing asks who, and no table has a column for a user. A
+test fails on a `user_id` or `profile_id` column.
 
 ## Slices
 
@@ -102,11 +102,11 @@ The AI:
 
 Requests:
 
-- Every page and endpoint needs a signed-in user unless it is marked anonymous and listed in the tests.
+- Every page and endpoint needs a sign-in unless it is marked anonymous and listed in the tests.
 - Every `/api` endpoint that changes something and relies on the sign-in cookie calls `.RequireAntiforgery()`. The
   browser extension's endpoints take a token instead of the cookie.
 - A slice reads a request through binding only: handler parameters, bound properties and typed bodies.
-- No request carries the id of a user or a profile.
+- A component in a page slot is shown to a signed-out visitor only when it is registered with `signedOutToo: true`.
 
 The network and stored data:
 
