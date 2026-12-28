@@ -225,10 +225,15 @@ public sealed class HomeNetworkPageTests(TestDb db) : IClassFixture<TestDb>
         var html = await site.PostAsync("/feeds", ("url", Typed));
         Assert.Contains("Which one?", Text(html), StringComparison.Ordinal);
 
-        var page = Text(await site.PostAsync(
-            "/feeds?handler=choose", ("url", Typed), ("allowed", "true"), ("feedUrl", "http://nas.example/secret.xml")));
+        var refusal = await site.PostAsync(
+            "/feeds?handler=choose", ("url", Typed), ("allowed", "true"), ("feedUrl", "http://nas.example/secret.xml"));
+        Assert.Contains(_refused, Text(refusal), StringComparison.Ordinal);
 
-        Assert.Contains(_refused, page, StringComparison.Ordinal);
+        // "Add feed" once more, with what the box holds now.
+        var box = System.Text.RegularExpressions.Regex.Match(refusal, "id=\"feed-url\"[^>]*value=\"([^\"]*)\"");
+        Assert.Equal(Typed, WebUtility.HtmlDecode(box.Groups[1].Value));
+        await site.PostAsync("/feeds", ("url", WebUtility.HtmlDecode(box.Groups[1].Value)));
+
         Assert.DoesNotContain("nas.example/secret.xml", site.Asked);
         Assert.Equal(before, await SubscribedFeedIdsAsync(db));
     }

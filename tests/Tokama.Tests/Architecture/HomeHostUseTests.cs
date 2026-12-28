@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using ArchUnitNET.xUnitV3;
+using Tokama.Features.Feeds;
+using Tokama.Features.Feeds.Discovery;
 using Tokama.Shared.Hosting;
 using Tokama.Shared.SafeHttp;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
@@ -45,6 +47,29 @@ public sealed class HomeHostUseTests
         Check(Types().That().ResideInAssembly(typeof(TokamaHost).Assembly, typeof(Tokama.Web.Program).Assembly)
             .And().DoNotHaveFullNameMatching($@"^({string.Join('|', _allowed)})(\+.*)?$"));
 
+    /// <summary>
+    /// The add flow takes its argument for an address the owner typed, and discovery reads with the permission it is
+    /// handed. So each has one caller: the page, and the flow. The feature only registers them.
+    /// </summary>
+    [global::Xunit.Theory]
+    [global::Xunit.InlineData(typeof(AddFeedFlow), typeof(IndexModel))]
+    [global::Xunit.InlineData(typeof(FeedDiscovery), typeof(AddFeedFlow))]
+    public void The_way_to_a_typed_address_has_one_caller_at_each_step(Type used, Type caller) =>
+        Types().That().ResideInAssembly(typeof(TokamaHost).Assembly, typeof(Tokama.Web.Program).Assembly)
+            .And().DoNotHaveFullNameMatching(Named(used, caller, typeof(FeedsFeature)))
+            .Should().NotDependOnAnyTypesThat().HaveFullNameMatching(Named(used))
+            .Check(_arch);
+
+    /// <summary>A control: another caller of either is seen.</summary>
+    [global::Xunit.Theory]
+    [global::Xunit.InlineData(nameof(Adds), typeof(AddFeedFlow))]
+    [global::Xunit.InlineData(nameof(Finds), typeof(FeedDiscovery))]
+    public void Another_caller_is_reported(string probe, Type used) =>
+        global::Xunit.Assert.Throws<FailedArchRuleException>(() =>
+            Types().That().HaveFullNameMatching(Probe(probe))
+                .Should().NotDependOnAnyTypesThat().HaveFullNameMatching(Named(used))
+                .Check(_arch));
+
     /// <summary>A control: a permission that is made, and one that is only passed on, are both seen.</summary>
     [global::Xunit.Theory]
     [global::Xunit.InlineData(nameof(Makes))]
@@ -52,8 +77,12 @@ public sealed class HomeHostUseTests
     [global::Xunit.InlineData(nameof(Copies))]
     [global::Xunit.InlineData(nameof(Asks))]
     public void Each_way_to_touch_a_permission_is_reported(string probe) =>
-        global::Xunit.Assert.Throws<FailedArchRuleException>(() => Check(Types().That()
-            .HaveFullNameMatching($@"^{Regex.Escape(typeof(HomeHostUseTests).FullName!)}\+{probe}(\+.*)?$")));
+        global::Xunit.Assert.Throws<FailedArchRuleException>(() => Check(Types().That().HaveFullNameMatching(Probe(probe))));
+
+    private static string Probe(string name) => $@"^{Regex.Escape(typeof(HomeHostUseTests).FullName!)}\+{name}(\+.*)?$";
+
+    // These types, with what the compiler nests in them.
+    private static string Named(params Type[] types) => $@"^({string.Join('|', types.Select(t => Regex.Escape(t.FullName!)))})(\+.*)?$";
 
     private static void Check(ArchUnitNET.Fluent.Syntax.Elements.Types.GivenTypesConjunction types) =>
         types.Should().NotDependOnAnyTypesThat().HaveFullNameMatching(_permission)
@@ -81,6 +110,16 @@ public sealed class HomeHostUseTests
     private static class Copies
     {
         public static SafeRequestOptions Options(SafeRequestOptions one, SafeRequestOptions other) => one with { Home = other.Home };
+    }
+
+    private static class Adds
+    {
+        public static Task<AddOutcome> Add(AddFeedFlow flow) => flow.AddAsync(null, true, CancellationToken.None);
+    }
+
+    private static class Finds
+    {
+        public static Task<DiscoveryResult> Find(FeedDiscovery discovery, Uri url) => discovery.FetchFeedAsync(url, null, CancellationToken.None);
     }
 
     private static class Asks

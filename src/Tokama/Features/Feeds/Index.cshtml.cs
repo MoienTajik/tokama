@@ -131,7 +131,8 @@ public sealed class IndexModel(
 
     public async Task<IActionResult> OnPostChooseAsync(string? feedUrl, string? url, bool allowed, CancellationToken ct)
     {
-        Address = feedUrl;
+        // Back in the box goes what was typed, never the listed address: the next "Add feed" counts it as typed.
+        Address = url;
         return await ShowAsync(await flow.ChooseAsync(url, feedUrl, allowed, ct), ct);
     }
 
