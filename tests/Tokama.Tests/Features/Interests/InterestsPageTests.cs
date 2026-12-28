@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Interests;
 using Tokama.Features.Tags;
 using Tokama.Shared.Auth;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Tags;
 using Tokama.Tests.Infrastructure;
@@ -284,7 +283,6 @@ public sealed partial class InterestsPageTests(TestDb db) : IClassFixture<TestDb
     {
         await using var gate = db.NewContext();
         await using var transaction = await gate.Database.BeginTransactionAsync(Ct);
-        await AccountLock.TakeAsync(gate, Ct);
 
         async Task<long?> SaveAsync(int n)
         {

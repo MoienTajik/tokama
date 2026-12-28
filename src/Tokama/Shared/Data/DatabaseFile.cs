@@ -50,7 +50,7 @@ public sealed partial class DatabaseFile(
     private const string _inUse =
         "tokama.db is in use by another program. Close that program and start Tokama again.";
 
-    private const string _files = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
+    internal const string CannotUseFiles = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
 
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -118,9 +118,14 @@ public sealed partial class DatabaseFile(
             RemoveLeftovers();
             if (!File.Exists(Live))
             {
-                if (File.Exists(Live + "-wal"))
+                // SQLite would write either into a new database of that name. Something went wrong outside Tokama, so
+                // nothing is removed here: a person decides.
+                foreach (var end in (string[])["-wal", "-journal"])
                 {
-                    throw new DatabaseStartException($"tokama.db is missing but tokama.db-wal is there. {_restore}");
+                    if (File.Exists(Live + end))
+                    {
+                        throw new DatabaseStartException($"tokama.db is missing but tokama.db{end} is there. {_restore}");
+                    }
                 }
 
                 step = Step.Create;
@@ -176,7 +181,7 @@ public sealed partial class DatabaseFile(
     {
         5 or 6 => _inUse,
         11 or 26 => string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}). {_restore}"),
-        _ => string.Create(CultureInfo.InvariantCulture, $"{_files} (SQLite code {e.SqliteErrorCode})"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{CannotUseFiles} (SQLite code {e.SqliteErrorCode})"),
     };
 
     private static int SqliteCode(Exception? e)
@@ -206,9 +211,10 @@ public sealed partial class DatabaseFile(
             Step.Update => $"The update of the database failed. {_goBack}",
             Step.Create when full => "The disk is full, so no database was made. Free some space and start again.",
             Step.Create => "The database could not be made. Check the data folder.",
+            _ when full => "The disk is full. Free some space and start again.",
             _ when e is SqliteException sqlite => Unreadable(sqlite),
             _ when e is IOException io && DataFolderLock.IsHeld(io) => _inUse,
-            _ => _files,
+            _ => CannotUseFiles,
         };
     }
 

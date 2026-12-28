@@ -16,7 +16,7 @@ namespace Tokama.Shared.Data.Entities;
 /// <item><b>Claim (Digests):</b> <c>WorkClaimer.ClaimAsync(new ClaimSpec("schedules", "id", "next_due_at",
 /// "locked_until"), n, RunLease, ct)</c>. The oldest due rows go first.</item>
 /// <item><b>Advance (Digests):</b> at the end of every run (ok, failed or skipped), in the run's final transaction, read
-/// <c>time_zone, days, times</c> under a row lock where <c>locked_until = @leaseUntil</c> (0 rows: the lease is lost,
+/// <c>time_zone, days, times</c> in that transaction where <c>locked_until = @leaseUntil</c> (0 rows: the lease is lost,
 /// roll back and discard the run). Compute <c>ScheduleMath.NextDue</c> from that row and the clock at that moment, then
 /// set <c>next_due_at</c> and <c>locked_until = NULL</c> under the same lease check. A slot that passes during the run
 /// is not run again.</item>

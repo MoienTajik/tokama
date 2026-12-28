@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.ApiKeys;
 using Tokama.Tests.Infrastructure;
@@ -179,31 +181,75 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         Assert.Equal(queued ? _now : null, (await world.ScheduleAsync()).RunNowAt);
     }
 
-    // The first press is held after its checks and before its write. The second press and the worker come in between:
-    // without the lock on the schedule the second press queues a run, the worker does it, and the first queues another.
+    // The first press is held after its checks and before its write: a second press has to wait for it.
     [Fact]
     public async Task Two_presses_at_once_start_one_run()
     {
         // Feeds and a key, no items: each run is skipped and stored. One that stops at the setup would be stored only once.
         var world = await DigestWorld.CreateAsync(Db, "twice");
         await world.EditScheduleAsync(s => s.NextDueAt = _now.AddHours(5));
-        await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
-        _ = factory.Services; // started before the database is held
+        var held = new HeldStatement(sql => sql.StartsWith("UPDATE schedules", StringComparison.Ordinal));
+        await using var factory = new TokamaWebFactory(
+            Db.ConnectionString, clockStart: _now, testServices: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        _ = factory.Services; // started before a press is held
+        held.Armed = true;
 
-        Task<HttpResponseMessage>[] presses;
-        await using (var holder = Db.NewContext())
-        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
-        {
-            presses = [PostAsync(factory), PostAsync(factory)];
-            await Db.WaitForWritersAsync(2);
-            await held.RollbackAsync(Ct);
-        }
+        var first = PostAsync(factory);
+        await held.ReachedAsync();
+        var second = PostAsync(factory);
+        await Db.WaitForWritersAsync(1, second);
+        held.Release();
 
-        Assert.All(await Task.WhenAll(presses), response => AssertRedirect("/today", response));
+        Assert.All(await Task.WhenAll(first, second), response => AssertRedirect("/today", response));
         using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now));
         await worker.RunAsync();
         await worker.RunAsync();
 
+        Assert.Single(await world.DigestsAsync());
+    }
+
+    // The worker is held after it has read what asked for the run, and before it takes the request: a press has to
+    // wait, or the worker would take the press away without a run of its own.
+    [Fact]
+    public async Task A_press_while_a_run_is_being_started_waits_for_it()
+    {
+        var world = await DigestWorld.CreateAsync(Db, "starting");
+        await world.EditScheduleAsync(s => s.NextDueAt = _now.AddMinutes(-1));
+        var held = new HeldStatement(sql => sql.StartsWith("UPDATE digests", StringComparison.Ordinal));
+        await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
+        _ = factory.Services;
+        using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now), services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        held.Armed = true;
+
+        var run = worker.RunAsync();
+        await held.ReachedAsync();
+        var press = PostAsync(factory);
+        await Db.WaitForWritersAsync(1, press);
+        held.Release();
+
+        await run;
+        AssertRedirect("/today", await press);
+    }
+
+    // The worker is held after the digest is stored and before the schedule moves on: a save of the schedule has to
+    // wait, so the lease that was checked for the digest still holds.
+    [Fact]
+    public async Task The_schedule_cannot_be_saved_while_a_digest_is_being_stored()
+    {
+        var world = await DigestWorld.CreateAsync(Db, "storing");
+        await world.EditScheduleAsync(s => s.NextDueAt = _now.AddMinutes(-1));
+        var held = new HeldStatement(sql => sql.StartsWith("UPDATE schedules", StringComparison.Ordinal)
+            && sql.Contains("SET next_due_at", StringComparison.Ordinal));
+        using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now), services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        held.Armed = true;
+
+        var run = worker.RunAsync();
+        await held.ReachedAsync();
+        var save = Task.Run(() => world.EditScheduleAsync(s => s.LockedUntil = null), Ct);
+        await Db.WaitForWritersAsync(1, save);
+        held.Release();
+
+        await Task.WhenAll(run, save);
         Assert.Single(await world.DigestsAsync());
     }
 

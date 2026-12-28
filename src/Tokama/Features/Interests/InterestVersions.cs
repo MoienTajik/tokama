@@ -35,8 +35,7 @@ internal static class InterestVersions
         string? answered = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Two saves take turns, so the second one sees what the first one stored.
-        await AccountLock.TakeAsync(db, ct);
+        // Read in the transaction: of two saves the second one sees what the first one stored.
         var current = await LatestAsync(db, ct) is [var newest, ..] ? newest : null;
         if (string.Equals(current?.Text, text, StringComparison.Ordinal))
         {

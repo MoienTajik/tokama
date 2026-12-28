@@ -38,7 +38,8 @@ internal sealed class WaitingWriters : DbCommandInterceptor, IDbTransactionInter
 
     // A start that fails raises no event, so its entry stays: it no longer counts once its connection is closed.
     private static bool Waits((DbConnection Connection, long At) one) =>
-        one.Connection.State == ConnectionState.Open && TimeProvider.System.GetElapsedTime(one.At) > _waits;
+        one.Connection.State == ConnectionState.Open && !HeldStatement.Holds(one.Connection)
+            && TimeProvider.System.GetElapsedTime(one.At) > _waits;
 
     private void Begin(Guid id, DbConnection connection) => _underWay[id] = (connection, TimeProvider.System.GetTimestamp());
 

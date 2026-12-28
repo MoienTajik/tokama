@@ -49,7 +49,6 @@ public sealed class TokamaWebFactory : WebApplicationFactory<Tokama.Web.Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("ConnectionStrings:Tokama", _connectionString);
         builder.UseSetting("Shared:DataFolder", TestDataFolder.For(_connectionString));
         foreach (var (key, value) in _settings ?? new Dictionary<string, string?>())
         {

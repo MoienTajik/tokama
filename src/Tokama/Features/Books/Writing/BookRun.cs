@@ -129,7 +129,7 @@ internal sealed class BookRun(
     private async Task<(long Id, bool Allowed)?> StartAsync(Book book, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (await Mine.ExecuteUpdateAsync(u => u.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct) == 0)
+        if (!await Mine.AnyAsync(ct))
         {
             return null;
         }
@@ -442,7 +442,7 @@ internal sealed class BookRun(
         await store.ExcludePicksOfSavesAsync(Ids(BookPieceKind.Save), CancellationToken.None);
         await store.ExcludePicksOfTheSameAddressAsync(Ids(BookPieceKind.Pick), CancellationToken.None);
 
-        // In the transaction that makes the book ready, and after its lock on book_settings: one send, or none.
+        // In the transaction that makes the book ready, so with the write lock held: one send, or none.
         await kindle.AddAutomaticAsync(id, CancellationToken.None);
         long[] Ids(BookPieceKind kind) => [.. used.Values.Where(s => s.Kind == kind).Select(s => s.SourceId)];
     }

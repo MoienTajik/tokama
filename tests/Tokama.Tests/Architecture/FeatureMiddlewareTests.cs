@@ -131,10 +131,6 @@ public sealed class FeatureMiddlewareTests
     private static IServiceCollection Services(IFeature[] features)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Tokama"] = "Host=localhost;Database=placeholder;Username=placeholder;Password=placeholder",
-        });
         builder.AddTokamaWeb(features);
         return builder.Services;
     }
@@ -166,10 +162,6 @@ public sealed class FeatureMiddlewareTests
     private static string[] StartupFilters(params IFeature[] features)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Tokama"] = "Host=localhost;Database=placeholder;Username=placeholder;Password=placeholder",
-        });
         builder.AddTokamaWeb(features);
         return [.. builder.Services
             .Where(d => d.ServiceType == typeof(IStartupFilter))

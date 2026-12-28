@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Scheduling;
 using Tokama.Tests.Infrastructure;
@@ -102,7 +101,6 @@ public sealed class SetupTests(PostgresFixture postgres)
         Task<HttpResponseMessage>[] posts;
         await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
-            await AccountLock.TakeAsync(holder, Ct);
 
             posts = [Post(one, onePage, "the first password"), Post(two, twoPage, "the second password")];
             await db.WaitForWritersAsync(2);

@@ -116,6 +116,8 @@ encrypt the backup.** Whoever backs up the whole data folder puts both side by s
 Without `keys/` you lose little: you enter the AI key and the mail password again, and you sign in again on each
 browser. Everything else is in the database.
 
+How to put a copy back, and how to move to a new machine: [Backups and putting a copy back](backup.md).
+
 ## Update
 
 In the source folder, get the new source and build it under a new number:
@@ -134,8 +136,8 @@ Before an update changes the database, Tokama copies it to `backups` in the data
 
 - **Tokama did not start, and the log says that nothing was changed:** put the version you had back into the image line
   and run `docker compose up -d`. You need no copy.
-- **It started, and the new version is bad:** keep the copy. The command that puts a copy back is not in this version
-  yet.
+- **It started, and the new version is bad:** [put the copy from before the update
+  back](backup.md#after-an-update-that-went-wrong).
 
 ## Check where an image comes from
 
