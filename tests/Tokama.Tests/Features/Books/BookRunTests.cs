@@ -856,16 +856,21 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_run_that_crashes_logs_no_title_and_no_text()
     {
         await ReaderAsync();
-        // The database refuses the sources, whose rows hold titles: nothing that is logged about it may hold one.
-        var refuse = new DbFault("book_sources", () => DbFaults.Refused());
+        // The database refuses the sources, and what it says holds a title: nothing the app logs about it may.
+        var refuse = new DbFault("book_sources", () => DbFaults.Refused("canary one"));
         using var harness = DigestHarness.Create(
             Db, Whole(), services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(refuse)));
 
         await RunAsync(harness);
 
         Assert.True(refuse.Happened);
-        Assert.Contains(harness.Logs.Lines, m => m.Contains("crashed", StringComparison.Ordinal));
-        Assert.DoesNotContain(harness.Logs.Lines, m => m.Contains("canary", StringComparison.Ordinal));
+        // EF Core logs the message of the error it is handed, which here is the made one, so its lines don't count.
+        var own = harness.Logs.Lines.Zip(harness.Logs.Categories)
+            .Where(entry => !entry.Second.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal))
+            .Select(entry => entry.First)
+            .ToList();
+        Assert.Contains(own, m => m.Contains("crashed", StringComparison.Ordinal));
+        Assert.DoesNotContain(own, m => m.Contains("canary", StringComparison.Ordinal));
         Assert.Empty(await SourcesAsync());
     }
 

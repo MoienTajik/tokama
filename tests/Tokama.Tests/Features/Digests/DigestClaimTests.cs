@@ -1,7 +1,9 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Digests;
 using Tokama.Features.Digests.Run;
@@ -159,14 +161,14 @@ public sealed class DigestClaimTests(PostgresFixture postgres) : DigestTestBase(
     public async Task A_paid_result_survives_a_connection_that_died_during_the_call()
     {
         var world = await WorldAsync();
-        // The connection is gone for the first write of the digest after the call, as after a restart of the database.
-        var called = false;
-        var gone = new DbFault("digests", () => DbFaults.Transient()) { Only = _ => Volatile.Read(ref called) };
+        // The connection is gone for the first command after the call, a read or a write, as after a restart of the
+        // database.
+        var gone = new ConnectionGone();
         var answer = Answer(Json(Pick("1"), Pick("2"))) with
         {
             Before = () =>
             {
-                Volatile.Write(ref called, true);
+                gone.Arm();
                 return Task.CompletedTask;
             },
         };
@@ -180,8 +182,48 @@ public sealed class DigestClaimTests(PostgresFixture postgres) : DigestTestBase(
         Assert.Equal((DigestStatus.Ok, null), (digest.Status, digest.ErrorKind));
         Assert.Equal(2, (await world.PicksAsync(digest.Id)).Count);
         Assert.Single(harness.Handler.Requests);
-        // That write is the usage, and the run does not depend on it.
+        // That command is the write of the usage, and the run does not depend on it.
         Assert.Contains(harness.Logs.Lines, line => line.Contains("usage not saved", StringComparison.Ordinal));
+    }
+
+    /// <summary>Once armed, the next command fails, whatever it is, and only that one.</summary>
+    private sealed class ConnectionGone : DbCommandInterceptor
+    {
+        private int _armed;
+
+        public bool Happened { get; private set; }
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfArmed();
+            return new(result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfArmed();
+            return new(result);
+        }
+
+        public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken = default)
+        {
+            ThrowIfArmed();
+            return new(result);
+        }
+
+        private void ThrowIfArmed()
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Happened = true;
+                throw DbFaults.Transient();
+            }
+        }
     }
 
     [Fact]
