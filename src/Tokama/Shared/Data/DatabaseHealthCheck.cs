@@ -18,6 +18,7 @@ internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, TimeProvi
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private (long AskedAt, bool Up)? _last;
+    private Task? _read; // the newest read, also one that was given up
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -46,10 +47,18 @@ internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, TimeProvi
     // WaitAsync, because not every step stops when the token does.
     private async Task<bool> AskAsync()
     {
+        // A call that blocks cannot be stopped, and it keeps its thread. While one is still out, the database is down
+        // and no other is sent after it, or a disk that hangs would hold one more thread with each question.
+        if (_read is { IsCompleted: false })
+        {
+            return false;
+        }
+
         using var limit = new CancellationTokenSource(_limit);
         try
         {
-            await Task.Run(() => ReadAccountAsync(limit.Token), limit.Token).WaitAsync(limit.Token);
+            _read = Task.Run(() => ReadAccountAsync(limit.Token), limit.Token);
+            await _read.WaitAsync(limit.Token);
             return true;
         }
         catch (Exception)
