@@ -237,10 +237,13 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.False(File.Exists(Live + "-wal") || File.Exists(Live + "-shm"));
     }
 
-    // A file from outside is written to once. Tokama has no trigger and no view, so a file with one is refused.
+    // A file from outside is written to once. Tokama has tables and indexes only, so anything else is refused.
     [Theory]
     [InlineData("CREATE TRIGGER planted AFTER UPDATE ON account BEGIN DELETE FROM feeds; END")]
     [InlineData("CREATE VIEW planted AS SELECT 1")]
+    // SQLite runs this one too, whatever its type column says.
+    [InlineData("CREATE TRIGGER planted AFTER UPDATE ON account BEGIN DELETE FROM feeds; END; "
+        + "PRAGMA writable_schema = ON; UPDATE sqlite_master SET type = 'TRIGGER' WHERE name = 'planted'")]
     public async Task A_file_with_a_trigger_or_a_view_is_refused(string planted)
     {
         var path = Path.Combine(Backups, Night(20));
@@ -252,6 +255,25 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal(_notADatabase, refused.Message);
         Assert.Equal(before, await File.ReadAllBytesAsync(Live, Ct));
+    }
+
+    // A foreign key is part of its table, so such a file is taken: the new stamp must not travel along it.
+    [Fact]
+    public async Task A_foreign_key_in_a_copy_does_not_carry_the_new_stamp_to_an_extension()
+    {
+        var name = Night(20);
+        var path = Path.Combine(Backups, name);
+        await ExecuteAsync(path, """
+            DROP TABLE extension_tokens;
+            CREATE UNIQUE INDEX planted ON account (session_stamp);
+            CREATE TABLE extension_tokens (session_stamp TEXT REFERENCES account (session_stamp) ON UPDATE CASCADE);
+            INSERT INTO extension_tokens SELECT session_stamp FROM account;
+            """);
+
+        Restore().Restore(name, NoInput);
+
+        Assert.Equal(1L, await ScalarAsync(Live, "SELECT count(*) FROM extension_tokens"));
+        Assert.Equal(0L, await ScalarAsync(Live, "SELECT count(*) FROM extension_tokens t JOIN account a ON a.session_stamp = t.session_stamp"));
     }
 
     [Fact]

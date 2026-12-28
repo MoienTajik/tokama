@@ -246,7 +246,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
 
     /// <summary>
     /// A copy brings back the sessions and extension codes of its day, also those that were signed out since. A new stamp
-    /// ends them all; the password stays. <see cref="Check"/> has refused a file with anything that would run on the write.
+    /// ends them all; the password stays.
     /// </summary>
     /// <returns>False when the copy has no password, and so no sessions.</returns>
     private static bool NewSessionStamp(string path)
@@ -254,6 +254,16 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         bool changed;
         using (var copy = Open(path, SqliteOpenMode.ReadWrite))
         {
+            // The file may be from anywhere, and nothing in it may act on this write. Two barriers, and both stay:
+            // Check keeps out a trigger, which these settings would only silence and leave in the database, and these
+            // settings stop a foreign key with ON UPDATE, which is part of a table and so passes Check.
+            SQLitePCL.raw.sqlite3_db_config(copy.Handle, SQLitePCL.raw.SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, out _);
+            using (var foreignKeys = copy.CreateCommand())
+            {
+                foreignKeys.CommandText = "PRAGMA foreign_keys = OFF"; // does nothing inside a transaction
+                foreignKeys.ExecuteNonQuery();
+            }
+
             using var command = copy.CreateCommand();
             command.CommandText = "UPDATE account SET session_stamp = $stamp WHERE session_stamp IS NOT NULL";
             command.Parameters.AddWithValue("$stamp", SessionStamp.New());
@@ -399,8 +409,9 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             if (Scalar(copy, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size") == new FileInfo(path).Length
                 && Value(copy, "PRAGMA integrity_check(1)") is "ok"
                 && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") == 1
-                // Tokama has neither, and a file from outside could run its own SQL through one.
-                && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')") == 0)
+                // Only what Tokama has, by the statement that makes it: the type column is whatever the file says.
+                && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE sql IS NOT NULL AND sql NOT LIKE 'CREATE TABLE %' "
+                    + "AND sql NOT LIKE 'CREATE INDEX %' AND sql NOT LIKE 'CREATE UNIQUE INDEX %'") == 0)
             {
                 return;
             }
