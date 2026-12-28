@@ -203,6 +203,7 @@ public sealed partial class DatabaseFile(
             Step.Update => $"The update of the database failed. {_goBack}",
             Step.Create when full => "The disk is full, so no database was made. Free some space and start again.",
             Step.Create => "The database could not be made. Check the data folder.",
+            _ when full => "The disk is full. Free some space and start again.",
             _ when e is SqliteException sqlite => Unreadable(sqlite),
             _ when e is IOException io && DataFolderLock.IsHeld(io) => _inUse,
             _ => _files,

@@ -3,7 +3,6 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Tokama.Features.Tags;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Feeds.FeedsHarness;
@@ -216,7 +215,6 @@ public sealed class TagPageTests(TestDb db) : IClassFixture<TestDb>
         await using (var holder = db.NewContext())
         await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
-            await AccountLock.TakeAsync(holder, Ct);
             adds = [PostAsync(first, "add", ("feed", Url("new-1"))), PostAsync(second, "add", ("feed", Url("new-2")))];
             await db.WaitForWritersAsync(2, Task.WhenAny(adds));
 

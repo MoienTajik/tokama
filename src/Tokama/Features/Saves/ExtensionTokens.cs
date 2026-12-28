@@ -42,8 +42,7 @@ public sealed class ExtensionTokens(TokamaDbContext db, IOptions<SavesOptions> o
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // Locked, so that two requests cannot both count below the limit, and the stamp cannot change meanwhile.
-        await AccountLock.TakeAsync(db, ct);
+        // In the transaction, so that two requests cannot both count below the limit, and the stamp cannot change meanwhile.
         var current = await db.Accounts.Select(a => a.SessionStamp).SingleAsync(ct);
         if (!SessionStamp.Matches(current, stamp))
         {

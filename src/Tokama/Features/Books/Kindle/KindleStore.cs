@@ -21,8 +21,8 @@ public enum KindleAsk
 public sealed record KindleLine(BookSendStatus Status, DateTimeOffset? SentAt);
 
 /// <summary>
-/// The Kindle address and the rows of <c>book_sends</c>. Each write locks the
-/// <c>book_settings</c> row first, so a send is never written after the reader has stopped sending.
+/// The Kindle address and the rows of <c>book_sends</c>. Each write reads
+/// <c>book_settings</c> in its own transaction, so a send is never written after the reader has stopped sending.
 /// </summary>
 public sealed class KindleStore(TokamaDbContext db, TimeProvider time)
 {
@@ -56,10 +56,8 @@ public sealed class KindleStore(TokamaDbContext db, TimeProvider time)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // One press at a time, so the count below holds.
-        var row = db.BookSettings;
-        await row.ExecuteUpdateAsync(set => set.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct);
-        if (await row.AsNoTracking().SingleOrDefaultAsync(ct) is not { Enabled: true, KindleAddress: { } to } || !await db.MailAccounts.AnyAsync(ct))
+        // The transaction lets one press in at a time, so the count below holds.
+        if (await db.BookSettings.AsNoTracking().SingleOrDefaultAsync(ct) is not { Enabled: true, KindleAddress: { } to } || !await db.MailAccounts.AnyAsync(ct))
         {
             return KindleAsk.Nothing;
         }

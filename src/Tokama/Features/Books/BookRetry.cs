@@ -28,10 +28,8 @@ public sealed class BookRetry(TokamaDbContext db, BookPieces pieces, TimeProvide
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // The row lock: of two presses at once, the second sees the book as being written and counts nothing.
-        var row = db.BookSettings;
-        await row.ExecuteUpdateAsync(set => set.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct);
-        var settings = await row.SingleOrDefaultAsync(ct);
+        // Read in the transaction: of two presses at once, the second sees the book as being written and counts nothing.
+        var settings = await db.BookSettings.SingleOrDefaultAsync(ct);
         var book = await db.Books.OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
         if (settings is not { Enabled: true } || book is not { Status: BookStatus.Failed, Problem: not (BookStore.Stopped or BookStore.TooFew) }
             || book.BookDate != settings.LastBookDay || AtLimit(settings, now)
