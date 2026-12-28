@@ -98,6 +98,24 @@ sudo chown 1654:1654 data
 Then in `compose.yaml`, change `data:/data` to `./data:/data`. Do this before the first start: Tokama does not move
 data from the volume to the folder.
 
+## Backups
+
+Every night Tokama copies the database to `backups/` in the data folder, and keeps the last seven copies. These copies
+lie on the same disk as Tokama. Against a broken disk you need a copy somewhere else. This takes the copies to the
+folder you are in:
+
+```sh
+docker cp "$(docker compose ps -aq tokama)":/data/backups ./tokama-backups
+```
+
+A copy holds everything in readable form: your feeds, interests, saved pages and digests. Only your AI key and your
+mail password are encrypted in it, and your password and the codes of the browser extension are stored as hashes.
+The keys that open the encrypted ones are in `keys/`, also in the data folder. **Keep `keys/` apart from the copies, or
+encrypt the backup.** Whoever backs up the whole data folder puts both side by side.
+
+Without `keys/` you lose little: you enter the AI key and the mail password again, and you sign in again on each
+browser. Everything else is in the database.
+
 ## Update
 
 In the source folder, get the new source and build it under a new number:
