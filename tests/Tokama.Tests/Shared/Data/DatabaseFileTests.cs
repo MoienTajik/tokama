@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Tokama.Shared.Data;
 using Tokama.Shared.Versioning;
+using Tokama.Tests.Infrastructure;
 using Tokama.Tests.Shared.Ai;
 
 #pragma warning disable CA2100 // The SQL of these tests is written here.
@@ -400,6 +401,8 @@ public sealed class DatabaseFileTests : IDisposable
             _time,
             _loggers.CreateLogger<DatabaseFile>());
 
+        // On Linux it is SQLite that meets the lock, on a Mac the file system before it.
+        using var expected = NoLockedDatabase.Expected();
         var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.PrepareAsync(Ct));
 
         Assert.Equal(_inUse, e.Message);

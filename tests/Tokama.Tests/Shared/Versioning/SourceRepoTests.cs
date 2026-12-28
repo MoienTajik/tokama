@@ -18,6 +18,22 @@ public sealed class SourceRepoTests
             SourceRepo.ExtensionZipUrl(version));
     }
 
+    // Both name the repo and can't ask SourceRepo: a changed address must reach them too.
+    [Fact]
+    public void The_compose_file_and_the_image_name_the_same_repo()
+    {
+        var root = ArchitectureTests.FindRepositoryRoot();
+
+        Assert.Contains(
+            $"\n    image: ghcr.io/{SourceRepo.Path.ToLowerInvariant()}:latest\n",
+            File.ReadAllText(Path.Combine(root, "compose.yaml")),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            $"org.opencontainers.image.source=\"{SourceRepo.Url}\"",
+            File.ReadAllText(Path.Combine(root, "src", "Tokama.Web", "Dockerfile")),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public void No_other_source_file_names_github()
     {

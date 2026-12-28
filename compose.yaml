@@ -1,0 +1,25 @@
+# Tokama. Start: docker compose up -d
+# Then open http://localhost:8080 and choose your password at once. Until you do, anyone who can
+# open the page can choose it. The same is true after a password reset.
+# Guide: https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md
+name: tokama
+
+services:
+  tokama:
+    image: ghcr.io/mojtabatajik/tokama:latest
+    ports:
+      # Open to your whole network, over http. On a server that the internet can reach, write
+      # "127.0.0.1:8080:8080" before the first start and put https in front (see the guide).
+      # Docker opens this port past ufw.
+      - "8080:8080"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    # Time to close the database cleanly.
+    stop_grace_period: 45s
+    # Docker's own format, which limits the size of the log.
+    logging:
+      driver: local
+
+volumes:
+  data:

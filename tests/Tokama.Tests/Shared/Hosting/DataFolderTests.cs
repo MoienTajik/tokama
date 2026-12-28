@@ -75,7 +75,9 @@ public sealed class DataFolderTests(TestDb db) : IClassFixture<TestDb>
                 case "open to others":
                     Directory.CreateDirectory(Path.Combine(root, "keys"), _ownerFolder);
                     File.SetUnixFileMode(Path.Combine(root, "keys"), _ownerFolder | UnixFileMode.OtherRead);
-                    expected = "The keys folder in Tokama's data folder is open to other users. Set its mode to 0700.";
+                    expected = "The keys folder in Tokama's data folder is open to other users. Make it private: chmod 700 on "
+                        + "that folder. If the disk doesn't keep such rights, as a network share or a Windows folder doesn't, use a "
+                        + "Docker volume instead.";
                     break;
                 default:
                     root = Path.Combine(AppContext.BaseDirectory, Path.GetFileName(root));
