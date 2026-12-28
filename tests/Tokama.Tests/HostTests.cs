@@ -130,7 +130,7 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal(2, exitCode);
         Assert.Equal("", output);
-        Assert.Equal("Unknown command. Usage: tokama [reset-password]", error.TrimEnd());
+        Assert.Equal("Unknown command. Usage: tokama [reset-password | restore [<name> | -]]", error.TrimEnd());
     }
 
     [Theory]
@@ -141,7 +141,7 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
         var (exitCode, output, error) = await RunProgramAsync(db.ConnectionString, word);
 
         Assert.Equal("", error);
-        Assert.Equal("Usage: tokama [reset-password]", output.TrimEnd());
+        Assert.Equal("Usage: tokama [reset-password | restore [<name> | -]]", output.TrimEnd());
         Assert.Equal(0, exitCode);
     }
 

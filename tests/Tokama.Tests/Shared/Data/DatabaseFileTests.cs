@@ -203,6 +203,40 @@ public sealed class DatabaseFileTests : IDisposable
         Assert.Equal(["tokama.db-wal"], Names());
     }
 
+    // A journal of the database that was there would be written into a new one of the same name.
+    [Fact]
+    public async Task A_missing_database_with_a_journal_left_stops_the_start_and_keeps_the_journal()
+    {
+        await File_().PrepareAsync(Ct);
+        await KilledWrite.LeaveAsync(Live, "UPDATE feeds SET name = 'half';");
+        File.Delete(Live);
+        var journal = await File.ReadAllBytesAsync(Live + "-journal", Ct);
+
+        var refused = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
+
+        Assert.Equal($"tokama.db is missing but tokama.db-journal is there. {_restore}", refused.Message);
+        Assert.False(File.Exists(Live));
+        Assert.Equal(journal, await File.ReadAllBytesAsync(Live + "-journal", Ct));
+    }
+
+    [Fact]
+    public async Task An_update_first_rolls_back_a_write_that_was_killed()
+    {
+        await File_().PrepareAsync(Ct);
+        await KilledWrite.LeaveAsync(Live, "UPDATE feeds SET name = 'half';");
+
+        var copy = await File_(typeof(SmallContext.Good), "1.5.1").PrepareAsync(Ct);
+
+        foreach (var file in new[] { Live, Path.Combine(_root, "backups", copy!) })
+        {
+            Assert.Equal("ok", await ScalarAsync("PRAGMA integrity_check", file));
+            Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM sqlite_master WHERE name = 'half'", file));
+            Assert.Equal("a", await ScalarAsync("SELECT name FROM feeds", file));
+        }
+
+        Assert.False(File.Exists(Live + "-journal"));
+    }
+
     [Theory]
     [InlineData("'1.4.2'", "1.4.2")]
     [InlineData("'../../x'", "unknown")]
