@@ -182,7 +182,6 @@ public static class TestHosts
     private static Dictionary<string, string?> Settings(string connectionString, IReadOnlyDictionary<string, string?>? settings)
     {
         var all = new Dictionary<string, string?>();
-        all["ConnectionStrings:Tokama"] = connectionString;
         all["Shared:DataFolder"] = TestDataFolder.For(connectionString);
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {

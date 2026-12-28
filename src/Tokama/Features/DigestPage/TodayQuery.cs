@@ -228,8 +228,8 @@ internal static class TodayQuery
     /// <summary>What the model saw and did not pick, best first. Null when there is nothing.</summary>
     private static async Task<NotPickedList?> NotPickedAsync(TokamaDbContext db, long digestId, CancellationToken ct)
     {
-        // Postgres puts nulls first in a descending order, hence the first key. Newest first is first_seen_at, then
-        // the lowest id (a fetch inserts a fetch's entries newest first).
+        // What has no score comes last. Newest first is first_seen_at, then the lowest id (a fetch inserts a fetch's
+        // entries newest first).
         var rows = await (
             from sent in db.DigestItems
             join item in db.Items on sent.ItemId equals item.Id

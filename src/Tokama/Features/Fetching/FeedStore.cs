@@ -44,14 +44,14 @@ internal sealed class FeedStore(IDbContextFactory<TokamaDbContext> contexts, IOp
         await using var db = await contexts.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // An update that changes nothing: it checks the lease and holds the row until the transaction ends.
+        // Read in the transaction, so the lease cannot change before the commit.
         var mine = db.Feeds.Where(f => f.Id == row.Id && f.LockedUntil == lease);
-        if (await mine.ExecuteUpdateAsync(set => set.SetProperty(f => f.LockedUntil, f => f.LockedUntil), ct) == 0)
+        if (await mine.Select(f => (int?)f.ConsecutiveErrors).SingleOrDefaultAsync(ct) is not { } before)
         {
             return new SaveOutcome(SaveKind.Discarded);
         }
 
-        var errors = 1 + await mine.Select(f => f.ConsecutiveErrors).SingleAsync(ct);
+        var errors = 1 + before;
         var outcome = result.Kind switch
         {
             FetchKind.Gone => await MarkGoneAsync(mine, result, errors, ErrorKinds.Gone, ct),

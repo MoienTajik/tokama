@@ -303,6 +303,84 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     }
 
     [Fact]
+    public async Task Two_presses_of_try_again_at_once_count_and_ask_once()
+    {
+        var reader = await ReaderAsync();
+        using var harness = DigestHarness.Create(Db, [DigestHarness.Answer("no json")]);
+        await RunAsync(harness);
+        var held = new HeldStatement(sql => sql.Contains("FROM books", StringComparison.Ordinal));
+
+        async Task<bool> PressAsync()
+        {
+            await using var context = Db.NewContext(held);
+            return await new BookRetry(context, new BookPieces(context), harness.Clock).AskAsync(Ct);
+        }
+
+        held.Armed = true;
+        var first = PressAsync();
+        await held.ReachedAsync();
+        // On a thread of its own: SQLite waits for the writer on the thread that asks.
+        var second = Task.Run(PressAsync, Ct);
+        await Db.WaitForWritersAsync(1, second);
+        held.Release();
+
+        Assert.True(await first);
+        Assert.False(await second);
+        Assert.Single((await reader.SettingsAsync())!.AskedAt);
+    }
+
+    // The run is held after it has seen that the book is its own, and before it counts the try.
+    [Fact]
+    public async Task The_book_cannot_be_turned_off_while_a_try_is_being_counted()
+    {
+        await ReaderAsync();
+        var seen = false;
+        var held = new HeldStatement(sql =>
+        {
+            var next = seen && sql.Contains("FROM book_settings", StringComparison.Ordinal);
+            seen |= sql.Contains("EXISTS", StringComparison.Ordinal) && sql.Contains("locked_until", StringComparison.Ordinal);
+            return next;
+        });
+
+        await AssertTurnOffWaitsAsync(held, Whole());
+    }
+
+    // The run is held after it has read the reader's settings, and before it writes the next book day.
+    [Fact]
+    public async Task The_book_cannot_be_turned_off_while_the_next_day_is_being_set()
+    {
+        await ReaderAsync();
+        var held = new HeldStatement(sql => sql.StartsWith("UPDATE book_settings", StringComparison.Ordinal)
+            && sql.Contains("SET next_at", StringComparison.Ordinal) && sql.Contains("retrying", StringComparison.Ordinal));
+
+        await AssertTurnOffWaitsAsync(held, [DigestHarness.Answer("no json")]);
+    }
+
+    private async Task AssertTurnOffWaitsAsync(HeldStatement held, StubStep[] steps)
+    {
+        using var harness = DigestHarness.Create(Db, steps, services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+
+        async Task TurnOffAsync()
+        {
+            await using var context = Db.NewContext();
+            await new BookStore(context, new BookPieces(context), TimeProvider.System).TurnOffAsync(Ct);
+        }
+
+        held.Armed = true;
+        var run = RunAsync(harness);
+        await held.ReachedAsync();
+        var off = Task.Run(TurnOffAsync, Ct);
+        await Db.WaitForWritersAsync(1, off);
+        held.Release();
+
+        await Task.WhenAll(run, off);
+        await using var after = Db.NewContext();
+        var settings = await after.BookSettings.AsNoTracking().SingleAsync(Ct);
+        Assert.False(settings.Enabled);
+        Assert.Null(settings.NextAt);
+    }
+
+    [Fact]
     public async Task Too_few_pieces_are_skipped_without_a_call()
     {
         var reader = await ReaderAsync();
@@ -1168,7 +1246,12 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     {
         var reader = await ReaderAsync();
         DateTimeOffset[] earlier = [Now.AddHours(-25), .. Enumerable.Range(1, starts).Select(i => Now.AddHours(-i))];
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET run_starts = {earlier}");
+        await using (var context = Db.NewContext())
+        {
+            var startedEarlier = earlier.ToList();
+            await context.BookSettings.ExecuteUpdateAsync(u => u.SetProperty(s => s.RunStarts, startedEarlier), Ct);
+        }
+
         using var harness = DigestHarness.Create(Db, Whole());
 
         await RunAsync(harness);

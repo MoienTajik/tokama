@@ -3,7 +3,6 @@ using AngleSharp.Html.Parser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using Tokama.Features.Interests;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
 using Tokama.Tests.Infrastructure;
@@ -364,7 +363,6 @@ public sealed class TuneTopicTests(TestDb db, BrowserFixture browser) : IClassFi
         var offered = await TodayAsync(client);
         await using var gate = db.NewContext();
         await using var transaction = await gate.Database.BeginTransactionAsync(Ct);
-        await AccountLock.TakeAsync(gate, Ct);
 
         var presses = Task.WhenAll(PressAsync(client, offered, _energy, "med"), PressAsync(client, offered, _energy, "med"));
         await db.WaitForWritersAsync(2, presses);

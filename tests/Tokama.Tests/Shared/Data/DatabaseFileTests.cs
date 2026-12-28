@@ -337,6 +337,19 @@ public sealed class DatabaseFileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disk_that_is_full_when_the_file_is_read_is_named()
+    {
+        await File_().PrepareAsync(Ct);
+        var file = new DatabaseFile(
+            _root, _ => throw new SqliteException("no space", 13), AppVersion.Parse("1.5.0")!, _time,
+            _loggers.CreateLogger<DatabaseFile>());
+
+        var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.StateAsync(Ct));
+
+        Assert.Equal("The disk is full. Free some space and start again.", e.Message);
+    }
+
+    [Fact]
     public async Task A_disk_that_fills_while_the_database_is_made_is_named()
     {
         var e = await Assert.ThrowsAsync<DatabaseStartException>(() => File_(typeof(SmallContext.Full)).PrepareAsync(Ct));

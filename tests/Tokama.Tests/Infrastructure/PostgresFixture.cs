@@ -14,9 +14,6 @@ namespace Tokama.Tests.Infrastructure;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    /// <summary>An unmistakable value: tests check that no message holds it.</summary>
-    public const string Password = "test-db-Zq7";
-
     private readonly string _root = Directory.CreateTempSubdirectory("tokama-tests-").FullName;
 
     private readonly NoLockedDatabase _locked = new();
