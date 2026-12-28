@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tokama.Features.Auth;
+using Tokama.Shared.Data;
 using Tokama.Tests.Features.Saves;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Auth.AuthTestKit;
@@ -30,10 +31,20 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
         return own;
     }
 
-    private static TokamaWebFactory Start(TestDb own, IPasswordHasher<Account>? hasher = null, IReadOnlyDictionary<string, string?>? settings = null) =>
-        new(own.ConnectionString, settings, TestSignIn.Cookie, Now, testServices: hasher is null
-            ? null
-            : services => services.Replace(ServiceDescriptor.Singleton(hasher)));
+    private static TokamaWebFactory Start(
+        TestDb own, IPasswordHasher<Account>? hasher = null, IReadOnlyDictionary<string, string?>? settings = null, DbFault? fault = null) =>
+        new(own.ConnectionString, settings, TestSignIn.Cookie, Now, testServices: services =>
+        {
+            if (hasher is not null)
+            {
+                services.Replace(ServiceDescriptor.Singleton(hasher));
+            }
+
+            if (fault is not null)
+            {
+                services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(fault));
+            }
+        });
 
     /// <summary>A browser that signed in with the password, so it is a known one.</summary>
     private static async Task<HttpClient> SignedInAsync(TokamaWebFactory factory)
@@ -251,23 +262,23 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
     {
         var own = await NewDbAsync();
         await using var __ = own;
-        await using var context = own.NewContext();
-        await using var factory = Start(own, settings: TestLogs.Everything);
+        var failing = false;
+        var refuse = new DbFault("account", () => DbFaults.Refused()) { Setting = "session_stamp", Stays = true, Only = _ => failing };
+        await using var factory = Start(own, settings: TestLogs.Everything, fault: refuse);
         using var browser = await SignedInAsync(factory);
         var before = await StoredAsync(own);
         var seen = new List<string> { await TextAsync(await ChangeAsync(browser, _wrong)) };
 
-        await context.Database.ExecuteSqlRawAsync(
-            "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$; "
-            + "CREATE TRIGGER refuse BEFORE UPDATE OF session_stamp ON account FOR EACH ROW EXECUTE FUNCTION refuse()", Ct);
+        failing = true;
         using (var failed = await ChangeAsync(browser))
         {
             Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
             seen.Add(await TextAsync(failed));
         }
 
+        Assert.True(refuse.Happened);
         Assert.Equal(before, await StoredAsync(own));
-        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse ON account", Ct);
+        failing = false;
 
         // In the address they are no passwords: only the form is read.
         var html = await browser.GetStringAsync("/settings/account", Ct);

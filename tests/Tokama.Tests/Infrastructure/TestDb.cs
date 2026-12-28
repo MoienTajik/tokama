@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -132,7 +131,6 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
     {
         byte[] bytes => Encoding.UTF8.GetString(bytes),
         string text => text,
-        IEnumerable list => string.Join(' ', list.Cast<object>().Select(AsText)),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
     };
 }

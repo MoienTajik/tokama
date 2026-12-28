@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tokama.Features.Auth;
+using Tokama.Shared.Data;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Auth.AuthTestKit;
 using static Tokama.Tests.Infrastructure.SignInTestClient;
@@ -27,10 +28,20 @@ public sealed class PasswordSignInTests(PostgresFixture postgres)
         return db;
     }
 
-    private static TokamaWebFactory Start(TestDb db, Hooked? hasher = null, IReadOnlyDictionary<string, string?>? settings = null) =>
-        new(db.ConnectionString, settings, TestSignIn.Cookie, Now, testServices: hasher is null
-            ? null
-            : services => services.Replace(ServiceDescriptor.Singleton<IPasswordHasher<Account>>(hasher)));
+    private static TokamaWebFactory Start(
+        TestDb db, Hooked? hasher = null, IReadOnlyDictionary<string, string?>? settings = null, DbFault? fault = null) =>
+        new(db.ConnectionString, settings, TestSignIn.Cookie, Now, testServices: services =>
+        {
+            if (hasher is not null)
+            {
+                services.Replace(ServiceDescriptor.Singleton<IPasswordHasher<Account>>(hasher));
+            }
+
+            if (fault is not null)
+            {
+                services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(fault));
+            }
+        });
 
     private static Task<HttpResponseMessage> SignInAsync(HttpClient client, string password = TestAccount.Password, string query = "") =>
         SubmitAsync(client, "/signin" + query, ("password", password));
@@ -321,7 +332,9 @@ public sealed class PasswordSignInTests(PostgresFixture postgres)
         await TestAccount.SetAsync(context, old);
         var seen = new List<string>();
         // Every level, so that what the framework writes at Trace is read too.
-        await using var app = Start(db, settings: TestLogs.Everything);
+        var failing = false;
+        var refuse = new DbFault("account", () => DbFaults.Refused()) { Setting = "password_hash", Stays = true, Only = _ => failing };
+        await using var app = Start(db, settings: TestLogs.Everything, fault: refuse);
         using var browser = app.CreateSignInClient();
 
         async Task Note(HttpResponseMessage response)
@@ -336,16 +349,12 @@ public sealed class PasswordSignInTests(PostgresFixture postgres)
         await Note(await SignInAsync(browser, wrong));
 
         // The rehash fails in the database, with both hashes in its parameters.
-        await context.Database.ExecuteSqlRawAsync(
-            """
-            CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END';
-            CREATE TRIGGER refuse BEFORE UPDATE ON account FOR EACH ROW EXECUTE FUNCTION refuse();
-            """,
-            Ct);
+        failing = true;
         var failed = await SignInAsync(browser, password);
         Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
         await Note(failed);
-        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse ON account", Ct);
+        Assert.True(refuse.Happened);
+        failing = false;
 
         await Note(await SignInAsync(browser, password));
         var hash = await context.Accounts.Select(a => a.PasswordHash).SingleAsync(Ct);

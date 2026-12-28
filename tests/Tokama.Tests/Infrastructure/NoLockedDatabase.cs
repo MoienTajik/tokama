@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Microsoft.Data.Sqlite;
@@ -44,7 +45,15 @@ public sealed class NoLockedDatabase : IDisposable
             && !error.Data.Contains(DbFaults.Made) && _seen.TryAdd(error, error))
         {
             var test = TestContext.Current.TestMethod;
-            _seenBy[test is null ? "no test" : $"{test.TestClass.TestClassName}.{test.MethodName}"] = true;
+            // Without a test (a thread of a host), the frames of our own code say where it came from.
+            _seenBy[test is null
+                ? "no test, at " + string.Join(" < ", new StackTrace().GetFrames()
+                    .Select(frame => DiagnosticMethodInfo.Create(frame))
+                    .Where(method => method?.DeclaringTypeName.StartsWith("Tokama.", StringComparison.Ordinal) == true
+                        && !method.DeclaringTypeName.Contains(nameof(NoLockedDatabase), StringComparison.Ordinal))
+                    .Select(method => $"{method!.DeclaringTypeName}.{method.Name}")
+                    .Take(5))
+                : $"{test.TestClass.TestClassName}.{test.MethodName}"] = true;
         }
     }
 }

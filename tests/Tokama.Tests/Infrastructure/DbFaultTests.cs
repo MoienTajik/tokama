@@ -82,9 +82,10 @@ public sealed class DbFaultTests(TestDb db) : IClassFixture<TestDb>
         var (_, values) = await db.EverythingStoredAsync();
 
         Assert.Contains("text-in-bytes", values);
-        Assert.Contains("text-in-a-list", values);
-        Assert.Contains("3 5", values);
-        Assert.Contains("07:45", values);
+        // A list is one value: its JSON.
+        Assert.Contains(values, value => value.Contains("text-in-a-list", StringComparison.Ordinal));
+        Assert.Contains("[3,5]", values);
+        Assert.Contains(values, value => value.Contains("07:45", StringComparison.Ordinal));
     }
 
     [Fact]
