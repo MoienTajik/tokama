@@ -50,7 +50,11 @@ public sealed class StoredTimesTests(TestDb db) : IClassFixture<TestDb>
         {
             write.BookSettings.Add(new BookSettings
             {
-                DayOfWeek = 1, LocalTime = new TimeOnly(7, 0), Minimum = 3, AskedAt = [at], RunStarts = [at],
+                DayOfWeek = 1,
+                LocalTime = new TimeOnly(7, 0),
+                Minimum = 3,
+                AskedAt = [at],
+                RunStarts = [at],
             });
             await write.SaveChangesAsync(ct);
         }
