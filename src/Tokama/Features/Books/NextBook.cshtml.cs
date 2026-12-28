@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Text;
 using Tokama.Shared.Web;
@@ -9,7 +8,7 @@ using Tokama.Shared.Web;
 namespace Tokama.Features.Books;
 
 /// <summary>What the next book will be written from, newest first. Only while the book is on.</summary>
-public sealed class NextBookModel(ICurrentUser user, BookStore store, BookPieces pieces, TimeProvider time) : PageModel
+public sealed class NextBookModel(BookStore store, BookPieces pieces, TimeProvider time) : PageModel
 {
     public string Heading { get; private set; } = "";
 
@@ -24,8 +23,7 @@ public sealed class NextBookModel(ICurrentUser user, BookStore store, BookPieces
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
-        var userId = user.UserId;
-        var row = await store.GetAsync(userId, ct);
+        var row = await store.GetAsync(ct);
         if (row is not { Enabled: true })
         {
             return LocalRedirect("/settings/book");
@@ -34,7 +32,7 @@ public sealed class NextBookModel(ICurrentUser user, BookStore store, BookPieces
         var now = time.GetUtcNow();
         var zone = await store.ZoneAsync(ct);
         var next = store.NextTime(row, zone);
-        var book = await pieces.NextAsync(userId, row.Minimum, next, now, ct);
+        var book = await pieces.NextAsync(row.Minimum, next, now, ct);
         var all = book.All;
         // The date always stands: it is the day a book can come. Whether it comes is the note's to say.
         (Heading, Note) = (BookWords.BookTime(next, zone), BookWords.Next(book, row.Minimum).Note);
@@ -72,7 +70,7 @@ public sealed class NextBookModel(ICurrentUser user, BookStore store, BookPieces
             return StatusCode(StatusCodes.Status204NoContent);
         }
 
-        return await store.TakeOutAsync(user.UserId, kind, id, ct) ? LocalRedirect("/saved/next-book") : NotFound();
+        return await store.TakeOutAsync(kind, id, ct) ? LocalRedirect("/saved/next-book") : NotFound();
     }
 }
 

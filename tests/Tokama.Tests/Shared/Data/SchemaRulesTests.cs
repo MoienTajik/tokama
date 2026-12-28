@@ -42,6 +42,35 @@ public sealed class SchemaRulesTests(TestDb db) : IClassFixture<TestDb>
         AssertUnique(ex.InnerException, "ix_picks_item_id");
     }
 
+    // The first is not committed when the second is written: the second waits, then fails on the key.
+    [Fact]
+    public async Task Two_books_of_one_day_written_at_once_leave_one()
+    {
+        static Book Of(DateOnly day) => new() { BookDate = day, DueAt = _now, CreatedAt = _now, Status = BookStatus.Writing };
+        var day = new DateOnly(2026, 12, 21);
+        await using var first = db.NewContext();
+        await using var second = db.NewContext();
+        await using var held = await first.Database.BeginTransactionAsync(Ct);
+        first.Books.Add(Of(day));
+        await first.SaveChangesAsync(Ct);
+        second.Books.Add(Of(day));
+
+        var other = second.SaveChangesAsync(Ct);
+        await using var watch = db.NewContext();
+        while (!other.IsCompleted && await watch.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
+        {
+            await Task.Delay(20, Ct);
+        }
+
+        await held.CommitAsync(Ct);
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => other);
+        AssertUnique(ex.InnerException, "ix_books_book_date");
+        await using var read = db.NewContext();
+        Assert.Equal(1, await read.Books.CountAsync(b => b.BookDate == day, Ct));
+    }
+
     [Fact]
     public async Task Picks_whose_item_was_pruned_do_not_collide()
     {

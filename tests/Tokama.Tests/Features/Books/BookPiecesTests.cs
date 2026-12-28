@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Tokama.Features.Books;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 
@@ -13,6 +14,68 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static DateTimeOffset Now => BooksSeed.Now;
+
+    // A third writer holds the row's key, so both presses find no row and both write it.
+    [Fact]
+    public async Task Two_take_outs_of_one_piece_at_once_leave_one_row()
+    {
+        var reader = await BooksSeed.CreateAsync(db);
+        var saveId = await reader.SaveAsync("the save");
+
+        var taken = await BothBehindAsync(
+            holder => holder.BookExclusions.Add(new BookExclusion { Kind = BookPieceKind.Save, SourceId = saveId }),
+            store => store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
+
+        Assert.Equal([true, true], taken);
+        Assert.Single(await reader.ExclusionsAsync());
+    }
+
+    [Fact]
+    public async Task Two_presses_of_turn_on_at_once_make_one_row()
+    {
+        var reader = await BooksSeed.CreateAsync(db);
+
+        await BothBehindAsync(
+            holder => holder.BookSettings.Add(new BookSettings { DayOfWeek = 1, Minimum = 5 }),
+            async store =>
+            {
+                await store.TurnOnAsync(Ct);
+                return true;
+            });
+
+        var row = (await reader.SettingsAsync())!;
+        Assert.Equal((true, BookStore.DefaultDay, BookStore.DefaultMinimum), (row.Enabled, row.DayOfWeek, row.Minimum));
+    }
+
+    /// <summary>Runs <paramref name="work"/> twice while a row that is not committed holds its key, then drops that row.</summary>
+    private async Task<bool[]> BothBehindAsync(Action<TokamaDbContext> hold, Func<BookStore, Task<bool>> work)
+    {
+        await using var one = db.NewContext();
+        await using var two = db.NewContext();
+        Task<bool> Run(TokamaDbContext context) => work(new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now)));
+
+        Task<bool>[] both;
+        await using (var holder = db.NewContext())
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
+        {
+            hold(holder);
+            await holder.SaveChangesAsync(Ct);
+            both = [Run(one), Run(two)];
+            await using var watch = db.NewContext();
+            var started = TimeProvider.System.GetTimestamp();
+            while (await watch.Database
+                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                       .SingleAsync(Ct) < 2)
+            {
+                Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "The two never waited.");
+                await Task.Delay(20, Ct);
+            }
+
+            await held.RollbackAsync(Ct);
+        }
+
+        return await Task.WhenAll(both);
+    }
 
     [Fact]
     public async Task A_piece_is_a_save_with_text_or_a_pick_marked_worth_it_for_28_days_that_no_book_has()
@@ -64,7 +127,7 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
         await using (var context = db.NewContext())
         {
             var store = new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now));
-            Assert.True(await store.TakeOutAsync(reader.UserId, BookPieceKind.Save, saveId, Ct));
+            Assert.True(await store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
         }
 
         Assert.Empty(await ListAsync(reader));
@@ -88,7 +151,7 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
         await using (var context = db.NewContext())
         {
             var store = new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now));
-            Assert.True(await store.TakeOutAsync(reader.UserId, BookPieceKind.Save, saveId, Ct));
+            Assert.True(await store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
         }
 
         Assert.Equal(
@@ -122,7 +185,7 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
         await using (var context = db.NewContext())
         {
             var store = new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now));
-            Assert.True(await store.TakeOutAsync(reader.UserId, BookPieceKind.Pick, first, Ct));
+            Assert.True(await store.TakeOutAsync(BookPieceKind.Pick, first, Ct));
         }
 
         Assert.Equal(["another address"], (await ListAsync(reader)).Select(p => p.Title));
@@ -172,12 +235,12 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
             $"""
             CREATE FUNCTION refuse_exclusion() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END';
             CREATE TRIGGER refuse BEFORE INSERT ON book_exclusions FOR EACH ROW
-                WHEN (NEW.user_id = {reader.UserId} AND NEW.kind = 'pick') EXECUTE FUNCTION refuse_exclusion()
+                WHEN (NEW.kind = 'pick') EXECUTE FUNCTION refuse_exclusion()
             """);
         await context.Database.ExecuteSqlRawAsync(refuse, Ct);
         var store = new BookStore(context, new BookPieces(context), new FakeTimeProvider(Now));
 
-        await Assert.ThrowsAsync<PostgresException>(() => store.TakeOutAsync(reader.UserId, BookPieceKind.Save, saveId, Ct));
+        await Assert.ThrowsAsync<PostgresException>(() => store.TakeOutAsync(BookPieceKind.Save, saveId, Ct));
 
         Assert.Empty(await reader.ExclusionsAsync());
     }
@@ -185,6 +248,6 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
     private async Task<List<BookPiece>> ListAsync(BooksSeed reader)
     {
         await using var context = db.NewContext();
-        return await new BookPieces(context).ListAsync(reader.UserId, Now, Ct);
+        return await new BookPieces(context).ListAsync(Now, Ct);
     }
 }

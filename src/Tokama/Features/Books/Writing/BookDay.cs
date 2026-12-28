@@ -9,7 +9,7 @@ internal static class BookDay
     /// <summary>The first run and the next two mornings.</summary>
     public const short MaxAttempts = 3;
 
-    /// <summary>Of one reader in 24 hours, however they are started: the last guard of what a day can cost.</summary>
+    /// <summary>In 24 hours, however they are started: the last guard of what a day can cost.</summary>
     public const int MaxStarts = 5;
 
     public const int MaxPieces = 30;

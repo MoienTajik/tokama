@@ -327,24 +327,6 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(0, today.Count("[data-saved-label]"));
     }
 
-    [Fact]
-    public async Task Deleting_the_account_row_takes_the_four_tables_rows_with_it()
-    {
-        var reader = await BooksSeed.CreateAsync(db);
-        await reader.UsedAsync(BookPieceKind.Save, 1);
-        await reader.ExcludeAsync(BookPieceKind.Pick, 2);
-        await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum) VALUES ({reader.UserId}, true, 7, '07:00', 5)");
-
-        await reader.Reader.SqlAsync($"DELETE FROM users WHERE id = {reader.UserId}");
-
-        await using var context = db.NewContext();
-        Assert.False(await context.BookSettings.AnyAsync(s => s.UserId == reader.UserId, Ct));
-        Assert.False(await context.Books.AnyAsync(b => b.UserId == reader.UserId, Ct));
-        Assert.False(await context.BookSources.AnyAsync(s => !context.Books.Any(b => b.Id == s.BookId), Ct));
-        Assert.False(await context.BookExclusions.AnyAsync(x => x.UserId == reader.UserId, Ct));
-    }
-
     /// <summary>A digest with two picks: one with its article, one whose article was pruned.</summary>
     private async Task<BooksSeed> ReaderWithDigestAsync()
     {

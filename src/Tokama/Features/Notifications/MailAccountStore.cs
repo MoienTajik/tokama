@@ -95,8 +95,8 @@ public sealed class MailAccountStore(TokamaDbContext db, ISecretProtector secret
     }
 
     /// <summary>Whether books go to a Kindle, so that disconnecting stops them too.</summary>
-    public Task<bool> BooksGoToKindleAsync(long userId, CancellationToken ct) =>
-        db.BookSettings.AnyAsync(s => s.UserId == userId && s.Enabled && s.KindleAddress != null, ct);
+    public Task<bool> BooksGoToKindleAsync(CancellationToken ct) =>
+        db.BookSettings.AnyAsync(s => s.Enabled && s.KindleAddress != null, ct);
 
     /// <summary>Whether an email that failed is still to be tried again.</summary>
     public async Task<bool> IsTryingAsync(CancellationToken ct) =>

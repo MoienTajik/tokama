@@ -52,11 +52,11 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
 
         public Task<bool> RunAsync() => InAsync<KindleRunner, bool>(r => r.RunAsync(Ct));
 
-        public Task<KindleAsk> AskAsync(long user, long? book = null) => InAsync<KindleStore, KindleAsk>(s => s.AskAsync(user, book, Ct));
+        public Task<KindleAsk> AskAsync(long? book = null) => InAsync<KindleStore, KindleAsk>(s => s.AskAsync(book, Ct));
 
-        public Task<bool> AutoAsync(long user, long book) => InAsync<KindleStore, bool>(async s =>
+        public Task<bool> AutoAsync(long book) => InAsync<KindleStore, bool>(async s =>
         {
-            await s.AddAutomaticAsync(user, book, Ct);
+            await s.AddAutomaticAsync(book, Ct);
             return true;
         });
 
@@ -77,7 +77,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
 
         var reader = await BooksSeed.CreateAsync(db);
         await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum, next_at, kindle_address) VALUES ({reader.UserId}, true, 7, {new TimeOnly(7, 0)}, 5, {BooksSeed.Now.AddDays(6)}, {address})");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum, next_at, kindle_address) VALUES (1, true, 7, {new TimeOnly(7, 0)}, 5, {BooksSeed.Now.AddDays(6)}, {address})");
         return reader;
     }
 
@@ -85,10 +85,9 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         await using var context = db.NewContext();
         // A reader has one book for each date: every further one is a week older.
-        var weeks = await context.Books.CountAsync(b => b.UserId == reader.UserId, Ct);
+        var weeks = await context.Books.CountAsync(Ct);
         var book = new Book
         {
-            UserId = reader.UserId,
             Status = BookStatus.Ready,
             BookDate = new DateOnly(2026, 12, 20).AddDays(-7 * weeks),
             DueAt = BooksSeed.Now.AddDays(-7 * weeks),
@@ -109,7 +108,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     private async Task<List<BookSend>> RowsAsync(BooksSeed reader)
     {
         await using var context = db.NewContext();
-        return await context.BookSends.AsNoTracking().Where(s => s.UserId == reader.UserId).OrderBy(s => s.Id).ToListAsync(Ct);
+        return await context.BookSends.AsNoTracking().OrderBy(s => s.Id).ToListAsync(Ct);
     }
 
     [Theory]
@@ -143,8 +142,8 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         using var h = new Harness(db);
         var reader = await ReaderAsync();
         var book = await BookAsync(reader);
-        await h.AutoAsync(reader.UserId, book);
-        await h.AutoAsync(reader.UserId, book);
+        await h.AutoAsync(book);
+        await h.AutoAsync(book);
         h.Smtp.Respond = asked => asked == "." ? _busy : null;
         Assert.True(await h.RunAsync());
         Assert.False(await h.RunAsync());
@@ -175,7 +174,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         h.Smtp.Respond = asked => asked == "." ? _busy : null;
         for (var i = 0; i < 40; i++)
         {
@@ -198,7 +197,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         await h.RunAsync();
 
         // The server took it, and the host stopped before it stored that: the row still waits, with the lease of that host.
@@ -218,7 +217,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => h.RunAsync()));
         Assert.Single(h.Smtp.Messages);
     }
@@ -228,7 +227,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         var claimed = true;
         h.Smtp.Respond = asked =>
         {
@@ -255,26 +254,24 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     [InlineData("changed while it was claimed", "stopped")]
     [InlineData("delete", "stopped")]
     [InlineData("damaged", "no_book")]
-    [InlineData("suspended", null)]
     public async Task Nothing_is_sent_after(string what, string? error)
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
         var book = await BookAsync(reader);
-        await h.AutoAsync(reader.UserId, book);
+        await h.AutoAsync(book);
         await using (var context = db.NewContext())
         {
             var store = new KindleStore(context, h.Clock);
             await (what switch
             {
                 "disconnect" => reader.Reader.SqlAsync($"DELETE FROM mail_account"),
-                "stop" => store.SetAddressAsync(reader.UserId, null, Ct),
-                "change" => store.SetAddressAsync(reader.UserId, "other@kindle.com", Ct),
-                "off" => new BookStore(context, new BookPieces(context), h.Clock).TurnOffAsync(reader.UserId, Ct),
-                "changed while it was claimed" => reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = 'other@kindle.com' WHERE user_id = {reader.UserId}"),
+                "stop" => store.SetAddressAsync(null, Ct),
+                "change" => store.SetAddressAsync("other@kindle.com", Ct),
+                "off" => new BookStore(context, new BookPieces(context), h.Clock).TurnOffAsync(Ct),
+                "changed while it was claimed" => reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = 'other@kindle.com'"),
                 "delete" => reader.Reader.SqlAsync($"DELETE FROM books WHERE id = {book}"),
-                "damaged" => reader.Reader.SqlAsync($"UPDATE books SET content = '[]' WHERE id = {book}"),
-                _ => (Task)reader.Reader.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {reader.UserId}"),
+                _ => (Task)reader.Reader.SqlAsync($"UPDATE books SET content = '[]' WHERE id = {book}"),
             });
         }
 
@@ -298,7 +295,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         using var h = new Harness(db);
         var reader = await ReaderAsync();
         long[] books = [await BookAsync(reader), await BookAsync(reader), await BookAsync(reader), await BookAsync(reader), await BookAsync(reader)];
-        var asked = await Task.WhenAll(books.Select(b => h.AskAsync(reader.UserId, b)));
+        var asked = await Task.WhenAll(books.Select(b => h.AskAsync(b)));
         Assert.Equal((3, 2), (asked.Count(a => a == KindleAsk.Waiting), asked.Count(a => a == KindleAsk.Limit)));
         await h.RunAsync();
         foreach (var gone in books[..4])
@@ -306,11 +303,11 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
             await reader.Reader.SqlAsync($"DELETE FROM books WHERE id = {gone}");
         }
 
-        Assert.Equal(KindleAsk.Limit, await h.AskAsync(reader.UserId));
+        Assert.Equal(KindleAsk.Limit, await h.AskAsync());
         Assert.Equal(3, h.Smtp.Messages.Count);
         h.Clock.Advance(TimeSpan.FromHours(24));
-        Assert.Equal(KindleAsk.Waiting, await h.AskAsync(reader.UserId));
-        Assert.Equal(KindleAsk.Waiting, await h.AskAsync(reader.UserId));
+        Assert.Equal(KindleAsk.Waiting, await h.AskAsync());
+        Assert.Equal(KindleAsk.Waiting, await h.AskAsync());
         Assert.Equal(4, (await RowsAsync(reader)).Count);
     }
 
@@ -322,7 +319,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         h.Smtp.Respond = asked =>
         {
             if (asked != ".")
@@ -331,7 +328,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
             }
 
             using var context = db.NewContext();
-            new KindleStore(context, h.Clock).SetAddressAsync(reader.UserId, null, Ct).GetAwaiter().GetResult();
+            new KindleStore(context, h.Clock).SetAddressAsync(null, Ct).GetAwaiter().GetResult();
             return answer;
         };
         await h.RunAsync();
@@ -344,7 +341,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
+        await h.AutoAsync(await BookAsync(reader));
         h.Smtp.Respond = asked =>
         {
             if (asked != ".")
@@ -374,12 +371,12 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     {
         using var h = new Harness(db);
         var reader = await ReaderAsync(null);
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
-        Assert.Equal(KindleAsk.Nothing, await h.AskAsync(reader.UserId));
+        await h.AutoAsync(await BookAsync(reader));
+        Assert.Equal(KindleAsk.Nothing, await h.AskAsync());
         await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = {_to}");
         await reader.Reader.SqlAsync($"DELETE FROM mail_account");
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
-        Assert.Equal(KindleAsk.Nothing, await h.AskAsync(reader.UserId));
+        await h.AutoAsync(await BookAsync(reader));
+        Assert.Equal(KindleAsk.Nothing, await h.AskAsync());
         Assert.Empty(await RowsAsync(reader));
     }
 
@@ -488,11 +485,11 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
     public async Task With_the_book_off_the_saved_address_can_be_removed_also_without_a_mail_account()
     {
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET enabled = false, next_at = NULL WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET enabled = false, next_at = NULL");
         const string line = "Your Kindle address, name_1@kindle.com, is still saved.";
         foreach (var connected in new[] { true, false })
         {
-            await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = {_to} WHERE user_id = {reader.UserId}");
+            await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = {_to}");
             await TestMail.ConnectAsync(db);
             if (!connected)
             {
@@ -543,16 +540,5 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(["Set up email first"], page.Texts("#kindle .button"));
         Assert.Equal(0, page.Count("#kindle form"));
         Assert.DoesNotContain("kindle.com", page.Text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Deleting_the_user_deletes_everything()
-    {
-        using var h = new Harness(db);
-        var reader = await ReaderAsync();
-        await h.AutoAsync(reader.UserId, await BookAsync(reader));
-        await h.AskAsync(reader.UserId, await BookAsync(reader));
-        await reader.Reader.SqlAsync($"DELETE FROM users WHERE id = {reader.UserId}");
-        Assert.Empty(await RowsAsync(reader));
     }
 }

@@ -23,17 +23,16 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
     {
         var reader = await BooksSeed.CreateAsync(Db);
         await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum, next_at, kindle_address) VALUES ({reader.UserId}, {on}, 7, {new TimeOnly(7, 0)}, 5, {NotificationHarness.Now.AddDays(6)}, {address})");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum, next_at, kindle_address) VALUES (1, {on}, 7, {new TimeOnly(7, 0)}, 5, {NotificationHarness.Now.AddDays(6)}, {address})");
         return (reader, await BookAsync(reader, title, readyAt ?? _ready));
     }
 
     private async Task<long> BookAsync(BooksSeed reader, string title, DateTimeOffset readyAt, BookStatus status = BookStatus.Ready)
     {
         await using var context = Db.NewContext();
-        var weeks = await context.Books.CountAsync(b => b.UserId == reader.UserId, Ct);
+        var weeks = await context.Books.CountAsync(Ct);
         var book = new Book
         {
-            UserId = reader.UserId,
             Status = status,
             BookDate = new DateOnly(2026, 12, 20).AddDays(-7 * weeks),
             DueAt = readyAt,
@@ -48,7 +47,7 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
     }
 
     private static Task SendRowAsync(BooksSeed reader, long book, string status) => reader.Reader.SqlAsync(
-        $"INSERT INTO book_sends (user_id, book_id, kind, status, attempts, next_attempt_at, created_at) VALUES ({reader.UserId}, {book}, 'book', {status}, 0, {_ready}, {_ready})");
+        $"INSERT INTO book_sends (book_id, kind, status, attempts, next_attempt_at, created_at) VALUES ({book}, 'book', {status}, 0, {_ready}, {_ready})");
 
     [Fact]
     public async Task A_ready_book_sends_one_email_that_offers_the_Kindle_and_holds_nothing_from_the_book_but_its_title()
@@ -220,7 +219,7 @@ public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(po
         if (book != "never")
         {
             await reader.Reader.SqlAsync(
-                $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum, next_at) VALUES ({reader.UserId}, {book == "on"}, 7, {new TimeOnly(7, 0)}, 5, {NotificationHarness.Now.AddDays(6)})");
+                $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum, next_at) VALUES (1, {book == "on"}, 7, {new TimeOnly(7, 0)}, 5, {NotificationHarness.Now.AddDays(6)})");
         }
 
         var digest = await reader.Reader.DigestAsync(considered: 1, started: _ready);

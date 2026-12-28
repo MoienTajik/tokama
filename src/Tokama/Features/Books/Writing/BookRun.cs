@@ -32,15 +32,15 @@ internal sealed class BookRun(
     private static readonly TimeSpan _wait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _maxWait = TimeSpan.FromSeconds(60);
 
-    private long _userId;
+    private long _id;
     private DateTimeOffset _lease;
     private DateTimeOffset _started;
 
-    private IQueryable<BookSettings> Mine => db.BookSettings.Where(s => s.UserId == _userId && s.LockedUntil == _lease);
+    private IQueryable<BookSettings> Mine => db.BookSettings.Where(s => s.Id == _id && s.LockedUntil == _lease);
 
     public async Task RunAsync(WorkClaim claim, CancellationToken stopping)
     {
-        (_userId, _lease, _started) = (claim.Id, claim.LeaseUntil, time.GetUtcNow());
+        (_id, _lease, _started) = (claim.Id, claim.LeaseUntil, time.GetUtcNow());
         var settings = await Mine.AsNoTracking().SingleOrDefaultAsync(stopping);
         if (settings?.NextAt is not { } due)
         {
@@ -48,7 +48,7 @@ internal sealed class BookRun(
         }
 
         var zone = await store.ZoneAsync(stopping);
-        var newest = await db.Books.AsNoTracking().Where(b => b.UserId == _userId).OrderByDescending(b => b.Id).FirstOrDefaultAsync(stopping);
+        var newest = await db.Books.AsNoTracking().OrderByDescending(b => b.Id).FirstOrDefaultAsync(stopping);
 
         // A book that is "writing" here was asked for by hand, or its run was cut off by a restart. It comes first.
         Book book;
@@ -58,7 +58,7 @@ internal sealed class BookRun(
         }
         else if (BookDay.Slot(settings, zone, due, _started) is { } slot)
         {
-            book = new Book { UserId = _userId, Status = BookStatus.Writing, DueAt = slot, BookDate = BookDay.Date(zone, slot), CreatedAt = _started };
+            book = new Book { Status = BookStatus.Writing, DueAt = slot, BookDate = BookDay.Date(zone, slot), CreatedAt = _started };
         }
         else if (settings.Retrying && newest is { Status: BookStatus.Failed })
         {
@@ -79,7 +79,7 @@ internal sealed class BookRun(
             await EndAsync(
                 book.DueAt,
                 null,
-                () => db.BookSettings.Where(s => s.UserId == _userId).ExecuteUpdateAsync(
+                () => db.BookSettings.ExecuteUpdateAsync(
                     u => u.SetProperty(s => s.LastSkippedAt, skipped).SetProperty(s => s.LastSkippedReason, reason), stopping),
                 stopping);
             return;
@@ -93,7 +93,7 @@ internal sealed class BookRun(
                     .SetProperty(b => b.Content, (string?)null),
                 stopping), stopping))
             {
-                logger.BookFailed(_userId, book.Id, BookStore.TooFew);
+                logger.BookFailed(book.Id, BookStore.TooFew);
             }
 
             return;
@@ -113,7 +113,7 @@ internal sealed class BookRun(
                 u => u.SetProperty(b => b.Status, BookStatus.Failed).SetProperty(b => b.Problem, problem).SetProperty(b => b.Content, (string?)null),
                 CancellationToken.None), CancellationToken.None))
             {
-                logger.BookFailed(_userId, start.Id, problem);
+                logger.BookFailed(start.Id, problem);
             }
 
             return;
@@ -134,7 +134,7 @@ internal sealed class BookRun(
             return null;
         }
 
-        var settings = await db.BookSettings.SingleAsync(s => s.UserId == _userId, ct);
+        var settings = await db.BookSettings.SingleAsync(ct);
         var starts = BookRetry.LastDay(settings.RunStarts, _started);
         var allowed = book.Attempts < BookDay.MaxAttempts && starts.Count < BookDay.MaxStarts;
         if (allowed)
@@ -216,7 +216,7 @@ internal sealed class BookRun(
                 var (read, problem) = await CheckAsync(writer, chapter, draft, stopping);
                 if (problem is not null)
                 {
-                    logger.ChapterNotChecked(_userId, id, index + 1, problem);
+                    logger.ChapterNotChecked(id, index + 1, problem);
                 }
 
                 if (read is not null)
@@ -421,7 +421,7 @@ internal sealed class BookRun(
         int? leftOut = whole ? null : outline.Chapters.Except(done.Select(d => d.Plan)).Sum(c => c.Pieces.Count);
         var content = new BookContent(chapters, leftOut).ToJson();
         var words = chapters.Sum(c => c.Words);
-        var covers = await db.Books.Where(b => b.UserId == _userId && b.Cover != null)
+        var covers = await db.Books.Where(b => b.Cover != null)
             .OrderByDescending(b => b.Id).Select(b => b.Cover).ToListAsync(CancellationToken.None);
         var cover = CoverPick.Choose(
             [.. BookFiles.Covers.Where(c => c.Offered).Select(c => c.Name)], covers, covers.FirstOrDefault(), RandomNumberGenerator.GetInt32);
@@ -439,11 +439,11 @@ internal sealed class BookRun(
         await db.SaveChangesAsync(CancellationToken.None);
 
         // The same page never comes back as another pick.
-        await store.ExcludePicksOfSavesAsync(_userId, Ids(BookPieceKind.Save), CancellationToken.None);
-        await store.ExcludePicksOfTheSameAddressAsync(_userId, Ids(BookPieceKind.Pick), CancellationToken.None);
+        await store.ExcludePicksOfSavesAsync(Ids(BookPieceKind.Save), CancellationToken.None);
+        await store.ExcludePicksOfTheSameAddressAsync(Ids(BookPieceKind.Pick), CancellationToken.None);
 
         // In the transaction that makes the book ready, and after its lock on book_settings: one send, or none.
-        await kindle.AddAutomaticAsync(_userId, id, CancellationToken.None);
+        await kindle.AddAutomaticAsync(id, CancellationToken.None);
         long[] Ids(BookPieceKind kind) => [.. used.Values.Where(s => s.Kind == kind).Select(s => s.SourceId)];
     }
 
@@ -463,7 +463,7 @@ internal sealed class BookRun(
             return false;
         }
 
-        var row = db.BookSettings.Where(s => s.UserId == _userId);
+        var row = db.BookSettings;
         var settings = await row.AsNoTracking().SingleAsync(ct);
         var zone = await store.ZoneAsync(ct);
 
@@ -484,12 +484,12 @@ internal sealed class BookRun(
         return true;
     }
 
-    /// <summary>False when the claim is lost: another run has it, the reader turned the book off, or the account is suspended.</summary>
+    /// <summary>False when the claim is lost: another run has it, or the reader turned the book off.</summary>
     private async Task<bool> RenewAsync(CancellationToken ct)
     {
         DateTimeOffset? until = time.GetDbNow() + Lease;
         var renewed = await Mine
-            .Where(s => s.Enabled && db.Users.Any(u => u.Id == s.UserId && u.Status == UserStatus.Active))
+            .Where(s => s.Enabled)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.LockedUntil, until), ct);
         if (renewed == 0)
         {

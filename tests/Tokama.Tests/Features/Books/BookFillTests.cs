@@ -38,7 +38,6 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
         await using var context = Db.NewContext();
         context.BookSettings.Add(new BookSettings
         {
-            UserId = reader.UserId,
             Enabled = true,
             DayOfWeek = 1,
             LocalTime = new TimeOnly(7, 0),
@@ -65,7 +64,7 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
     private async Task<List<string>> OfBookAsync(BooksSeed reader, DateTimeOffset due, int minimum)
     {
         await using var context = Db.NewContext();
-        return [.. (await new BookPieces(context).OfBookAsync(new Book { UserId = reader.UserId, DueAt = due }, minimum, Ct)).Select(p => p.Title)];
+        return [.. (await new BookPieces(context).OfBookAsync(new Book { DueAt = due }, minimum, Ct)).Select(p => p.Title)];
     }
 
     private static List<string> Titles(DigestHarness harness, int request)
@@ -146,7 +145,7 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
             using var harness = DigestHarness.Create(Db, Whole());
             await RunAsync(harness);
             await using var context = Db.NewContext();
-            var book = await context.Books.SingleAsync(b => b.UserId == reader.UserId, Ct);
+            var book = await context.Books.SingleAsync(Ct);
             var sources = await context.BookSources.Where(s => s.BookId == book.Id).OrderBy(s => s.Number)
                 .Select(s => $"{s.Number} {s.Kind} {s.Title} {s.Url} {s.Site} {s.Filled}").ToListAsync(Ct);
             return ([.. harness.Handler.Requests.Select(r => r.Body)], $"{book.Status} {book.Title} {book.Opening} {book.Content} {string.Join('|', sources)}");
@@ -278,7 +277,7 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
         Assert.Equal(starts, settings.RunStarts);
 
         // Also a press on a page from before starts nothing.
-        Assert.False(await new BookRetry(context, new BookPieces(context), harness.Clock).AskAsync(reader.UserId, Ct));
+        Assert.False(await new BookRetry(context, new BookPieces(context), harness.Clock).AskAsync(Ct));
     }
 
     [Theory]
@@ -293,7 +292,7 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
         await reader.SaveAsync("another", Due);
 
         await using var context = Db.NewContext();
-        Assert.Equal(["another"], (await new BookPieces(context).ListAsync(reader.UserId, Due, Ct)).Select(p => p.Title));
+        Assert.Equal(["another"], (await new BookPieces(context).ListAsync(Due, Ct)).Select(p => p.Title));
         await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: Due.AddHours(1));
         using var client = factory.CreateSignedInClient();
         Assert.Contains("saved later", (await TodayPage.GetAsync(client, "/saved")).Text, StringComparison.Ordinal);

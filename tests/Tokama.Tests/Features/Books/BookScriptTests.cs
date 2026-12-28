@@ -17,7 +17,7 @@ public sealed class BookScriptTests(TestDb db, BrowserFixture browser) : IClassF
         await reader.SentAsync(digest, item);
         var pick = await reader.PickAsync(digest, 1, "A pick", p => p.ItemId = item);
         await reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum) VALUES ({reader.UserId}, true, 7, '07:00', 5)");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum) VALUES (1, true, 7, '07:00', 5)");
 
         await using var session = await browser.OpenAsync(db.ConnectionString);
         await session.Page.GotoAsync("/today");

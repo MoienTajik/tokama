@@ -11,8 +11,7 @@ public sealed class NotificationSettingsStore(TokamaDbContext db, TimeProvider t
         db.NotificationSettings.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == userId, ct);
 
     /// <summary>Whether this reader turned the weekly book on. The caller asks first whether the host has the feature.</summary>
-    public Task<bool> BookIsOnAsync(long userId, CancellationToken ct) =>
-        db.BookSettings.AnyAsync(s => s.UserId == userId && s.Enabled, ct);
+    public Task<bool> BookIsOnAsync(CancellationToken ct) => db.BookSettings.AnyAsync(s => s.Enabled, ct);
 
     /// <summary>One upsert.</summary>
     public Task SaveAsync(long userId, bool digestReady, CancellationToken ct)

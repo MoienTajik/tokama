@@ -102,7 +102,6 @@ internal sealed class BooksSeed
         await using var context = _db.NewContext();
         var book = new Book
         {
-            UserId = UserId,
             Status = BookStatus.Ready,
             BookDate = DateOnly.FromDateTime(Now.UtcDateTime).AddDays(-7 * ++_books),
             CreatedAt = Now,
@@ -116,20 +115,20 @@ internal sealed class BooksSeed
     public async Task ExcludeAsync(BookPieceKind kind, long sourceId)
     {
         await using var context = _db.NewContext();
-        context.BookExclusions.Add(new BookExclusion { UserId = UserId, Kind = kind, SourceId = sourceId });
+        context.BookExclusions.Add(new BookExclusion { Kind = kind, SourceId = sourceId });
         await context.SaveChangesAsync(Ct);
     }
 
     public async Task<List<BookExclusion>> ExclusionsAsync()
     {
         await using var context = _db.NewContext();
-        return await context.BookExclusions.AsNoTracking().Where(x => x.UserId == UserId)
+        return await context.BookExclusions.AsNoTracking()
             .OrderBy(x => x.SourceId).ThenBy(x => x.Kind).ToListAsync(Ct);
     }
 
     public async Task<BookSettings?> SettingsAsync()
     {
         await using var context = _db.NewContext();
-        return await context.BookSettings.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == UserId, Ct);
+        return await context.BookSettings.AsNoTracking().SingleOrDefaultAsync(Ct);
     }
 }

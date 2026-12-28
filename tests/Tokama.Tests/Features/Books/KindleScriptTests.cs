@@ -12,7 +12,7 @@ public sealed class KindleScriptTests(TestDb db, BrowserFixture browser) : IClas
         await TestMail.ConnectAsync(db);
         var reader = await BooksSeed.CreateAsync(db);
         await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum) VALUES ({reader.UserId}, true, 7, '07:00', 5)");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum) VALUES (1, true, 7, '07:00', 5)");
         await using var session = await browser.OpenAsync(db.ConnectionString);
         await session.Page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
         await session.Page.GotoAsync("/settings/book");
@@ -31,7 +31,7 @@ public sealed class KindleScriptTests(TestDb db, BrowserFixture browser) : IClas
         await TestMail.ConnectAsync(db);
         var reader = await BooksSeed.CreateAsync(db);
         await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum) VALUES ({reader.UserId}, true, 7, '07:00', 5)");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum) VALUES (1, true, 7, '07:00', 5)");
         await using var session = await browser.OpenAsync(db.ConnectionString);
         await session.Page.AddInitScriptAsync(
             "Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined });" +

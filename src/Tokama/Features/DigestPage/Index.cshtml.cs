@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Books;
 using Tokama.Shared.Data;
 using Tokama.Shared.Web;
@@ -8,7 +7,7 @@ using Tokama.Shared.Web.Slots;
 namespace Tokama.Features.DigestPage;
 
 public sealed class IndexModel(
-    TokamaDbContext db, ICurrentUser currentUser, TimeProvider clock, PageSlotRegistry slots, IEnumerable<INextBook> books) : PageModel
+    TokamaDbContext db, TimeProvider clock, PageSlotRegistry slots, IEnumerable<INextBook> books) : PageModel
 {
     /// <summary>How often a running digest reloads the page. A run takes a minute or two.</summary>
     private const string _refreshSeconds = "15";
@@ -24,7 +23,7 @@ public sealed class IndexModel(
         View = view with
         {
             WaitText = RunNowWait.Text(wait),
-            NextBook = book is null ? new HashSet<long>() : await book.PicksThatCanJoinAsync(currentUser.UserId, shown, ct),
+            NextBook = book is null ? new HashSet<long>() : await book.PicksThatCanJoinAsync(shown, ct),
             Feedback = slots.ComponentsFor(PageSlots.TodayFeedback).Count > 0,
         };
 

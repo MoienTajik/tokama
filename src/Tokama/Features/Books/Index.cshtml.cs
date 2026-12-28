@@ -2,7 +2,6 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Tokama.Features.Books.Kindle;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Email;
 
 namespace Tokama.Features.Books;
@@ -12,7 +11,7 @@ namespace Tokama.Features.Books;
 /// button's name, so the buttons are read before the form's fields are checked.
 /// </summary>
 public sealed class IndexModel(
-    ICurrentUser user, BookStore store, BookPieces pieces, BookCost cost, KindleStore kindleStore, BookShelf shelf,
+    BookStore store, BookPieces pieces, BookCost cost, KindleStore kindleStore, BookShelf shelf,
     MailAccounts mail, TimeProvider time) : PageModel
 {
     private const string _route = "/settings/book";
@@ -97,7 +96,7 @@ public sealed class IndexModel(
     {
         if (KindleAddress.Read(address) is { } read)
         {
-            if (await kindleStore.SetAddressAsync(user.UserId, read, ct))
+            if (await kindleStore.SetAddressAsync(read, ct))
             {
                 TempData[_kindleSavedFlag] = true;
             }
@@ -117,7 +116,7 @@ public sealed class IndexModel(
 
     public async Task<IActionResult> OnPostKindleSendAsync(CancellationToken ct)
     {
-        switch (await kindleStore.AskAsync(user.UserId, null, ct))
+        switch (await kindleStore.AskAsync(null, ct))
         {
             case KindleAsk.Waiting:
                 TempData[_kindleSentFlag] = true;
@@ -133,28 +132,27 @@ public sealed class IndexModel(
     /// <summary>Also without a mail account: a page that is still open can take the address away.</summary>
     public async Task<IActionResult> OnPostKindleStopAsync(CancellationToken ct)
     {
-        await kindleStore.SetAddressAsync(user.UserId, null, ct);
+        await kindleStore.SetAddressAsync(null, ct);
         return LocalRedirect(_kindleRoute);
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var userId = user.UserId;
         if (TurnOn is not null)
         {
-            await store.TurnOnAsync(userId, ct);
+            await store.TurnOnAsync(ct);
             return LocalRedirect(_route);
         }
 
         if (Later is not null)
         {
-            await store.DeclineAsync(userId, ct);
+            await store.DeclineAsync(ct);
             return LocalRedirect("/today");
         }
 
         if (Off is not null)
         {
-            if (await store.TurnOffAsync(userId, ct))
+            if (await store.TurnOffAsync(ct))
             {
                 TempData[_stoppedFlag] = true;
             }
@@ -177,7 +175,7 @@ public sealed class IndexModel(
             return Page();
         }
 
-        if (await store.SaveAsync(userId, (short)Day.Value, at, (short)Minimum.Value, ct))
+        if (await store.SaveAsync((short)Day.Value, at, (short)Minimum.Value, ct))
         {
             TempData[_savedFlag] = true;
         }
@@ -187,8 +185,7 @@ public sealed class IndexModel(
 
     private async Task ShowAsync(CancellationToken ct)
     {
-        var userId = user.UserId;
-        var row = await store.GetAsync(userId, ct);
+        var row = await store.GetAsync(ct);
         var now = time.GetUtcNow();
         IReadOnlyList<BookPiece> counted;
         int minimum = row?.Minimum ?? BookStore.DefaultMinimum;
@@ -197,22 +194,22 @@ public sealed class IndexModel(
             On = true;
             Zone = await store.ZoneAsync(ct);
             var next = store.NextTime(row, Zone);
-            var book = await pieces.NextAsync(userId, minimum, next, now, ct);
+            var book = await pieces.NextAsync(minimum, next, now, ct);
             (NextBook, SoFar) = (BookWords.BookTime(next, Zone), BookWords.Next(book, minimum).Card);
             counted = book.Counted;
             (ShownDay, ShownMinimum) = (row.DayOfWeek, row.Minimum);
             ShownTime = row.LocalTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             var account = await mail.FindAsync(ct);
-            Kindle = new KindleCard(account?.FromAddress, row.KindleAddress, await shelf.HasReadyAsync(userId, ct), "", false, false);
+            Kindle = new KindleCard(account?.FromAddress, row.KindleAddress, await shelf.HasReadyAsync(ct), "", false, false);
         }
         else
         {
-            counted = await pieces.ListAsync(userId, now, ct);
+            counted = await pieces.ListAsync(now, ct);
         }
 
         SavedAddress = Kindle is null ? row?.KindleAddress : null;
 
-        Spent = await cost.SpentAsync(userId, ct);
+        Spent = await cost.SpentAsync(ct);
         Estimate = Spent is null ? await cost.SentenceAsync(counted, minimum, ct) : null;
     }
 }

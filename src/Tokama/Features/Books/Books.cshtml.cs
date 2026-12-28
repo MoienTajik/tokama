@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Tokama.Features.Books.Kindle;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Email;
 using Tokama.Shared.Scheduling;
@@ -13,7 +12,7 @@ namespace Tokama.Features.Books;
 
 /// <summary>The reader's books. While the book is off it shows what they have, and without a book it leads to the settings.</summary>
 public sealed class BooksModel(
-    ICurrentUser user, BookShelf shelf, BookStore store, BookPieces pieces, BookRetry retry, KindleStore kindle,
+    BookShelf shelf, BookStore store, BookPieces pieces, BookRetry retry, KindleStore kindle,
     MailAccounts mail, TimeProvider time) : PageModel
 {
     private const string _route = "/saved/books";
@@ -80,9 +79,8 @@ public sealed class BooksModel(
     // "page" is a route value of Razor Pages itself, so the query's "page" needs its source and another name.
     public async Task<IActionResult> OnGetAsync([FromQuery(Name = "page")] int number, CancellationToken ct)
     {
-        var userId = user.UserId;
-        var settings = await store.GetAsync(userId, ct);
-        var hasReady = await shelf.HasReadyAsync(userId, ct);
+        var settings = await store.GetAsync(ct);
+        var hasReady = await shelf.HasReadyAsync(ct);
         On = settings is { Enabled: true };
         if (!On && !hasReady)
         {
@@ -94,19 +92,19 @@ public sealed class BooksModel(
         _zone = zone;
         _year = ScheduleMath.ToLocal(zone, now).Year;
         Number = Math.Clamp(number, 1, BookShelf.LastPage);
-        var books = await shelf.ListAsync(userId, Number, ct);
+        var books = await shelf.ListAsync(Number, ct);
         HasOlder = books.Count > BookShelf.PageSize && Number < BookShelf.LastPage;
         Books = [.. books.Take(BookShelf.PageSize)];
         if (settings is { Enabled: true })
         {
-            var newest = await shelf.NewestAsync(userId, ct);
+            var newest = await shelf.NewestAsync(ct);
             Notice = BookNotice.For(
-                newest, hasReady, settings, await pieces.NextAsync(userId, settings.Minimum, store.NextTime(settings, zone), now, ct),
+                newest, hasReady, settings, await pieces.NextAsync(settings.Minimum, store.NextTime(settings, zone), now, ct),
                 newest is null or { Status: BookStatus.Ready } ? [] : await pieces.OfBookAsync(newest, settings.Minimum, ct),
-                await store.EmailsAsync(userId, ct), now, zone);
+                await store.EmailsAsync(ct), now, zone);
         }
 
-        _lines = await kindle.LinesAsync(userId, [.. Books.Select(b => b.Id)], ct);
+        _lines = await kindle.LinesAsync([.. Books.Select(b => b.Id)], ct);
         var connected = On && await mail.FindAsync(ct) is not null;
         CanSend = connected && settings!.KindleAddress is not null;
         OffersKindle = connected && settings!.KindleAddress is null;
@@ -121,14 +119,14 @@ public sealed class BooksModel(
         return Page();
     }
 
-    /// <summary>"Try again now". It names no book: it is always this reader's newest one. Whatever became of it, the page shows it.</summary>
+    /// <summary>"Try again now". It names no book: it is always the newest one. Whatever became of it, the page shows it.</summary>
     public async Task<IActionResult> OnPostWriteAsync(CancellationToken ct)
     {
-        await retry.AskAsync(user.UserId, ct);
+        await retry.AskAsync(ct);
         return LocalRedirect(_route);
     }
 
-    /// <summary>One answer for a book of another reader, an unknown one and one that is not ready: nothing happens.</summary>
+    /// <summary>One answer for an unknown book and one that is not ready: nothing happens.</summary>
     public async Task<IActionResult> OnPostSendAsync(long id, CancellationToken ct)
     {
         if (!ModelState.IsValid)
@@ -136,7 +134,7 @@ public sealed class BooksModel(
             return BadRequest();
         }
 
-        switch (await kindle.AskAsync(user.UserId, id, ct))
+        switch (await kindle.AskAsync(id, ct))
         {
             case KindleAsk.Waiting:
                 TempData[_sentFlag] = true;
@@ -168,9 +166,9 @@ public sealed class BooksModel(
             return StatusCode(StatusCodes.Status204NoContent);
         }
 
-        // One answer, whether the book is deleted now, was before, never was or is another reader's: nobody learns which
-        // numbers exist. It deletes only the reader's own.
-        await shelf.DeleteAsync(user.UserId, id, ct);
+        // One answer, whether the book is deleted now, was before, or never was: nobody learns which
+        // numbers exist.
+        await shelf.DeleteAsync(id, ct);
         return LocalRedirect(_route);
     }
 }

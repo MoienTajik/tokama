@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Tokama.Shared.Auth;
 
 namespace Tokama.Features.Books.Components.BookOffer;
 
@@ -8,17 +7,17 @@ namespace Tokama.Features.Books.Components.BookOffer;
 /// "Not now" both end it.
 /// </summary>
 public sealed class BookOfferViewComponent(
-    ICurrentUser user, BookStore store, BookPieces pieces, BookCost cost, TimeProvider time) : ViewComponent
+    BookStore store, BookPieces pieces, BookCost cost, TimeProvider time) : ViewComponent
 {
     public async Task<IViewComponentResult> InvokeAsync()
     {
         var ct = HttpContext.RequestAborted;
-        if (!user.IsAuthenticated || !await store.CanOfferAsync(user.UserId, ct))
+        if (!await store.CanOfferAsync(ct))
         {
             return Content(string.Empty);
         }
 
-        var mine = await pieces.ListAsync(user.UserId, time.GetUtcNow(), ct);
+        var mine = await pieces.ListAsync(time.GetUtcNow(), ct);
         if (mine.Count < BookStore.DefaultMinimum)
         {
             return Content(string.Empty);

@@ -67,7 +67,6 @@ public sealed class SignedOutPagesTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         context.Books.Add(new Book
         {
-            UserId = reader.UserId,
             Status = BookStatus.Ready,
             DueAt = DigestPageSeed.Now,
             BookDate = new DateOnly(2026, 12, 20),
