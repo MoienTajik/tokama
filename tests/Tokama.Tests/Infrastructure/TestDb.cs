@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Tokama.Shared.Data;
@@ -102,21 +104,51 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
     }
 
     /// <summary>A context as the <c>postgres</c> superuser, for seeding, asserting and migrating.</summary>
-    public TokamaDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(ConnectionString)
+    public TokamaDbContext NewContext() => new(Options(ConnectionString));
+
+    /// <summary>The options of every context that the tests make themselves: the one place that names the provider.</summary>
+    public static DbContextOptions<TokamaDbContext> Options(string connectionString) =>
+        new DbContextOptionsBuilder<TokamaDbContext>()
+            .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(WaitingWriters.Of(ConnectionString))
-            .Options);
+            .AddInterceptors(WaitingWriters.Of(connectionString))
+            .Options;
+
+    /// <summary>Every value of every table that the app maps, as text, and how many tables were read.</summary>
+    public async Task<(int Tables, List<string> Values)> EverythingStoredAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var context = NewContext();
+        var tables = context.Model.GetEntityTypes().Select(t => t.GetTableName()).OfType<string>().Distinct().ToList();
+        await context.Database.OpenConnectionAsync(ct);
+        var values = new List<string>();
+        foreach (var table in tables)
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+#pragma warning disable CA2100 // Table names from the model.
+            command.CommandText = $"SELECT * FROM {table}";
+#pragma warning restore CA2100
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    values.Add(reader.GetValue(i) switch
+                    {
+                        byte[] bytes => Encoding.UTF8.GetString(bytes),
+                        string[] texts => string.Join(' ', texts),
+                        var value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
+                    });
+                }
+            }
+        }
+
+        return (tables.Count, values);
+    }
 }
 
 /// <summary>Contexts for a store or worker that a test builds by hand.</summary>
 internal sealed class TestContexts(string connectionString) : IDbContextFactory<TokamaDbContext>
 {
-    public TokamaDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .AddInterceptors(WaitingWriters.Of(connectionString))
-            .Options);
+    public TokamaDbContext CreateDbContext() => new(TestDb.Options(connectionString));
 }
