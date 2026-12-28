@@ -14,7 +14,7 @@ using static Tokama.Tests.Infrastructure.SignInTestClient;
 namespace Tokama.Tests.Features.Auth;
 
 /// <summary><c>tokama reset-password</c> beside a running app, on one database, as in a container.</summary>
-public sealed class PasswordResetTests(PostgresFixture postgres)
+public sealed class PasswordResetTests(DatabaseFixture databases)
 {
     private const string _old = "correct horse battery";
     private const string _new = "another long password";
@@ -24,7 +24,7 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     [Fact]
     public async Task It_signs_everything_out_opens_setup_without_a_restart_and_keeps_the_rest()
     {
-        var db = new TestDb(postgres);
+        var db = new TestDb(databases);
         await db.InitializeAsync();
         await using var database = db;
         await using (var fresh = db.NewContext())
@@ -68,7 +68,7 @@ public sealed class PasswordResetTests(PostgresFixture postgres)
     [Fact]
     public async Task Without_a_password_it_succeeds_and_says_the_same()
     {
-        var db = new TestDb(postgres);
+        var db = new TestDb(databases);
         await db.InitializeAsync();
         await using var database = db;
         await using (var fresh = db.NewContext())

@@ -16,7 +16,7 @@ using static Tokama.Tests.Features.Digests.DigestHarness;
 namespace Tokama.Tests.Features.Saves;
 
 /// <summary>The digest's note on a saved page: the real digest host, a stubbed provider, one pass of the worker at a time.</summary>
-public sealed class SaveNoteTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class SaveNoteTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private const string _text =
         "The team measured tail latency for a week. Median latency fell by half after the change. "

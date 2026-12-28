@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Tokama.Shared.Data;
 using Tokama.Shared.Versioning;
 
-[assembly: AssemblyFixture(typeof(Tokama.Tests.Infrastructure.PostgresFixture))]
+[assembly: AssemblyFixture(typeof(Tokama.Tests.Infrastructure.DatabaseFixture))]
 
 namespace Tokama.Tests.Infrastructure;
 
@@ -12,7 +12,7 @@ namespace Tokama.Tests.Infrastructure;
 /// One migrated database file per test run. Each test gets a copy of it in a folder of its own (see
 /// <see cref="TestDb"/>).
 /// </summary>
-public sealed class PostgresFixture : IAsyncLifetime
+public sealed class DatabaseFixture : IAsyncLifetime
 {
     private readonly string _root = Directory.CreateTempSubdirectory("tokama-tests-").FullName;
 

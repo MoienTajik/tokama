@@ -15,7 +15,7 @@ using Tokama.Tests.Shared.Ai;
 namespace Tokama.Tests.Features.Books;
 
 /// <summary>A thin week is filled up with picks: what the writer gets, what is stored and what the pages say.</summary>
-public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class BookFillTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private const string _outline =
         """{"title":"The whole book","opening":"Two chapters.","chapters":[{"title":"First","pieces":[1,3]},{"title":"Second","pieces":[2,4,5]}]}""";

@@ -13,12 +13,12 @@ namespace Tokama.Tests.Features.Onboarding;
 /// The whole first start in a real browser, from a new installation to "You’re set", over plain http on a name that is
 /// not localhost, as on a home network. Only the AI provider is made up.
 /// </summary>
-public sealed class FirstStartBrowserTests(PostgresFixture postgres, BrowserFixture browser) : IClassFixture<BrowserFixture>
+public sealed class FirstStartBrowserTests(DatabaseFixture databases, BrowserFixture browser) : IClassFixture<BrowserFixture>
 {
     [Fact]
     public async Task Each_step_can_wait_and_the_strip_leads_to_the_end()
     {
-        await using var db = new TestDb(postgres);
+        await using var db = new TestDb(databases);
         await db.InitializeAsync();
         await using (var context = db.NewContext())
         {

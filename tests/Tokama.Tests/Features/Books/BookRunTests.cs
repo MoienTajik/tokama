@@ -17,7 +17,7 @@ using Tokama.Tests.Shared.Ai;
 namespace Tokama.Tests.Features.Books;
 
 /// <summary>The writer in the real digest host. The provider's HTTP answers come from a stub; nothing is ever sent.</summary>
-public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class BookRunTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private const string _key = "sk-ant-api03-canary-key-000000000000000000";
     private const string _outline =

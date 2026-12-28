@@ -15,7 +15,7 @@ using Account = Tokama.Shared.Data.Entities.Account;
 namespace Tokama.Tests.Features.Auth;
 
 /// <summary><c>/signin</c> through the real form, with its limit. The password and the count are per host and database.</summary>
-public sealed class PasswordSignInTests(PostgresFixture postgres)
+public sealed class PasswordSignInTests(DatabaseFixture databases)
 {
     private const string _wrong = "not the password at all";
 
@@ -23,7 +23,7 @@ public sealed class PasswordSignInTests(PostgresFixture postgres)
 
     private async Task<TestDb> NewDbAsync()
     {
-        var db = new TestDb(postgres);
+        var db = new TestDb(databases);
         await db.InitializeAsync();
         return db;
     }

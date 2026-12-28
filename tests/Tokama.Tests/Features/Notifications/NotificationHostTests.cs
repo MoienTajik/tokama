@@ -10,14 +10,14 @@ using Tokama.Tests.Infrastructure;
 namespace Tokama.Tests.Features.Notifications;
 
 /// <summary>Sending email, by a host that runs.</summary>
-public sealed class NotificationHostTests(TestDb db, PostgresFixture postgres) : IClassFixture<TestDb>
+public sealed class NotificationHostTests(TestDb db, DatabaseFixture databases) : IClassFixture<TestDb>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task The_worker_of_a_running_host_sends_what_is_due()
     {
-        await using var own = new TestDb(postgres);
+        await using var own = new TestDb(databases);
         await own.InitializeAsync();
         var clock = new FakeTimeProvider(NotificationHarness.Now);
         using var smtp = new FakeSmtp();

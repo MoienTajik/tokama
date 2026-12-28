@@ -10,7 +10,7 @@ using static Tokama.Tests.Infrastructure.SignInTestClient;
 namespace Tokama.Tests.Features.Auth;
 
 /// <summary><c>/setup</c> through the real forms. Whether there is a password is one row, so every test has its own database.</summary>
-public sealed class SetupTests(PostgresFixture postgres)
+public sealed class SetupTests(DatabaseFixture databases)
 {
     private const string _password = "correct horse battery";
 
@@ -18,7 +18,7 @@ public sealed class SetupTests(PostgresFixture postgres)
 
     private async Task<TestDb> NewInstallationAsync()
     {
-        var db = new TestDb(postgres);
+        var db = new TestDb(databases);
         await db.InitializeAsync();
         await using var context = db.NewContext();
         await TestAccount.ClearAsync(context);

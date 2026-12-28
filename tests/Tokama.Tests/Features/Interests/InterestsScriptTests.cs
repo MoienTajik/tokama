@@ -10,7 +10,7 @@ using static Microsoft.Playwright.Assertions;
 namespace Tokama.Tests.Features.Interests;
 
 /// <summary>The page's script in a real browser: leaving with text that is not saved asks first.</summary>
-public sealed class InterestsScriptTests(TestDb db, BrowserFixture browser, PostgresFixture postgres) : IClassFixture<TestDb>, IClassFixture<BrowserFixture>
+public sealed class InterestsScriptTests(TestDb db, BrowserFixture browser, DatabaseFixture databases) : IClassFixture<TestDb>, IClassFixture<BrowserFixture>
 {
     private const string _typed = "### Garden\n- [high] Tomatoes: what to sow, and when";
 
@@ -222,7 +222,7 @@ public sealed class InterestsScriptTests(TestDb db, BrowserFixture browser, Post
     public async Task A_signed_out_reader_keeps_what_is_typed_and_saves_after_signing_in_again(string view, string button)
     {
         // A database of its own: the password signs in the first user, and the other tests of this class have theirs.
-        await using var own = new TestDb(postgres);
+        await using var own = new TestDb(databases);
         await own.InitializeAsync();
 
         await using var session = await browser.OpenSignedOutAsync(own.ConnectionString, "Europe/Berlin");

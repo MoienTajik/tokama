@@ -12,7 +12,7 @@ namespace Tokama.Tests.Infrastructure;
 /// <see cref="ConnectionString"/> makes it when a test first asks for it and drops the one of the test before; tests of
 /// one class run one after another.
 /// </summary>
-public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
+public sealed class TestDb(DatabaseFixture databases) : IAsyncLifetime
 {
     private readonly Lock _gate = new();
     private string? _test;
@@ -36,7 +36,7 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
                             await DropAsync(before);
                         }
 
-                        return await postgres.CreateDatabaseAsync();
+                        return await databases.CreateDatabaseAsync();
                     }).GetAwaiter().GetResult();
                 }
 
@@ -56,7 +56,7 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
         }
     }
 
-    private static Task DropAsync(string database) => PostgresFixture.DropDatabaseAsync(database);
+    private static Task DropAsync(string database) => DatabaseFixture.DropDatabaseAsync(database);
 
     /// <summary>
     /// Returns when <paramref name="count"/> writers wait for a transaction that the test holds. <paramref name="work"/>

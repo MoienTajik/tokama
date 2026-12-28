@@ -19,7 +19,7 @@ using static Tokama.Tests.Features.Digests.DigestHarness;
 namespace Tokama.Tests.Features.Digests;
 
 /// <summary>Leases, concurrency, crashes, what a run can cost, and what it may never write down.</summary>
-public sealed class DigestClaimTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class DigestClaimTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private async Task<DigestWorld> WorldAsync()
     {
