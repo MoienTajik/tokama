@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Tokama.Shared.Data;
 
 namespace Tokama.Tests.Infrastructure;
@@ -92,6 +93,10 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
 
     /// <summary>A context for seeding and asserting.</summary>
     public TokamaDbContext NewContext() => new(Options(ConnectionString));
+
+    /// <summary>A context that also has these interceptors.</summary>
+    public TokamaDbContext NewContext(params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<TokamaDbContext>(Options(ConnectionString)).AddInterceptors(interceptors).Options);
 
     /// <summary>The options of every context that the tests make themselves: the one place that names the provider.</summary>
     public static DbContextOptions<TokamaDbContext> Options(string connectionString) =>
