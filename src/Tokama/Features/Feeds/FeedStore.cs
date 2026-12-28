@@ -10,7 +10,7 @@ namespace Tokama.Features.Feeds;
 /// Every database read and write of the slice, through EF Core. <see cref="ListAsync"/> reads of each feed only its
 /// newest items. Plain SQL where it must not race: the inserts of a shared feed row and of a subscription
 /// (<c>ON CONFLICT DO NOTHING</c>). <see cref="AccountLock"/> keeps the cap exact. Feeds only inserts <c>feeds</c>
-/// rows, apart from <see cref="ReviveAsync"/>.
+/// rows, and changes one in one case only: a follow of a <c>gone</c> feed makes it due again.
 /// </summary>
 public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<FeedsOptions> options)
 {
@@ -126,21 +126,6 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     }
 
     /// <summary>
-    /// Sets a <c>gone</c> row back to <c>active</c>, due now. Call it only right after this request fetched that feed
-    /// through SafeHttp: a gone feed that answers is not gone. The one update Feeds makes to <c>feeds</c>.
-    /// </summary>
-    public async Task ReviveAsync(long feedId, CancellationToken ct)
-    {
-        var now = time.GetUtcNow();
-        await db.Database.ExecuteSqlAsync(
-            $"""
-            UPDATE feeds
-            SET status = 'active', next_fetch_at = {now}, fetch_interval = {_firstInterval}, consecutive_errors = 0, last_error_kind = NULL
-            WHERE id = {feedId} AND status = 'gone'
-            """, ct);
-    }
-
-    /// <summary>
     /// Follows the feed, unless that would pass the cap. Adds take turns (<see cref="AccountLock"/>).
     /// </summary>
     public async Task<SubscribeResult> SubscribeAsync(long feedId, CancellationToken ct)
@@ -149,6 +134,9 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
         await AccountLock.TakeAsync(db, ct);
         if (await db.Subscriptions.AnyAsync(s => s.FeedId == feedId, ct))
         {
+            // Added again while it is gone: asked once more, like a new follow.
+            await ReviveAsync(feedId, ct);
+            await transaction.CommitAsync(ct);
             return SubscribeResult.AlreadyFollowing;
         }
 
@@ -284,11 +272,30 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
         }
     }
 
-    private Task<int> InsertSubscriptionAsync(long feedId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync(
+    /// <summary>The one way a follow is written. In the caller's transaction.</summary>
+    private async Task InsertSubscriptionAsync(long feedId, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO subscriptions (feed_id, created_at)
             VALUES ({feedId}, {time.GetUtcNow()})
             ON CONFLICT DO NOTHING
             """, ct);
+        await ReviveAsync(feedId, ct);
+    }
+
+    /// <summary>
+    /// Sets a followed <c>gone</c> row back to <c>active</c>, due now: a gone feed is never fetched, so the follow would
+    /// bring nothing. The fetcher decides anew: it moves the follow again, reads the feed, or marks it gone.
+    /// </summary>
+    private Task<int> ReviveAsync(long feedId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        return db.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE feeds
+            SET status = 'active', next_fetch_at = {now}, fetch_interval = {_firstInterval}, consecutive_errors = 0, last_error_kind = NULL
+            WHERE id = {feedId} AND status = 'gone'
+            """, ct);
+    }
 }

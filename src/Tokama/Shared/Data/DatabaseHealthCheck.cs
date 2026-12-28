@@ -1,10 +1,11 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Tokama.Shared.Data;
 
 /// <summary>
-/// Whether the database answers, for <c>/health</c>. The answer is kept for 5 seconds: the address answers without
+/// Whether the database can be read, for <c>/health</c>. The answer is kept for 5 seconds: the address answers without
 /// sign-in, so anybody can ask it as fast as they like, and each question takes a connection of the pool that the pages use.
 /// </summary>
 internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, TimeProvider time) : IHealthCheck, IDisposable
@@ -41,23 +42,28 @@ internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, TimeProvi
     public void Dispose() => _gate.Dispose();
 
     // No token of a request: the answer is for every request of the next 5 seconds. The limit runs on real time, also in
-    // tests. WaitAsync, because not every step of Npgsql stops when the token does.
+    // tests. Task.Run, because a database call can block its thread before it returns a task, and no limit acts on that;
+    // WaitAsync, because not every step stops when the token does.
     private async Task<bool> AskAsync()
     {
         using var limit = new CancellationTokenSource(_limit);
         try
         {
-            return await CanConnectAsync(limit.Token).WaitAsync(limit.Token);
+            await Task.Run(() => ReadAccountAsync(limit.Token), limit.Token).WaitAsync(limit.Token);
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
+            // Whatever it is, the answer is "down", and it is kept: an exception that got out would be asked again by
+            // the next request.
             return false;
         }
     }
 
-    private async Task<bool> CanConnectAsync(CancellationToken ct)
+    // A real read, not only a connection: a database that opens and cannot be read is down too.
+    private async Task ReadAccountAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<TokamaDbContext>().Database.CanConnectAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<TokamaDbContext>().Accounts.AnyAsync(ct);
     }
 }
