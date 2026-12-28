@@ -57,9 +57,11 @@ public sealed class BrowserFixture : IAsyncLifetime
     /// <summary>
     /// A signed-out visitor on plain http under <paramref name="hostName"/>, which this browser resolves to loopback.
     /// </summary>
-    public async Task<BrowserSession> OpenPlainHttpAsync(string connectionString, string hostName, string timeZone)
+    public async Task<BrowserSession> OpenPlainHttpAsync(
+        string connectionString, string hostName, string timeZone, Action<IServiceCollection>? testServices = null)
     {
-        var factory = new TokamaWebFactory(connectionString, signIn: TestSignIn.Cookie, clockStart: TestNames.Now);
+        var factory = new TokamaWebFactory(
+            connectionString, signIn: TestSignIn.Cookie, clockStart: TestNames.Now, testServices: testServices);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
         factory.StartServer();
         var port = new Uri(factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()).Port;
