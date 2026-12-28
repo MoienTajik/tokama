@@ -137,6 +137,15 @@ Before an update changes the database, Tokama copies it to `backups` in the data
 - **It started, and the new version is bad:** keep the copy. The command that puts a copy back is not in this version
   yet.
 
+## Check where an image comes from
+
+For a released image, from 1.0.0 on. This shows that the release workflow of this repository built it, from the tag of
+that version. It needs the GitHub CLI, signed in.
+
+```sh
+gh attestation verify oci://ghcr.io/mojtabatajik/tokama:1.0.0 --repo MojtabaTajik/tokama --signer-workflow MojtabaTajik/tokama/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
+```
+
 ## Forgot your password?
 
 ```sh

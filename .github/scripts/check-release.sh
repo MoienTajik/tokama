@@ -19,7 +19,16 @@ fail() {
 [[ $tag =~ ^v[1-9][0-9]{0,4}(\.(0|[1-9][0-9]{0,4})){2}$ ]] ||
   fail "The tag $tag is not a release: it must be v, then three numbers, from v1.0.0 on."
 
-git merge-base --is-ancestor HEAD origin/main || fail "The commit of $tag is not on main."
+# Only what was a tip of main: a commit that came in with a merge was never tested as it is.
+commit=$(git rev-parse HEAD)
+tips=$(git rev-list --first-parent origin/main)
+grep -qxF "$commit" <<< "$tips" || fail "The commit of $tag is not on the first-parent line of main."
+checks=$(gh api "repos/$repo/commits/$commit/check-runs?check_name=ci-ok&filter=latest" \
+  --jq '.check_runs[] | select(.app.slug == "github-actions") | .conclusion // .status')
+if [ -z "$checks" ] || grep -qvxF success <<< "$checks"; then
+  checks=${checks//$'\n'/, }
+  fail "ci-ok has not passed on the commit of $tag. It says: ${checks:-nothing}"
+fi
 
 # "latest" must never go back.
 highest=$(git tag -l 'v*' | grep -xE 'v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}' | sort -V | tail -n 1)

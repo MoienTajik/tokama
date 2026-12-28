@@ -3,9 +3,10 @@ name: Release
 # A pushed tag "v*" is the only way in: no branch, pull request, schedule or button starts this. It uses no secret
 # besides the token of the run, no cache, and only actions of GitHub's own.
 #
-# check   what must be true before anything is built
+# check   what must be true before anything is built, and a summary of what the approval is about
 # build   one image on a runner of each processor, started and checked; it can write nowhere
-# publish the two images under one name, after a person approved the environment "release"
+# publish the two images under one name, after a person approved the environment "release", with a signed statement
+#         of where the image comes from
 # draft   a draft release with the files; a person writes its text and publishes it
 on:
   push:
@@ -26,8 +27,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # To read the rules of the environment "release".
+      # To read the rules of the environment "release", and the result of ci-ok.
       actions: read
+      checks: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +53,30 @@ jobs:
           done > base-images.txt
           cat base-images.txt
           [ -s base-images.txt ] || { echo "::error::No base image in the Dockerfile"; exit 1; }
+
+      # On the run's page, above the button of the approval.
+      - name: Say what the approval is about
+        run: |
+          set -euo pipefail
+          versions=$(git tag -l 'v*' | grep -xE 'v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}' | sort -V)
+          previous=$(grep -vxF "$GITHUB_REF_NAME" <<< "$versions" | tail -n 1 || true)
+          page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          if [ -n "$previous" ]; then
+            changes="[since $previous]($page/compare/$previous...$GITHUB_REF_NAME)"
+          else
+            changes="[all commits]($page/commits/$GITHUB_REF_NAME), there is no earlier version"
+          fi
+          {
+            echo "## Tokama ${GITHUB_REF_NAME#v}"
+            echo "Everybody gets this image when the publish job is approved."
+            echo
+            echo "- Commit: [$GITHUB_SHA]($page/commit/$GITHUB_SHA)"
+            echo "- Changes: $changes"
+            echo "- Base images:"
+            # The backticks are Markdown.
+            # shellcheck disable=SC2016
+            sed 's/^\(.*\) \(.*\)$/  - `\1` `\2`/' base-images.txt
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the digests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,14 +143,30 @@ jobs:
 
   # Runs no code of the repository: it does not even check it out.
   publish:
-    name: Publish the image
+    name: Publish the image to everybody
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
     permissions:
       packages: write
+      # For the signed statement.
+      id-token: write
+      attestations: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
     steps:
+      # A single job can be run again for weeks, without the check at the start: "latest" must not go back.
+      - name: Stop if there is a higher version
+        run: |
+          set -euo pipefail
+          highest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' | sed 's#.*refs/tags/##' |
+            grep -xE 'v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}' | sort -V | tail -n 1)
+          if [ "$highest" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::There is a higher version tag: $highest."
+            exit 1
+          fi
+
       - name: Get the images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -138,6 +180,7 @@ jobs:
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Push one image for both processors
+        id: push
         run: |
           set -euo pipefail
           name="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -149,6 +192,22 @@ jobs:
           done
           docker buildx imagetools create -t "$name:$version" -t "$name:${version%.*}" -t "$name:${version%%.*}" \
             -t "$name:latest" "$name:$version-amd64" "$name:$version-arm64"
+          digest=$(docker buildx imagetools inspect "$name:$version" --format '{{.Manifest.Digest}}')
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest for $name:$version"; exit 1; }
+          {
+            echo "image=$name@$digest"
+            echo "name=$name"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sign where the image comes from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # It would need one right more, and nothing reads the record.
+          create-storage-record: false
 
   draft:
     name: Draft the release
@@ -169,6 +228,11 @@ jobs:
           name: base-images
           path: ${{ runner.temp }}
 
+      - name: Write down the image's digest
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: echo "$IMAGE" > "$RUNNER_TEMP/image-digest.txt"
+
       # The extension has a version of its own, from its manifest.
       - name: Pack the extension
         run: >-
@@ -182,4 +246,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Tokama ${GITHUB_REF_NAME#v}" --notes ""
-          compose.yaml install.sh "$RUNNER_TEMP/save-to-tokama.zip" "$RUNNER_TEMP/base-images.txt"
+          compose.yaml install.sh "$RUNNER_TEMP/save-to-tokama.zip" "$RUNNER_TEMP/base-images.txt" "$RUNNER_TEMP/image-digest.txt"
