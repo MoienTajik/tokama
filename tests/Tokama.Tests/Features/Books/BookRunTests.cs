@@ -1243,13 +1243,9 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
 
         // The run reads its claim, then waits for the row that another worker is taking.
         await using var scope = harness.Services.CreateAsyncScope();
-        var run = scope.ServiceProvider.GetRequiredService<BookRun>().RunAsync(new WorkClaim(1, lease), Ct);
-        await using var watch = Db.NewContext();
-        while (!run.IsCompleted && await watch.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync(Ct) == 0)
-        {
-            await Task.Delay(20, Ct);
-        }
+        var bookRun = scope.ServiceProvider.GetRequiredService<BookRun>();
+        var run = Task.Run(() => bookRun.RunAsync(new WorkClaim(1, lease), Ct), Ct);
+        await Db.WaitForWritersAsync(1, run);
 
         Assert.False(run.IsCompleted);
         await transaction.CommitAsync(Ct);

@@ -60,16 +60,8 @@ public sealed class BookPiecesTests(TestDb db) : IClassFixture<TestDb>
         {
             hold(holder);
             await holder.SaveChangesAsync(Ct);
-            both = [Run(one), Run(two)];
-            await using var watch = db.NewContext();
-            var started = TimeProvider.System.GetTimestamp();
-            while (await watch.Database
-                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "The two never waited.");
-                await Task.Delay(20, Ct);
-            }
+            both = [Task.Run(() => Run(one), Ct), Task.Run(() => Run(two), Ct)];
+            await db.WaitForWritersAsync(2);
 
             await held.RollbackAsync(Ct);
         }

@@ -342,15 +342,7 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
             holder.Schedules.Add(new Schedule { TimeZone = _amsterdam, Days = [1], Times = [new(7, 0)] });
             await holder.SaveChangesAsync(Ct);
             saves = [s.SaveAsync("1234567", ["08:00"], _amsterdam), s.SaveAsync("1234567", ["09:00"], _amsterdam)];
-            await using var context = db.NewContext();
-            var started = TimeProvider.System.GetTimestamp();
-            while (await context.Database
-                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "The two saves never waited.");
-                await Task.Delay(20, Ct);
-            }
+            await db.WaitForWritersAsync(2);
 
             await held.RollbackAsync(Ct);
         }

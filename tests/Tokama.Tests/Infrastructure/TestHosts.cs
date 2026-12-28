@@ -17,6 +17,7 @@ using Tokama.Features.Notifications;
 using Tokama.Features.Pruning;
 using Tokama.Features.Saves.DigestNote;
 using Tokama.Features.Updates;
+using Tokama.Shared.Data;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Fakes;
 
@@ -165,6 +166,7 @@ public static class TestHosts
             ]);
         builder.WebHost.UseTestServer(); // no port: many of these hosts run at once
         builder.Configuration.AddInMemoryCollection(all);
+        builder.Services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(WaitingWriters.Of(connectionString)));
         configure?.Invoke(builder);
         KeepWorkers(builder.Services, workers);
         return builder.Build();

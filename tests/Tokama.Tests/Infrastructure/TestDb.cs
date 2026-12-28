@@ -63,6 +63,26 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Returns when <paramref name="count"/> writers wait for a transaction that the test holds. <paramref name="work"/>
+    /// must not end before.
+    /// </summary>
+    public Task WaitForWritersAsync(int count, Task? work = null) => WaitingWriters.Of(ConnectionString).ReachAsync(count, work);
+
+    /// <summary>
+    /// Deletes all rows of these tables, in this order. Rows that point at them go or lose the link, as the foreign key says.
+    /// </summary>
+    public async Task EmptyAsync(params string[] tables)
+    {
+        await using var context = NewContext();
+#pragma warning disable EF1002 // Table names from the tests.
+        foreach (var table in tables)
+        {
+            await context.Database.ExecuteSqlRawAsync($"DELETE FROM {table}", TestContext.Current.CancellationToken);
+        }
+#pragma warning restore EF1002
+    }
+
     /// <summary>Closes this database to everybody, its open connections too, or opens it again.</summary>
     public async Task AllowConnectionsAsync(bool allow)
     {
@@ -86,6 +106,7 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
         new(new DbContextOptionsBuilder<TokamaDbContext>()
             .UseNpgsql(ConnectionString)
             .UseSnakeCaseNamingConvention()
+            .AddInterceptors(WaitingWriters.Of(ConnectionString))
             .Options);
 }
 
@@ -93,5 +114,9 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
 internal sealed class TestContexts(string connectionString) : IDbContextFactory<TokamaDbContext>
 {
     public TokamaDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<TokamaDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
+        new(new DbContextOptionsBuilder<TokamaDbContext>()
+            .UseNpgsql(connectionString)
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(WaitingWriters.Of(connectionString))
+            .Options);
 }

@@ -57,9 +57,7 @@ internal sealed class DigestPageSeed
     /// <summary>Takes back what a reader has, for a test that goes through several states.</summary>
     public static async Task ResetAsync(TestDb db)
     {
-        await using var context = db.NewContext();
-        await context.Database.ExecuteSqlAsync(
-            $"TRUNCATE digests, schedules, feeds, interests, interest_answers, api_keys CASCADE", TestContext.Current.CancellationToken);
+        await db.EmptyAsync("digests", "schedules", "subscriptions", "feeds", "interests", "interest_answers", "api_keys");
     }
 
     /// <summary>A feed, interests and a valid key: nothing that a run needs is missing.</summary>

@@ -393,15 +393,7 @@ public sealed class FeedbackEndpointTests(TestDb db) : IClassFixture<TestDb>
         {
             await holder.Database.ExecuteSqlAsync($"INSERT INTO pick_states (pick_id) VALUES ({world.Pick}) ON CONFLICT (pick_id) DO UPDATE SET pick_id = EXCLUDED.pick_id", Ct);
             posts = [sender.PostAsync(world.Rate(one)), sender.PostAsync(world.Rate(two))];
-            await using var context = db.NewContext();
-            var started = TimeProvider.System.GetTimestamp();
-            while (await context.Database
-                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "The two posts never waited.");
-                await Task.Delay(20, Ct);
-            }
+            await db.WaitForWritersAsync(2);
 
             await held.RollbackAsync(Ct);
         }
@@ -454,7 +446,7 @@ public sealed class FeedbackEndpointTests(TestDb db) : IClassFixture<TestDb>
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (Armed && command.CommandText.Contains("pick_states", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
+            if (Armed && command.Sql().Contains("pick_states", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
             {
                 _reached.SetResult();
                 await _released.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);

@@ -93,16 +93,8 @@ internal sealed class NotificationHarness : IDisposable
         {
             hold(holder);
             await holder.SaveChangesAsync(ct);
-            started = [.. work.Select(w => w())];
-            await using var watch = db.NewContext();
-            var since = TimeProvider.System.GetTimestamp();
-            while (await watch.Database
-                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(ct) < work.Length)
-            {
-                Assert.True(TimeProvider.System.GetElapsedTime(since) < TimeSpan.FromSeconds(30), "They never waited.");
-                await Task.Delay(20, ct);
-            }
+            started = [.. work.Select(w => Task.Run(w, ct))];
+            await db.WaitForWritersAsync(work.Length);
 
             await held.RollbackAsync(ct);
         }

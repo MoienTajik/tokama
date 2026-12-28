@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using Tokama.Shared.Data;
 using Tokama.Tests.Shared.Ai;
 
 namespace Tokama.Tests.Infrastructure;
@@ -73,6 +74,7 @@ public sealed class TokamaWebFactory : WebApplicationFactory<Tokama.Web.Program>
 
         builder.ConfigureTestServices(services =>
         {
+            services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(WaitingWriters.Of(_connectionString)));
             _testServices?.Invoke(services);
             TestHosts.KeepWorkers(services);
         });

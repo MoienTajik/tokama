@@ -301,7 +301,7 @@ public sealed partial class SettingsExtensionTests(TestDb db) : IClassFixture<Te
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (Armed && command.CommandText.StartsWith("UPDATE account", StringComparison.Ordinal))
+            if (Armed && command.Sql().StartsWith("UPDATE account", StringComparison.Ordinal))
             {
                 Armed = false;
                 await using var context = new TestContexts(connectionString).CreateDbContext();

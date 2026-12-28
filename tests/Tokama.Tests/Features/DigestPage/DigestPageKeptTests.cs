@@ -176,7 +176,7 @@ public sealed class DigestPageKeptTests(TestDb db) : IClassFixture<TestDb>
     {
         var (reader, _) = await KeptAsync(DigestPageSeed.ThisMorning.AddDays(-daysAgo));
         var full = await reader.GetAsync();
-        await reader.SqlAsync($"TRUNCATE digests CASCADE");
+        await reader.SqlAsync($"DELETE FROM digests");
         await reader.DigestAsync(started: DigestPageSeed.ThisMorning.AddDays(-daysAgo));
         var none = await reader.GetAsync();
 
