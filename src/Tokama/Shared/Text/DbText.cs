@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Tokama.Shared.Text;
 
-/// <summary>Text for a Postgres <c>text</c> column: no U+0000, and no broken surrogate, which Npgsql's UTF-8 encoder rejects.</summary>
+/// <summary>Text for the database: no U+0000, and no broken surrogate, which has no UTF-8 form.</summary>
 internal static class DbText
 {
     public static string? Clean(string? text)

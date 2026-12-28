@@ -24,7 +24,7 @@ internal static partial class InterestsInput
 
     /// <summary>
     /// The order is the rule: the length first, so the parser never sees text over the cap; then the NUL character,
-    /// which Postgres <c>text</c> cannot store; then the parser's problems. The first step that fails is the only one shown.
+    /// which text in the database must not hold; then the parser's problems. The first step that fails is the only one shown.
     /// </summary>
     public static InterestsCheck Check(string? posted)
     {

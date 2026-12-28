@@ -25,9 +25,8 @@ public static class ScheduleMath
     private static readonly Lazy<IReadOnlyList<string>> _timeZoneIds = new(BuildTimeZoneIds);
 
     /// <summary>
-    /// The earliest slot strictly after <paramref name="after"/>, as a UTC instant (offset 0, as Npgsql needs for
-    /// <c>timestamptz</c>). Days are ISO weekdays, 1 = Monday to 7 = Sunday. A time that does not exist on its day
-    /// (spring forward) resolves to the first instant after the gap, and two times can then be the same slot. A time
+    /// The earliest slot strictly after <paramref name="after"/>, as a UTC instant (offset 0).
+    /// Days are ISO weekdays, 1 = Monday to 7 = Sunday. A time that does not exist on its day (spring forward) resolves to the first instant after the gap, and two times can then be the same slot. A time
     /// that happens twice (fall back) resolves to the earlier one.
     /// </summary>
     /// <exception cref="ArgumentException">The zone is unknown, <paramref name="isoDays"/> or <paramref name="times"/> is empty, or a day is outside 1 to 7.</exception>

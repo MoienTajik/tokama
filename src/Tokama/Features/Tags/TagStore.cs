@@ -82,8 +82,6 @@ public sealed class TagStore(TokamaDbContext db, TagCatalog catalog, TimeProvide
     public async Task<int?> AddAsync(CatalogTag tag, string? address, IFeedCatalog feeds, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AccountLock.TakeAsync(db, ct);
-
         var (rows, followed, had) = await LookAsync(ct);
         var row = rows[tag.Key];
         string[] wanted = address is null ? [.. tag.Feeds.Except(had)] : [address];
@@ -112,8 +110,6 @@ public sealed class TagStore(TokamaDbContext db, TagCatalog catalog, TimeProvide
     public async Task<(string? Refusal, bool Added)> SaveAsync(IReadOnlyList<string> keys, IFeedCatalog? feeds, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AccountLock.TakeAsync(db, ct);
-
         var chosen = (await ChosenTagsAsync(ct)).Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
         var dropped = chosen.Where(k => !keys.Contains(k)).ToArray();
         await db.ChosenTags.Where(c => dropped.Contains(c.Key)).ExecuteDeleteAsync(ct);

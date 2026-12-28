@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
 using Tokama.Tests.Infrastructure;
@@ -400,6 +401,43 @@ public sealed class FeedbackEndpointTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(one == "undo" ? 3 : 2, events.Count);
         // Whichever came last is what the state says.
         Assert.Equal(events[^1].Action == FeedbackAction.Undo ? null : PickRating.WorthIt, (await StateAsync(world.Pick))!.Rating);
+    }
+
+    // The first answer is held before it writes what it says, and the second is sent in that gap: it has to wait.
+    [Theory]
+    [InlineData(false, "undo", "worth_it")]
+    [InlineData(false, "worth_it", "undo")]
+    [InlineData(true, "undo_should_have_picked", "should_have_picked")]
+    [InlineData(true, "should_have_picked", "undo_should_have_picked")]
+    public async Task An_answer_cannot_overtake_one_that_is_under_way(bool missed, string first, string second)
+    {
+        var world = await World.CreateAsync(db);
+        var table = missed ? "missed_picks" : "pick_states";
+        var held = new HeldStatement(sql => !sql.StartsWith("SELECT", StringComparison.Ordinal) && sql.Contains(table, StringComparison.Ordinal));
+        await using var factory = new TokamaWebFactory(
+            db.ConnectionString, testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        var sender = await Sender.CreateAsync(factory, world.Reader);
+        string Body(string action) => missed ? world.Miss(world.Missed, action) : world.Rate(action);
+        held.Armed = true;
+
+        var one = sender.PostAsync(Body(first));
+        await held.ReachedAsync();
+        var two = sender.PostAsync(Body(second));
+        await db.WaitForWritersAsync(1, two);
+        held.Release();
+
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NoContent], await Task.WhenAll(one, two));
+        var events = await EventsAsync(world);
+        Assert.Equal(2, events.Count);
+        var stands = events[^1].Action is not (FeedbackAction.Undo or FeedbackAction.UndoShouldHavePicked);
+        if (missed)
+        {
+            Assert.Equal(stands ? 1 : 0, await MissesAsync(world));
+        }
+        else
+        {
+            Assert.Equal(stands ? PickRating.WorthIt : null, (await StateAsync(world.Pick))?.Rating);
+        }
     }
 
     [Fact]

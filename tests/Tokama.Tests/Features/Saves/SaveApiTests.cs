@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 
@@ -12,6 +13,28 @@ public sealed class SaveApiTests(TestDb db) : IClassFixture<TestDb>
     private static readonly string _longText = new('a', 300);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // The second save of a page is held after it found the first one and before it reads its id: an Undo has to wait.
+    [Fact]
+    public async Task A_save_cannot_be_undone_while_the_page_is_saved_again()
+    {
+        var held = new HeldStatement(sql => sql.StartsWith("SELECT", StringComparison.Ordinal) && sql.Contains("FROM saves", StringComparison.Ordinal));
+        await using var h = SaveHarness.CreateWith(db, s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(held)));
+        using var client = await h.ExtensionAsync();
+        var page = SaveHarness.Page("https://example.org/twice");
+        var (id, _) = await SaveHarness.ReadAsync(await SaveHarness.PostAsync(client, page), HttpStatusCode.Created);
+        held.Armed = true;
+
+        var again = SaveHarness.PostAsync(client, page);
+        await held.ReachedAsync();
+        var undo = client.DeleteAsync($"/api/saves/{id}", Ct);
+        await db.WaitForWritersAsync(1, undo);
+        held.Release();
+
+        Assert.Equal(id, (await SaveHarness.ReadAsync(await again, HttpStatusCode.OK)).Id);
+        using var undone = await undo;
+        Assert.Equal(HttpStatusCode.NoContent, undone.StatusCode);
+    }
 
     [Fact]
     public async Task A_page_is_stored_cleaned_and_cut()

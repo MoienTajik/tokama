@@ -8,8 +8,8 @@ namespace Tokama.Shared.Data;
 /// </summary>
 /// <param name="Table">Table name.</param>
 /// <param name="KeyColumn">bigint key column.</param>
-/// <param name="DueColumn">timestamptz column: the row is claimable when it is at or before now.</param>
-/// <param name="LeaseColumn">timestamptz column: the row is claimable when it is null or before now.</param>
+/// <param name="DueColumn">Time column: the row is claimable when it is at or before now.</param>
+/// <param name="LeaseColumn">Time column: the row is claimable when it is null or before now.</param>
 /// <param name="TrustedSqlFilter">
 /// An extra SQL condition that is pasted into the query as text. It must be a compile-time constant and must never be
 /// built from data (user input, configuration, database values).

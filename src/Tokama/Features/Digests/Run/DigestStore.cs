@@ -50,7 +50,7 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
     {
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (await LockScheduleAsync(claim, ct) is not { } schedule)
+        if (await ClaimedScheduleAsync(claim, ct) is not { } schedule)
         {
             return null;
         }
@@ -322,7 +322,7 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
     {
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (await LockScheduleAsync(claim, ct) is not { } schedule)
+        if (await ClaimedScheduleAsync(claim, ct) is not { } schedule)
         {
             return false;
         }
@@ -355,15 +355,9 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
                     && (n.Status == NotificationStatus.Pending || n.Status == NotificationStatus.Sent)))
             .ExecuteDeleteAsync(ct);
 
-    /// <summary>The claimed row, locked until the transaction ends; null when the lease is no longer this run's.</summary>
-    private async Task<Schedule?> LockScheduleAsync(WorkClaim claim, CancellationToken ct)
-    {
-        // An update that changes nothing: it checks the lease and holds the row.
-        var mine = db.Schedules.Where(s => s.Id == claim.Id && s.LockedUntil == claim.LeaseUntil);
-        return await mine.ExecuteUpdateAsync(set => set.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct) == 0
-            ? null
-            : await mine.AsNoTracking().SingleAsync(ct);
-    }
+    /// <summary>The claimed row; null when the lease is no longer this run's. Read in the caller's transaction.</summary>
+    private Task<Schedule?> ClaimedScheduleAsync(WorkClaim claim, CancellationToken ct) =>
+        db.Schedules.AsNoTracking().SingleOrDefaultAsync(s => s.Id == claim.Id && s.LockedUntil == claim.LeaseUntil, ct);
 
     private async Task AdvanceAsync(WorkClaim claim, Schedule schedule, long digestId, CancellationToken ct)
     {

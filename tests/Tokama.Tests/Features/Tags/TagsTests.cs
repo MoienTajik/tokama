@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tokama.Features.Digests.Run;
 using Tokama.Features.Tags;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Feeds.FeedsHarness;
@@ -148,7 +147,6 @@ public sealed class TagsTests(TestDb db) : IClassFixture<TestDb>
         // Both saves stop at the account row, which this holds, and go on together.
         await using var holder = db.NewContext();
         await using var held = await holder.Database.BeginTransactionAsync(Ct);
-        await AccountLock.TakeAsync(holder, Ct);
 
         var saves = new[]
         {

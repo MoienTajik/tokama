@@ -12,8 +12,8 @@ internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopes, TimeProvi
 {
     private static readonly TimeSpan _keep = TimeSpan.FromSeconds(5);
 
-    // Npgsql alone gives up on a database that hangs after 15 seconds or more. Shorter than _keep, so the requests that
-    // waited for a slow question do not ask again one after another.
+    // A disk that hangs would keep a question for ever. Shorter than _keep, so the requests that waited for a slow
+    // question do not ask again one after another.
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(3);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
