@@ -6,7 +6,7 @@ using Tokama.Shared.Data.Entities;
 namespace Tokama.Features.Onboarding.Components.OnboardingStrip;
 
 /// <summary>Shows on the three step pages until the reader's first successful digest.</summary>
-public sealed class OnboardingStripViewComponent(TokamaDbContext db) : ViewComponent
+public sealed class OnboardingStripViewComponent(TokamaDbContext db, TimeProvider time) : ViewComponent
 {
     public async Task<IViewComponentResult> InvokeAsync()
     {
@@ -24,6 +24,10 @@ public sealed class OnboardingStripViewComponent(TokamaDbContext db) : ViewCompo
         }
 
         var state = await SetupState.ReadAsync(db, ct);
-        return View("/Features/Onboarding/Components/OnboardingStrip/Default.cshtml", SetupStrip.For(path, state));
+        var next = SetupStrip.AllDone(state)
+            ? await db.Schedules.Select(s => new NextDigest(s.NextDueAt, s.TimeZone)).SingleOrDefaultAsync(ct)
+            : null;
+        var strip = SetupStrip.For(path, state, next, time.GetUtcNow());
+        return View("/Features/Onboarding/Components/OnboardingStrip/Default.cshtml", strip);
     }
 }

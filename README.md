@@ -31,12 +31,11 @@ extension connects to your own installation. It isn't in a browser store yet.
 
 ## Where it is going
 
-One person, one container, one data folder, with SQLite. Today it still runs on PostgreSQL. The
-[decision log](docs/DECISIONS.md) has what is settled.
+One person, one container, one data folder, with SQLite. The [decision log](docs/DECISIONS.md) has what is settled.
 
 ## Build and test
 
-You need the .NET 10 SDK, a running Docker daemon and PowerShell.
+You need the .NET 10 SDK and PowerShell.
 
 ```sh
 dotnet build

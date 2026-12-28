@@ -17,6 +17,6 @@ internal sealed class PruningOptions
     [Range(7, 3650)]
     public int SaveTextDays { get; set; } = 30;
 
-    /// <summary>The daily pass starts at or after this UTC time.</summary>
+    /// <summary>The UTC time from which a day's pass is due. It runs later when the app is off then.</summary>
     public TimeOnly RunAtUtc { get; set; } = new(3, 0);
 }

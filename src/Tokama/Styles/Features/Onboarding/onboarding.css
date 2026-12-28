@@ -1,4 +1,4 @@
-/* One row on a desktop. Below that, a strip with a button puts its text on the first row and the steps and the button on the second. */
+/* One row on a desktop. Below that, the text takes the first row, and the steps and the button the second. */
 .onboarding { width: 100%; max-width: var(--width-page); margin: 0 auto; padding: var(--space-4) var(--space-6) 0; }
 .onboarding__strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5) var(--space-6); padding: var(--space-4) var(--space-5); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); }
 .onboarding__welcome { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 18rem; min-width: 0; }
@@ -14,8 +14,8 @@
 .onboarding__step--now .onboarding__dot { border-color: var(--color-flame); color: var(--color-flame-text); }
 
 @media (max-width: 1023px) {
-  .onboarding__strip--next .onboarding__welcome { flex-basis: 100%; }
-  .onboarding__strip--next .onboarding__steps { flex-grow: 1; }
+  .onboarding__welcome { flex-basis: 100%; }
+  .onboarding__steps { flex-grow: 1; }
 }
 
 @media (max-width: 720px) {
