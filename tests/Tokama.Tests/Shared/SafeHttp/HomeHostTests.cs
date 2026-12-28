@@ -220,6 +220,24 @@ public sealed class HomeHostTests
         Assert.Single(net.Connections);
     }
 
+    [Theory]
+    [InlineData("100.100.100.200")]
+    [InlineData("::ffff:100.100.100.200")]
+    [InlineData("fd00:ec2::254")]
+    public async Task A_permission_reaches_no_cloud_metadata_inside_the_private_ranges(string metadata)
+    {
+        await using var server = await ServerAsync();
+        var net = new Net(server);
+        net.Names["nas.example"] = [IPAddress.Parse(metadata)];
+        using var services = net.Services();
+        var url = new Uri("http://nas.example/latest");
+
+        var response = await services.GetRequiredService<SafeHttpClient>().GetAsync(url, new SafeRequestOptions { Home = HomeHost.Of(url) }, Ct);
+
+        Assert.Equal(SafeHttpError.Blocked, response.Error);
+        Assert.Empty(net.Connections);
+    }
+
     /// <summary>The server listens on IPv4 only, so here the connection is as far as it goes.</summary>
     [Fact]
     public async Task An_allowed_IPv6_address_of_the_own_network_is_connected_to()
@@ -244,6 +262,8 @@ public sealed class HomeHostTests
     [InlineData("http://unknown.example/", HostPlace.Elsewhere)]
     [InlineData("http://192.0.2.1/", HostPlace.Elsewhere)]
     [InlineData("http://[64:ff9b::c0a8:114]/", HostPlace.Elsewhere)]
+    [InlineData("http://100.100.100.200/", HostPlace.Elsewhere)] // cloud metadata: nothing to allow, and blocked without
+    [InlineData("http://[fd00:ec2::254]/", HostPlace.Elsewhere)]
     [InlineData("http://localhost:9000/", HostPlace.Never)]
     [InlineData("http://127.0.0.1/", HostPlace.Never)]
     [InlineData("http://[::ffff:127.0.0.1]/", HostPlace.Never)]
