@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests.Features.Saves;
@@ -118,20 +117,10 @@ public sealed class SaveAuthTests(TestDb db) : IClassFixture<TestDb>
         Assert.All(["title-marker", "url-marker", "text-marker"], marker =>
             Assert.DoesNotContain(lines, l => l.Contains(marker, StringComparison.Ordinal)));
 
-        // Reads every table of the database, which only Postgres can be asked this way.
-        await using var source = NpgsqlDataSource.Create(db.ConnectionString);
-        await using var count = source.CreateCommand("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'");
-        var tables = (long)(await count.ExecuteScalarAsync(Ct))!;
-        await using var search = source.CreateCommand(
-            """
-            SELECT coalesce(sum((xpath('/row/c/text()', query_to_xml(format(
-                'SELECT count(*) AS c FROM %I t WHERE position(%L in t::text) > 0', tablename, $1), false, true, '')))[1]::text::bigint), 0)::bigint
-            FROM pg_tables WHERE schemaname = 'public'
-            """);
-        search.Parameters.Add(new NpgsqlParameter { Value = secret });
-        var holding = (long)(await search.ExecuteScalarAsync(Ct))!;
+        var (tables, values) = await db.EverythingStoredAsync();
         Assert.True(tables > 20);
-        Assert.Equal(0, holding);
+        Assert.NotEmpty(values);
+        Assert.DoesNotContain(values, v => v.Contains(secret, StringComparison.Ordinal));
     }
 
     [Fact]
