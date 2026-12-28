@@ -7,8 +7,8 @@ Run all the `docker compose` commands below in the folder that holds your `compo
 Tokama copies its database every night and before every update. The copies sit beside the database, on the same disk.
 If that disk dies, they die with it, so take them somewhere else now and then.
 
-The newest seven nightly copies stay, the newest three from before an update, and the newest three of what a restore
-replaced. No nightly copy is made while no password is set.
+The newest seven nightly copies stay, and the newest three from before an update. What a restore replaced stays for
+7 days. No nightly copy is made while no password is set.
 
 ## Take the copies somewhere else
 
@@ -30,14 +30,14 @@ folder into one file, then starts Tokama again.
 
 ```sh
 docker compose stop
-(umask 077; docker run --rm -v tokama_data:/data:ro busybox tar -C /data -cf - . > tokama-data.tar)
+(umask 077; docker run --rm --network none -v tokama_data:/data:ro busybox tar -C /data -cf - . > tokama-data.tar)
 docker compose start
 ```
 
 In PowerShell on Windows, use this as the second line, because `>` damages the file there:
 
 ```powershell
-docker run --rm -v tokama_data:/data:ro -v "${PWD}:/out" busybox tar -C /data -cf /out/tokama-data.tar .
+docker run --rm --network none -v tokama_data:/data:ro -v "${PWD}:/out" busybox tar -C /data -cf /out/tokama-data.tar .
 ```
 
 You should now have `tokama-data.tar`. Whoever has this file can read your AI key and your mail password.
@@ -62,7 +62,8 @@ docker compose run --rm tokama restore tokama-2026-12-28.db
 docker compose up -d
 ```
 
-You should see `Put back:` and the name. What was there before is kept as a copy too, so you can undo this.
+You should see `Put back:` and the name. What was there before is kept for 7 days, under a name that starts with
+`replaced-`. Unless it was damaged, you can undo this: put that one back in the same way.
 
 Then sign in again: every browser and extension is signed out, and the password is the one you had on the day of the
 copy.
@@ -77,14 +78,14 @@ Tokama, fills it, and starts.
 
 ```sh
 docker compose create
-docker run --rm -i -v tokama_data:/data busybox tar -C /data -xpf - < tokama-data.tar
+docker run --rm -i --network none -v tokama_data:/data busybox tar -C /data -xpf - < tokama-data.tar
 docker compose up -d
 ```
 
 In PowerShell on Windows, use this as the second line:
 
 ```powershell
-docker run --rm -v tokama_data:/data -v "${PWD}:/in" busybox tar -C /data -xpf /in/tokama-data.tar
+docker run --rm --network none -v tokama_data:/data -v "${PWD}:/in" busybox tar -C /data -xpf /in/tokama-data.tar
 ```
 
 You should be able to sign in with the password you had.

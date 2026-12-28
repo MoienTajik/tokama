@@ -35,6 +35,19 @@ public sealed class DatabaseRestore
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(input);
+        try
+        {
+            return PutBack(from, input);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Mostly files that belong to another user.
+            throw new DatabaseStartException(DatabaseFile.CannotUseFiles);
+        }
+    }
+
+    private string PutBack(string from, Func<Stream> input)
+    {
         using var held = DataFolderLock.TryTake(_root)
             ?? throw new DatabaseStartException("Tokama is running, so nothing was changed. Stop it, then run this again:  docker compose stop");
 
@@ -47,14 +60,13 @@ public sealed class DatabaseRestore
         if (restored.Kept is { } kept)
         {
             said.Append(restored.CanBePutBack
-                ? $"What was there before is kept as {kept}, so you can undo this.\n"
-                : $"What was there before was damaged. It is kept as {kept}, but it can't be put back.\n");
+                ? $"What was there before is kept for 7 days as {kept}, so you can undo this.\n"
+                : $"What was there before was damaged. It is kept for 7 days as {kept}, but it can't be put back.\n");
         }
 
-        if (restored.SignedOut)
-        {
-            said.Append("Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.\n");
-        }
+        said.Append(restored.SignedOut
+            ? "Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.\n"
+            : "This copy has no password. Tokama asks for a new one at the first visit, and whoever opens it first sets it.\n");
 
         return said.Append("Start Tokama:  docker compose up -d").ToString();
     }

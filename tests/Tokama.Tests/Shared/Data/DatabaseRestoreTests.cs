@@ -77,8 +77,8 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
             var kept = Path.GetFileName(Assert.Single(replaced));
             Assert.Equal(
                 state == "newer"
-                    ? $"What was there before is kept as {kept}, so you can undo this."
-                    : $"What was there before was damaged. It is kept as {kept}, but it can't be put back.",
+                    ? $"What was there before is kept for 7 days as {kept}, so you can undo this."
+                    : $"What was there before was damaged. It is kept for 7 days as {kept}, but it can't be put back.",
                 lines[1]);
         }
 
@@ -232,17 +232,92 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         Assert.False(File.Exists(Live + "-wal") || File.Exists(Live + "-shm"));
     }
 
-    // A file from outside is written to once. Nothing of its own may run then.
+    // A file from outside is written to once. Tokama has no trigger and no view, so a file with one is refused.
+    [Theory]
+    [InlineData("CREATE TRIGGER planted AFTER UPDATE ON account BEGIN DELETE FROM feeds; END")]
+    [InlineData("CREATE VIEW planted AS SELECT 1")]
+    public async Task A_file_with_a_trigger_or_a_view_is_refused(string planted)
+    {
+        var path = Path.Combine(Backups, Night(20));
+        await ExecuteAsync(path, planted);
+        var file = await File.ReadAllBytesAsync(path, Ct);
+        var before = await File.ReadAllBytesAsync(Live, Ct);
+
+        var refused = Assert.Throws<DatabaseStartException>(() => Restore().Restore("-", () => new MemoryStream(file)));
+
+        Assert.Equal(_notADatabase, refused.Message);
+        Assert.Equal(before, await File.ReadAllBytesAsync(Live, Ct));
+    }
+
     [Fact]
-    public async Task A_trigger_in_a_copy_does_not_run()
+    public async Task A_copy_without_a_password_says_that_the_next_visitor_sets_one()
+    {
+        var name = Night(20);
+        await ExecuteAsync(Path.Combine(Backups, name), "UPDATE account SET password_hash = NULL, session_stamp = NULL");
+
+        var said = Restore().Restore(name, NoInput);
+
+        Assert.Contains(
+            "\nThis copy has no password. Tokama asks for a new one at the first visit, and whoever opens it first sets it.\n",
+            said, StringComparison.Ordinal);
+        Assert.DoesNotContain("signed out", said, StringComparison.Ordinal);
+    }
+
+    // Left by a restore that was killed while it wrote into the file it had taken in.
+    [Fact]
+    public async Task A_journal_left_beside_the_file_of_an_earlier_restore_does_not_refuse_the_next()
     {
         await SetFeedAsync("then");
-        await ExecuteAsync(Live, "CREATE TRIGGER planted AFTER UPDATE ON account BEGIN DELETE FROM feeds; END");
         var name = Night(20);
+        File.Copy(Path.Combine(Backups, name), Live + ".new");
+        await KillInTheMiddleOfAWriteAsync(Live + ".new");
 
         Restore().Restore(name, NoInput);
 
         Assert.Equal("then", await FeedAsync(Live));
+        Assert.Empty(Directory.GetFiles(Root, "tokama.db.new*"));
+    }
+
+    // The room is for the copy and for keeping what is there.
+    [Fact]
+    public async Task There_must_be_room_for_what_is_there_too()
+    {
+        var name = Night(20);
+        var copy = new FileInfo(Path.Combine(Backups, name)).Length;
+        var live = new FileInfo(Live).Length;
+        var before = await File.ReadAllBytesAsync(Live, Ct);
+
+        var refused = Assert.Throws<DatabaseStartException>(
+            () => Restore(_ => (64L * 1024 * 1024) + copy + live - 1).Restore(name, NoInput));
+
+        Assert.StartsWith("Not enough room, so nothing was changed.", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await File.ReadAllBytesAsync(Live, Ct));
+    }
+
+    // The log is kept before the database is: when that fails, what was written of the copy goes too.
+    [Fact]
+    public async Task When_what_is_there_cannot_be_kept_nothing_changes()
+    {
+        var name = Night(20);
+        var before = await File.ReadAllBytesAsync(Live, Ct);
+        await File.WriteAllTextAsync(Live + "-wal", "a log", Ct);
+        File.SetUnixFileMode(Live, UnixFileMode.None);
+        DatabaseStartException refused;
+        try
+        {
+            refused = Assert.Throws<DatabaseStartException>(() => Restore().Restore(name, NoInput));
+        }
+        finally
+        {
+            File.SetUnixFileMode(Live, _ownerFile);
+        }
+
+        Assert.Equal("Tokama can't use the files of its database. Check the data folder and the owner of its files.", refused.Message);
+        Assert.Equal([name], Directory.GetFiles(Backups).Select(f => Path.GetFileName(f)));
+        Assert.Equal(before, await File.ReadAllBytesAsync(Live, Ct));
+        Assert.Equal("a log", await File.ReadAllTextAsync(Live + "-wal", Ct));
+        Assert.Empty(Directory.GetFiles(Root, "tokama.db.new*"));
+        File.Delete(Live + "-wal");
     }
 
     [Fact]
@@ -267,7 +342,10 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         Restore().Restore(a, NoInput);
 
         Assert.Equal(
-            ["replaced-20270120-091501.db", "replaced-20270120-091502.db", "replaced-20270120-091600.db"],
+            [
+                "replaced-20270120-091500.db", "replaced-20270120-091501.db", "replaced-20270120-091502.db",
+                "replaced-20270120-091600.db",
+            ],
             Directory.GetFiles(Backups, "replaced-*").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal));
     }
 
@@ -299,6 +377,60 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         var kept = Assert.Single(Directory.GetFiles(Backups, "replaced-*"));
         Assert.Equal(_ownerFile, File.GetUnixFileMode(kept));
         Assert.Equal("only in the log", await FeedAsync(kept));
+    }
+
+    // A write without WAL that a kill cut off leaves a journal that undoes it. Beside another database it undoes "it" there.
+    [Fact]
+    public async Task A_journal_of_a_write_that_was_killed_goes_with_what_was_there()
+    {
+        await SetFeedAsync("then");
+        var name = Night(20);
+        await SetFeedAsync("now");
+        await KillInTheMiddleOfAWriteAsync(Live);
+
+        var said = Restore().Restore(name, NoInput);
+
+        Assert.Contains(", so you can undo this.\n", said, StringComparison.Ordinal);
+        Assert.False(File.Exists(Live + "-journal"));
+        Assert.Equal("ok", await ScalarAsync(Live, "PRAGMA integrity_check"));
+        Assert.Equal("then", await FeedAsync(Live));
+        var kept = Assert.Single(Directory.GetFiles(Backups, "replaced-*"));
+        Assert.Equal("ok", await ScalarAsync(kept, "PRAGMA integrity_check"));
+        Assert.Equal("now", await FeedAsync(kept));
+    }
+
+    /// <summary>The <c>sqlite3</c> program writes more than its cache holds, so the file itself has changed, and dies.</summary>
+    private static async Task KillInTheMiddleOfAWriteAsync(string path)
+    {
+        SqliteConnection.ClearAllPools(); // leaving WAL takes the file for itself
+        var length = new FileInfo(path).Length;
+        using var process = Process.Start(new ProcessStartInfo("sqlite3", [path]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        try
+        {
+            await process.StandardInput.WriteAsync(
+                """
+                PRAGMA journal_mode = DELETE;
+                PRAGMA cache_size = 1;
+                PRAGMA cache_spill = 1;
+                BEGIN;
+                UPDATE feeds SET url = 'half';
+                CREATE TABLE half (x BLOB);
+                INSERT INTO half WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) SELECT randomblob(2000) FROM n;
+
+                """);
+            await process.StandardInput.FlushAsync(Ct);
+            var waited = Stopwatch.StartNew();
+            while (!File.Exists(path + "-journal") || new FileInfo(path).Length < length + (1024 * 1024))
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), "sqlite3 did not get into its write");
+                await Task.Delay(TimeSpan.FromMilliseconds(10), Ct);
+            }
+        }
+        finally
+        {
+            process.Kill();
+            await process.WaitForExitAsync(Ct);
+        }
     }
 
     [Theory]

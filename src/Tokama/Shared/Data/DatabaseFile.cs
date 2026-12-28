@@ -50,7 +50,7 @@ public sealed partial class DatabaseFile(
     private const string _inUse =
         "tokama.db is in use by another program. Close that program and start Tokama again.";
 
-    private const string _files = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
+    internal const string CannotUseFiles = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
 
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -176,7 +176,7 @@ public sealed partial class DatabaseFile(
     {
         5 or 6 => _inUse,
         11 or 26 => string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}). {_restore}"),
-        _ => string.Create(CultureInfo.InvariantCulture, $"{_files} (SQLite code {e.SqliteErrorCode})"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{CannotUseFiles} (SQLite code {e.SqliteErrorCode})"),
     };
 
     private static int SqliteCode(Exception? e)
@@ -208,7 +208,7 @@ public sealed partial class DatabaseFile(
             Step.Create => "The database could not be made. Check the data folder.",
             _ when e is SqliteException sqlite => Unreadable(sqlite),
             _ when e is IOException io && DataFolderLock.IsHeld(io) => _inUse,
-            _ => _files,
+            _ => CannotUseFiles,
         };
     }
 

@@ -68,7 +68,7 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
         string[] others =
         [
             "notes.txt", "tokama.db", "tokama-2026-01-01.db.bak", "tokama-2026-1-1.db", "my-tokama-2026-01-01.db",
-            "replaced-20260101-000000.db", "before-1.0.0-from-0.9.0.db",
+            "replaced-2026.db", "before-1.0.0-from-0.9.0.db",
         ];
         Seed(others);
         Seed([.. Enumerable.Range(10, 8).Select(d => $"tokama-2027-01-{d}.db")]);
@@ -88,6 +88,18 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
             "before-1.11.0-from-1.10.0-20270111-000000.db",
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), Kept());
+    }
+
+    [Fact]
+    public void What_a_restore_replaced_goes_after_seven_days()
+    {
+        string[] stay = ["replaced-20270113-000000.db", "replaced-20270120-000000.db", "replaced-20300101-000000.db"];
+        Seed(stay);
+        Seed("replaced-20270112-235959.db", "replaced-20270112-235959.db-wal");
+
+        new DatabaseCopies(Root).WriteNightly(_day);
+
+        Assert.Equal(stay.Append("tokama-2027-01-20.db").Order(StringComparer.Ordinal), Kept());
     }
 
     // A clock that was ahead for a while leaves names from the future.

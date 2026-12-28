@@ -37,8 +37,11 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
 {
     private const int _nightly = 7;
     private const int _before = 3;
-    private const int _replaced = 3;
+    private const int _replacedDays = 7;
     private const long _spare = 64L * 1024 * 1024;
+
+    // The files that SQLite keeps beside a database and reads back into it, whatever file then has that name.
+    private static readonly string[] _sides = ["-wal", "-shm", "-journal"];
 
     private volatile bool _diskWasFull;
 
@@ -134,6 +137,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         try
         {
             RemoveOld(name);
+            RemoveReplaced(day);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -147,12 +151,11 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     /// <summary>What can be put back: the nightly copies, then those from before an update, then the replaced ones.</summary>
     public IReadOnlyList<StoredCopy> List() =>
     [
-        .. Names(NightlyName()).Select(name => Stored(name, CopyKind.Nightly)),
-        .. Names(BeforeName()).Select(name => Stored(name, CopyKind.BeforeUpdate)),
+        .. Stored(NightlyName(), CopyKind.Nightly),
+        .. Stored(BeforeName(), CopyKind.BeforeUpdate),
 
-        // One that still has a -wal is damaged, see KeepLive. It stays for somebody who can repair it.
-        .. Names(ReplacedName()).Where(name => !File.Exists(Path.Combine(Folder, name + "-wal")))
-            .Select(name => Stored(name, CopyKind.Replaced)),
+        // One that still has a log or a journal is damaged, see KeepLive. It stays for somebody who can repair it.
+        .. Stored(ReplacedName(), CopyKind.Replaced).Where(copy => !HasUnwritten(Path.Combine(Folder, copy.Name))),
     ];
 
     /// <summary>Puts a copy in place of the database. The caller holds the folder's lock, so no Tokama is running.</summary>
@@ -173,7 +176,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             using (var from = name is null ? input : File.OpenRead(Path.Combine(Folder, name)))
             {
                 // What is there now is kept, so there must be room for it too. What comes from input has no length yet.
-                needed = (name is null ? 0 : from.Length) + Length(Live) + Length(Live + "-wal") + _spare;
+                needed = (name is null ? 0 : from.Length) + Length(Live) + Length(Live + "-wal") + Length(Live + "-journal") + _spare;
                 if (FreeSpace() < needed)
                 {
                     throw NoRoom(needed);
@@ -189,19 +192,15 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             ToDisk(Next);
             var replaced = KeepLive(now);
 
-            // An old -wal must not lie beside the new file: SQLite would write it into that and damage it.
-            File.Delete(Live + "-wal");
-            File.Delete(Live + "-shm");
-            File.Move(Next, Live, overwrite: true);
-            try
+            // No old log or journal may lie beside the new file: SQLite would write it into that and damage it.
+            foreach (var end in _sides)
             {
-                RemoveOld(replaced.Kept);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // The copy is in place. The next night removes the old ones.
+                File.Delete(Live + end);
             }
 
+            File.Move(Next, Live, overwrite: true);
+
+            // Nothing is removed here: somebody who tries one copy after another must not lose where they started.
             return replaced with { SignedOut = signedOut };
         }
         catch (Exception e) when (e is SqliteException || DatabaseFile.IsDiskFull(e))
@@ -224,24 +223,30 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         }
     }
 
-    /// <summary>
-    /// The newest 7 nightly copies, 3 from before an update and 3 of what a restore replaced stay. No other file is
-    /// touched.
-    /// </summary>
+    /// <summary>The newest 7 nightly copies and 3 from before an update stay. No other file is touched.</summary>
     /// <param name="justWritten">Stays whatever its name says: a clock that was ahead has left later names.</param>
-    public void RemoveOld(string? justWritten)
+    public void RemoveOld(string justWritten)
     {
-        foreach (var old in Names(NightlyName(), justWritten).Skip(_nightly)
-            .Concat(Names(BeforeName(), justWritten).Skip(_before))
-            .Concat(Names(ReplacedName(), justWritten).Skip(_replaced)))
+        foreach (var old in Names(NightlyName(), justWritten).Skip(_nightly).Concat(Names(BeforeName(), justWritten).Skip(_before)))
         {
             DeleteWithSides(Path.Combine(Folder, old));
         }
     }
 
+    // By the day in the name, so that a later one, from a clock that was ahead, is never old.
+    private void RemoveReplaced(DateOnly today)
+    {
+        var oldest = today.AddDays(-_replacedDays).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        foreach (var name in Names(ReplacedName())
+            .Where(name => string.CompareOrdinal(ReplacedName().Match(name).Groups["at"].Value[..8], oldest) < 0).ToList())
+        {
+            DeleteWithSides(Path.Combine(Folder, name));
+        }
+    }
+
     /// <summary>
     /// A copy brings back the sessions and extension codes of its day, also those that were signed out since. A new stamp
-    /// ends them all; the password stays. The file may be from anywhere, so its triggers are off for this write.
+    /// ends them all; the password stays. <see cref="Check"/> has refused a file with anything that would run on the write.
     /// </summary>
     /// <returns>False when the copy has no password, and so no sessions.</returns>
     private static bool NewSessionStamp(string path)
@@ -249,15 +254,14 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         bool changed;
         using (var copy = Open(path, SqliteOpenMode.ReadWrite))
         {
-            SQLitePCL.raw.sqlite3_db_config(copy.Handle, SQLitePCL.raw.SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, out _);
             using var command = copy.CreateCommand();
             command.CommandText = "UPDATE account SET session_stamp = $stamp WHERE session_stamp IS NOT NULL";
             command.Parameters.AddWithValue("$stamp", SessionStamp.New());
             changed = command.ExecuteNonQuery() > 0;
         }
 
-        // The write must be in the file itself: a -wal of this name does not move with it.
-        if (File.Exists(path + "-wal"))
+        // The write must be in the file itself: a log or journal of this name does not move with it.
+        if (HasUnwritten(path))
         {
             throw Damaged();
         }
@@ -285,32 +289,37 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         }
         while (File.Exists(path));
 
+        // Under other names until they are whole, and the database last: a kill must not leave half a file that looks
+        // like a copy. The journal of a write that was cut off holds what undoes it.
+        var parts = ((string[])["-wal", "-journal", ""]).Where(end => File.Exists(Live + end)).ToList();
         try
         {
-            foreach (var end in (string[])["", "-wal"])
+            foreach (var end in parts)
             {
-                if (!File.Exists(Live + end))
-                {
-                    continue;
-                }
+                using var source = File.OpenRead(Live + end);
+                using var target = DatabaseFile.NewFile(path + end + ".tmp");
+                source.CopyTo(target);
+                target.Flush(flushToDisk: true);
+            }
 
-                DatabaseFile.NewFile(path + end).Dispose();
-                using (var target = new FileStream(path + end, FileMode.Open, FileAccess.Write))
-                using (var source = File.OpenRead(Live + end))
-                {
-                    source.CopyTo(target);
-                }
-
-                ToDisk(path + end);
+            foreach (var end in parts)
+            {
+                File.Move(path + end + ".tmp", path + end);
             }
         }
         catch
         {
+            foreach (var end in parts)
+            {
+                File.Delete(path + end + ".tmp");
+            }
+
             DeleteWithSides(path);
             throw;
         }
 
-        // Opening the copy writes its -wal into it, so that one file is left, which can be put back like any other.
+        // Opening the copy brings its log or journal into it, so that one file is left, which can be put back like any
+        // other.
         try
         {
             using var copy = Open(path, SqliteOpenMode.ReadWrite);
@@ -323,7 +332,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         }
 
         // Check removes a -wal, so one that is still there must not reach it: it can hold the newest rows.
-        if (File.Exists(path + "-wal"))
+        if (HasUnwritten(path))
         {
             return new Restored(kept, false);
         }
@@ -339,11 +348,19 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         }
     }
 
-    private StoredCopy Stored(string name, CopyKind kind) => new(
-        name,
-        new FileInfo(Path.Combine(Folder, name)).Length,
-        kind,
-        kind == CopyKind.BeforeUpdate ? BeforeName().Match(name).Groups["to"].Value : null);
+    private IEnumerable<StoredCopy> Stored(Regex pattern, CopyKind kind)
+    {
+        foreach (var name in Names(pattern))
+        {
+            // The night may remove a file while the list is made.
+            var file = new FileInfo(Path.Combine(Folder, name));
+            if (file.Exists)
+            {
+                yield return new StoredCopy(
+                    name, file.Length, kind, kind == CopyKind.BeforeUpdate ? pattern.Match(name).Groups["to"].Value : null);
+            }
+        }
+    }
 
     private long FreeSpace() => (freeSpace ?? (folder => new DriveInfo(folder).AvailableFreeSpace))(root);
 
@@ -351,14 +368,17 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
 
     private static void DeleteWithSides(string path)
     {
-        foreach (var file in (string[])[path, path + "-wal", path + "-shm"])
+        foreach (var end in (string[])["", .. _sides])
         {
-            if (File.Exists(file))
+            if (File.Exists(path + end))
             {
-                File.Delete(file);
+                File.Delete(path + end);
             }
         }
     }
+
+    /// <summary>True when a part of what the database holds, or of what undoes a write, is still in a file beside it.</summary>
+    private static bool HasUnwritten(string path) => File.Exists(path + "-wal") || File.Exists(path + "-journal");
 
     private static DatabaseStartException NoRoom(long needed) => new(string.Create(
         CultureInfo.InvariantCulture,
@@ -378,7 +398,9 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             // compare the indexes with their tables, and so misses most damaged bytes.
             if (Scalar(copy, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size") == new FileInfo(path).Length
                 && Value(copy, "PRAGMA integrity_check(1)") is "ok"
-                && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") == 1)
+                && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") == 1
+                // Tokama has neither, and a file from outside could run its own SQL through one.
+                && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')") == 0)
             {
                 return;
             }
