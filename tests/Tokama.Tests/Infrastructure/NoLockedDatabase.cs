@@ -15,10 +15,19 @@ internal sealed class NoLockedDatabase : IDisposable
 {
     private const int _busy = 5;
 
+    private static readonly AsyncLocal<bool> _expected = new();
+
     private readonly ConcurrentDictionary<string, bool> _seenBy = new(StringComparer.Ordinal);
     private readonly ConditionalWeakTable<Exception, object> _seen = [];
 
     public NoLockedDatabase() => AppDomain.CurrentDomain.FirstChanceException += Look;
+
+    /// <summary>For a test that locks the database itself, around the one call that must meet the lock.</summary>
+    public static IDisposable Expected()
+    {
+        _expected.Value = true;
+        return new Expectation();
+    }
 
     public void Dispose()
     {
@@ -34,7 +43,7 @@ internal sealed class NoLockedDatabase : IDisposable
     {
         // The faults that a test makes itself are marked (DbFaults).
         if (thrown.Exception is SqliteException { SqliteErrorCode: _busy } error
-            && !error.Data.Contains(DbFaults.Made) && _seen.TryAdd(error, error))
+            && !_expected.Value && !error.Data.Contains(DbFaults.Made) && _seen.TryAdd(error, error))
         {
             var test = TestContext.Current.TestMethod;
             // Without a test (a thread of a host), the frames of our own code say where it came from.
@@ -47,5 +56,10 @@ internal sealed class NoLockedDatabase : IDisposable
                     .Take(5))
                 : $"{test.TestClass.TestClassName}.{test.MethodName}"] = true;
         }
+    }
+
+    private sealed class Expectation : IDisposable
+    {
+        public void Dispose() => _expected.Value = false;
     }
 }
