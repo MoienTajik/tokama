@@ -363,11 +363,11 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
             return h.Logs.Lines.Count(l => l.Contains("Pruning pass:", StringComparison.Ordinal));
         }
 
-        Assert.Equal(0, await PassesAfterAsync(TimeSpan.Zero));
-        Assert.Equal(1, await PassesAfterAsync(TimeSpan.FromMinutes(1)));
-        Assert.Equal(1, await PassesAfterAsync(TimeSpan.FromHours(20)));
-        Assert.Equal(1, await PassesAfterAsync(TimeSpan.FromHours(4) - TimeSpan.FromMinutes(1))); // 02:59 the next day
+        Assert.Equal(1, await PassesAfterAsync(TimeSpan.Zero)); // yesterday's, which has not run
         Assert.Equal(2, await PassesAfterAsync(TimeSpan.FromMinutes(1)));
+        Assert.Equal(2, await PassesAfterAsync(TimeSpan.FromHours(20)));
+        Assert.Equal(2, await PassesAfterAsync(TimeSpan.FromHours(4) - TimeSpan.FromMinutes(1))); // 02:59 the next day
+        Assert.Equal(3, await PassesAfterAsync(TimeSpan.FromMinutes(1)));
     }
 
     [Fact]

@@ -36,27 +36,34 @@ internal sealed class PruneRunner(
     private DateOnly? _doneDay;
 
     /// <summary>
-    /// Runs the day's work when it is due: at or after <see cref="PruningOptions.RunAtUtc"/>, until the copy and one pass of
-    /// that UTC day end without an error. The day is kept in memory, so a restart later that day costs one more pass, which is
-    /// harmless, and no second copy: the file is what says that there is one.
+    /// Runs the day's work when it is due, until the copy and one pass end without an error. The day is that of the last
+    /// <see cref="PruningOptions.RunAtUtc"/> that has passed, so a machine that is off at that time does the work when it is
+    /// next on. The day is kept in memory, so a restart costs one more pass, which is harmless, and no second copy: the file
+    /// is what says that there is one.
     /// </summary>
     public async Task RunIfDueAsync(CancellationToken ct)
     {
-        var now = time.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
-        if (_doneDay == today || TimeOnly.FromDateTime(now) < options.Value.RunAtUtc)
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime - options.Value.RunAtUtc.ToTimeSpan());
+        if (_doneDay == today)
         {
             return;
         }
 
         // The copy comes first: what the pass deletes is gone for good.
         var copied = await CopyAsync(today, ct);
-        await RunOnceAsync(ct);
-        await CompactAsync(ct);
+
+        // On a full disk the pass is what helps. After any other failure the file may be damaged, and deleting rows and
+        // moving pages would make that worse, every few minutes.
+        if (copied || copies.LastTryFoundTheDiskFull)
+        {
+            await RunOnceAsync(ct);
+            await CompactAsync(ct);
+        }
+
         if (!copied)
         {
-            // Said only now, so that the pass runs also on a full disk, where it is what helps. The worker tries again soon,
-            // and /health turns red while it keeps failing. Fixed text and no inner exception: the worker logs all of it.
+            // Said only now, after the pass. The worker tries again soon, and /health turns red while it keeps failing.
+            // Fixed text and no inner exception: the worker logs all of it.
             throw new InvalidOperationException("The nightly copy failed.");
         }
 
@@ -81,7 +88,7 @@ internal sealed class PruneRunner(
 
             return true;
         }
-#pragma warning disable CA1031 // Whatever stops the copy, the pass still runs.
+#pragma warning disable CA1031 // Whatever stops the copy is logged, and the caller decides about the pass.
         catch (Exception e) when (e is not OperationCanceledException)
 #pragma warning restore CA1031
         {

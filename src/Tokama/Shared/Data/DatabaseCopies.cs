@@ -30,16 +30,27 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     /// <summary>True when the newest try to write a nightly copy, since the start, failed for lack of disk space.</summary>
     public bool LastTryFoundTheDiskFull => _diskWasFull;
 
-    /// <summary>When the newest nightly copy that is there was written; null when there is none.</summary>
-    public DateTimeOffset? LastNightlyCopy() => Names(NightlyName())
-        .Select(name => (DateTimeOffset?)File.GetLastWriteTimeUtc(Path.Combine(Folder, name)))
+    /// <summary>
+    /// The day of the newest nightly copy that is there; null when there is none. By the name: the time of the file is
+    /// that of the last time somebody copied it.
+    /// </summary>
+    /// <param name="today">A name that says a later day is from a clock that was ahead, and does not count.</param>
+    public DateOnly? LastNightlyCopy(DateOnly today) => Names(NightlyName())
+        .Select(name => DateOnly.TryParseExact(
+            NightlyName().Match(name).Groups["at"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+                ? day
+                : (DateOnly?)null)
+        .Where(day => day <= today)
         .Max();
 
     /// <summary>
     /// Writes the copy of <paramref name="day"/> while the app runs, checks it, and removes the oldest ones. A failure
     /// leaves no file behind.
     /// </summary>
-    /// <returns>Null when the day's copy is there already.</returns>
+    /// <returns>
+    /// Null when the day's copy is there already, and while no password is set: a database that was made anew because
+    /// the file went missing must not push out the copies of the one that had one.
+    /// </returns>
     /// <exception cref="DatabaseStartException">No space, or the copy did not pass its check. The message is fixed text.</exception>
     public DatabaseCopy? WriteNightly(DateOnly day)
     {
@@ -59,6 +70,12 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             File.Delete(part);
             using (var live = Open(Live, SqliteOpenMode.ReadWrite))
             {
+                if (Scalar(live, "SELECT count(*) FROM account WHERE password_hash IS NOT NULL") == 0)
+                {
+                    _diskWasFull = false;
+                    return null;
+                }
+
                 var size = Scalar(live, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size");
                 if ((freeSpace ?? (folder => new DriveInfo(folder).AvailableFreeSpace))(root) < size + _spare)
                 {
@@ -124,9 +141,10 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         {
             using var copy = Open(path, SqliteOpenMode.ReadOnly);
 
-            // The length too: quick_check says "ok" to a file whose last page is cut off.
+            // The length too: the check says "ok" to a file whose last page is cut off. Not quick_check: it does not
+            // compare the indexes with their tables, and so misses most damaged bytes.
             if (Scalar(copy, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size") == new FileInfo(path).Length
-                && Value(copy, "PRAGMA quick_check(1)") is "ok"
+                && Value(copy, "PRAGMA integrity_check(1)") is "ok"
                 && Scalar(copy, "SELECT count(*) FROM sqlite_master WHERE name = '__EFMigrationsHistory'") == 1)
             {
                 return;

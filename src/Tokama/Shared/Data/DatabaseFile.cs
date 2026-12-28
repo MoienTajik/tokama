@@ -331,9 +331,12 @@ public sealed partial class DatabaseFile(
 
         if (Directory.Exists(Backups))
         {
-            foreach (var left in Directory.GetFiles(Backups, "*.tmp"))
+            foreach (var pattern in (string[])["*.tmp", "*.tmp-journal", "*.tmp-wal", "*.tmp-shm"])
             {
-                File.Delete(left);
+                foreach (var left in Directory.GetFiles(Backups, pattern))
+                {
+                    File.Delete(left);
+                }
             }
         }
     }

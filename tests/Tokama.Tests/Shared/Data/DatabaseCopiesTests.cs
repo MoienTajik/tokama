@@ -39,7 +39,7 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
     public async Task A_night_writes_one_copy_that_only_the_app_can_read()
     {
         var copies = new DatabaseCopies(Root);
-        Assert.Null(copies.LastNightlyCopy());
+        Assert.Null(copies.LastNightlyCopy(_day));
         await ExecuteAsync(db.ConnectionString, "INSERT INTO feeds (url, status, next_fetch_at, fetch_interval, consecutive_errors, created_at) VALUES ('https://a.example/f', 'active', 0, 1, 0, 0)");
 
         var written = copies.WriteNightly(_day);
@@ -50,7 +50,13 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(_ownerFile, File.GetUnixFileMode(path));
         Assert.Equal(_ownerFile | UnixFileMode.UserExecute, File.GetUnixFileMode(Backups));
         Assert.Equal(1L, await ScalarAsync(DatabaseFile.ConnectionString(path, pooling: false), "SELECT count(*) FROM feeds"));
-        Assert.Equal(new DateTimeOffset(File.GetLastWriteTimeUtc(path)), copies.LastNightlyCopy());
+        // By the name, not by the time of the file; a later name is from a clock that was ahead.
+        File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Seed("tokama-2030-01-01.db");
+        Assert.Equal(_day, copies.LastNightlyCopy(_day));
+        Assert.Equal(_day, copies.LastNightlyCopy(_day.AddDays(5)));
+        Assert.Null(copies.LastNightlyCopy(_day.AddDays(-1)));
+        File.Delete(Path.Combine(Backups, "tokama-2030-01-01.db"));
         Assert.False(copies.LastTryFoundTheDiskFull);
 
         Assert.Null(copies.WriteNightly(_day));
@@ -135,6 +141,43 @@ public sealed class DatabaseCopiesTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal("The copy did not pass its check.", refused.Message);
         Assert.Empty(Kept());
         Assert.False(copies.LastTryFoundTheDiskFull);
+    }
+
+    [Fact]
+    public async Task A_copy_with_damaged_bytes_is_not_kept_and_pushes_out_no_good_one()
+    {
+        const string url = "https://indexed.example/feed";
+        await ExecuteAsync(db.ConnectionString, $"INSERT INTO feeds (url, status, next_fetch_at, fetch_interval, consecutive_errors, created_at) VALUES ('{url}', 'active', 0, 1, 0, 0)");
+        await ExecuteAsync(db.ConnectionString, "PRAGMA wal_checkpoint(TRUNCATE)");
+        var live = Path.Combine(Root, "tokama.db");
+        var bytes = await File.ReadAllBytesAsync(live, Ct);
+        var at = bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(url));
+        Assert.True(at > 0);
+        "XXXX"u8.CopyTo(bytes.AsSpan(at + 8));
+        await using (var connection = new SqliteConnection(db.ConnectionString))
+        {
+            SqliteConnection.ClearPool(connection);
+        }
+
+        await File.WriteAllBytesAsync(live, bytes, Ct);
+        string[] good = [.. Enumerable.Range(10, 7).Select(d => $"tokama-2027-01-{d}.db")];
+        Seed(good);
+
+        Assert.ThrowsAny<Exception>(() => new DatabaseCopies(Root).WriteNightly(_day));
+
+        Assert.Equal(good, Kept());
+    }
+
+    [Fact]
+    public async Task While_no_password_is_set_no_copy_is_written_and_none_is_removed()
+    {
+        await ExecuteAsync(db.ConnectionString, "UPDATE account SET password_hash = NULL, session_stamp = NULL");
+        string[] good = [.. Enumerable.Range(10, 7).Select(d => $"tokama-2027-01-{d}.db")];
+        Seed(good);
+
+        Assert.Null(new DatabaseCopies(Root).WriteNightly(_day));
+
+        Assert.Equal(good, Kept());
     }
 
     [Fact]

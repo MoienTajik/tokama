@@ -19,22 +19,36 @@ public sealed class NightlyCopyTests(TestDb db) : IClassFixture<TestDb>
         : [];
 
     [Fact]
-    public async Task One_copy_a_day_from_the_time_of_the_pass_on_also_after_a_restart()
+    public async Task One_copy_for_each_day_from_the_time_of_the_pass_on_also_after_a_restart()
     {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2027, 1, 20, 2, 59, 0, TimeSpan.Zero));
+        var clock = new FakeTimeProvider(new DateTimeOffset(2027, 1, 20, 3, 0, 0, TimeSpan.Zero));
         await using var first = await PruneHarness.CreateAsync(db, clock);
 
         await first.Runner.RunIfDueAsync(Ct);
-        Assert.Empty(Kept());
-
-        clock.Advance(TimeSpan.FromMinutes(1));
         await first.Runner.RunIfDueAsync(Ct);
-        await first.Runner.RunIfDueAsync(Ct);
+        clock.Advance(TimeSpan.FromHours(24) - TimeSpan.FromMinutes(1));
         await using var restarted = await PruneHarness.CreateAsync(db, clock);
         await restarted.Runner.RunIfDueAsync(Ct);
 
         Assert.Equal(["tokama-2027-01-20.db"], Kept());
         Assert.Single(first.Logs.Lines.Concat(restarted.Logs.Lines), l => l.Contains("Nightly copy written: tokama-2027-01-20.db", StringComparison.Ordinal));
+    }
+
+    // A machine that is only on between midnight and 03:00 UTC.
+    [Fact]
+    public async Task A_machine_that_is_never_on_at_the_time_of_the_pass_gets_a_copy_each_day()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2027, 1, 20, 0, 10, 0, TimeSpan.Zero));
+        for (var day = 0; day < 3; day++)
+        {
+            await using var h = await PruneHarness.CreateAsync(db, clock);
+            await h.Runner.RunIfDueAsync(Ct);
+            clock.Advance(TimeSpan.FromMinutes(165)); // 02:55
+            await h.Runner.RunIfDueAsync(Ct);
+            clock.Advance(TimeSpan.FromHours(24) - TimeSpan.FromMinutes(165));
+        }
+
+        Assert.Equal(["tokama-2027-01-19.db", "tokama-2027-01-20.db", "tokama-2027-01-21.db"], Kept());
     }
 
     [Fact]
@@ -55,7 +69,19 @@ public sealed class NightlyCopyTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_copy_that_fails_does_not_stop_the_pass_and_is_tried_again()
+    public async Task On_a_full_disk_the_pass_runs_without_a_copy()
+    {
+        await using var h = await PruneHarness.CreateAsync(db, freeSpace: _ => 0);
+        await h.AddFeedAsync(followed: false, orphaned: TimeSpan.FromDays(40));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => h.Runner.RunIfDueAsync(Ct));
+
+        Assert.Equal(0, await h.CountAsync<Feed>());
+        Assert.Empty(Kept());
+    }
+
+    [Fact]
+    public async Task A_copy_that_fails_for_another_reason_leaves_everything_and_is_tried_again()
     {
         await using var h = await PruneHarness.CreateAsync(db);
         await h.AddFeedAsync(followed: false, orphaned: TimeSpan.FromDays(40));
@@ -65,13 +91,14 @@ public sealed class NightlyCopyTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal("The nightly copy failed.", failed.Message);
         Assert.Null(failed.InnerException);
-        Assert.Equal(0, await h.CountAsync<Feed>());
+        Assert.Equal(1, await h.CountAsync<Feed>());
         Assert.Contains(h.Logs.Lines, l => l.Contains("The nightly copy failed: IOException", StringComparison.Ordinal));
 
         File.Delete(Backups);
         await h.Runner.RunIfDueAsync(Ct);
 
         Assert.Single(Kept());
+        Assert.Equal(0, await h.CountAsync<Feed>());
     }
 
     [Fact]
