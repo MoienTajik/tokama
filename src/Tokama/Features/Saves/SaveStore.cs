@@ -17,31 +17,16 @@ internal sealed class SaveStore(TokamaDbContext db, ExtensionTokens tokens, Time
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var kind = SnakeCaseEnumConverter.ToSnake(content.Kind.ToString());
         var now = time.GetUtcNow();
-        List<long> added;
-        while (true)
+        var added = await db.Database.SqlQuery<long>(
+            $"""
+            INSERT INTO saves (url, canonical_url, title, kind, read_minutes, truncated, saved_at)
+            VALUES ({content.Url}, {content.CanonicalUrl}, {content.Title}, {kind}, {content.ReadMinutes}, {content.Truncated}, {now})
+            ON CONFLICT (canonical_url) DO NOTHING
+            RETURNING id
+            """).ToListAsync(ct);
+        if (added.Count == 0)
         {
-            added = await db.Database.SqlQuery<long>(
-                $"""
-                INSERT INTO saves (url, canonical_url, title, kind, read_minutes, truncated, saved_at)
-                VALUES ({content.Url}, {content.CanonicalUrl}, {content.Title}, {kind}, {content.ReadMinutes}, {content.Truncated}, {now})
-                ON CONFLICT (canonical_url) DO NOTHING
-                RETURNING id
-                """).ToListAsync(ct);
-            if (added.Count > 0)
-            {
-                break;
-            }
-
-            var existing = await db.Saves
-                .Where(s => s.CanonicalUrl == content.CanonicalUrl)
-                .Select(s => (long?)s.Id)
-                .SingleOrDefaultAsync(ct);
-            if (existing is { } earlier)
-            {
-                return (earlier, false);
-            }
-
-            // An Undo deleted that row between the two statements: insert again.
+            return (await db.Saves.Where(s => s.CanonicalUrl == content.CanonicalUrl).Select(s => s.Id).SingleAsync(ct), false);
         }
 
         var id = added[0];
