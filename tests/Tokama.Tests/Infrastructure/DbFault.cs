@@ -90,5 +90,13 @@ internal static class DbFaults
 
     public static Exception DiskFull(string message = "no space left for the test") => Of(13, 13, message);
 
-    private static SqliteException Of(int code, int extended, string message) => new(message, code, extended);
+    /// <summary>The key in <see cref="Exception.Data"/> of an error that a test made.</summary>
+    public const string Made = "made by a test";
+
+    private static SqliteException Of(int code, int extended, string message)
+    {
+        var error = new SqliteException(message, code, extended);
+        error.Data[Made] = true;
+        return error;
+    }
 }
