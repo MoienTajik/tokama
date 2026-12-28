@@ -426,7 +426,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
 
         if (step == "unreadable")
         {
-            await reader.Reader.SqlAsync($"UPDATE api_keys SET ciphertext = '\\x01'");
+            await reader.Reader.SqlAsync($"UPDATE api_keys SET ciphertext = {new byte[] { 1 }}");
         }
 
         using var harness = DigestHarness.Create(Db, [step switch
@@ -856,19 +856,21 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_run_that_crashes_logs_no_title_and_no_text()
     {
         await ReaderAsync();
-        await using (var context = Db.NewContext())
-        {
-            // The database refuses the sources, and its error holds the row.
-            await context.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE book_sources ADD CONSTRAINT refuse CHECK (title NOT LIKE 'canary%')", Ct);
-        }
-
-        using var harness = DigestHarness.Create(Db, Whole());
+        // The database refuses the sources, and what it says holds a title: nothing the app logs about it may.
+        var refuse = new DbFault("book_sources", () => DbFaults.Refused("canary one"));
+        using var harness = DigestHarness.Create(
+            Db, Whole(), services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(refuse)));
 
         await RunAsync(harness);
 
-        Assert.Contains(harness.Logs.Lines, m => m.Contains("crashed", StringComparison.Ordinal));
-        Assert.DoesNotContain(harness.Logs.Lines, m => m.Contains("canary", StringComparison.Ordinal));
+        Assert.True(refuse.Happened);
+        // EF Core logs the message of the error it is handed, which here is the made one, so its lines don't count.
+        var own = harness.Logs.Lines.Zip(harness.Logs.Categories)
+            .Where(entry => !entry.Second.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal))
+            .Select(entry => entry.First)
+            .ToList();
+        Assert.Contains(own, m => m.Contains("crashed", StringComparison.Ordinal));
+        Assert.DoesNotContain(own, m => m.Contains("canary", StringComparison.Ordinal));
         Assert.Empty(await SourcesAsync());
     }
 

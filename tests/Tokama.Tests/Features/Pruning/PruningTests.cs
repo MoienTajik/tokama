@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
-using Npgsql;
 using Tokama.Features.Pruning;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Fetching;
 using Tokama.Tests.Infrastructure;
@@ -15,7 +15,7 @@ using DigestEntity = Tokama.Shared.Data.Entities.Digest;
 
 namespace Tokama.Tests.Features.Pruning;
 
-/// <summary>The daily pass against a real Postgres, on a fake clock.</summary>
+/// <summary>The daily pass against a real database, on a fake clock.</summary>
 public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -375,10 +375,12 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
         await using var h = await PruneHarness.CreateAsync(db);
         var feed = await h.AddFeedAsync();
 
-        var refused = await Assert.ThrowsAsync<PostgresException>(
+        // The follow's foreign key: not every database names it in its error, so what is kept is asserted.
+        var refused = await Assert.ThrowsAnyAsync<DbException>(
             () => h.ReadAsync(c => c.Feeds.Where(f => f.Id == feed).ExecuteDeleteAsync(Ct)));
 
-        Assert.Equal("fk_subscriptions_feeds_feed_id", refused.ConstraintName);
+        Assert.True(DbErrors.IsRefused(refused));
+        Assert.Equal(1, await h.CountAsync<Feed>());
         Assert.Equal(1, await h.CountAsync<Subscription>());
     }
 

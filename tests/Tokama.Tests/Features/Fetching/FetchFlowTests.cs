@@ -14,7 +14,7 @@ using Tokama.Tests.Infrastructure;
 namespace Tokama.Tests.Features.Fetching;
 
 /// <summary>
-/// The fetcher end to end, against a real Postgres and a local HTTP server, on a fake clock. Each
+/// The fetcher end to end, against a real database and a local HTTP server, on a fake clock. Each
 /// test calls <c>RunOnceAsync</c> itself; the host is never started.
 /// </summary>
 public sealed class FetchFlowTests(TestDb db) : IClassFixture<TestDb>
@@ -667,41 +667,38 @@ public sealed class FetchFlowTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Theory]
-    [InlineData("23514")] // the database refuses the data: that is recorded
-    [InlineData("53100")] // disk full says nothing about the feed: nothing is written, and the lease stays
-    public async Task A_feed_the_database_does_not_store_costs_no_other_feed(string code)
+    [InlineData(false)] // the database refuses the data: that is recorded
+    [InlineData(true)] // disk full says nothing about the feed: nothing is written, and the lease stays
+    public async Task A_feed_the_database_does_not_store_costs_no_other_feed(bool diskFull)
     {
-        using var h = await FetchHarness.CreateAsync(db, names: true);
+        const string message = "refused: secret.example";
+        var error = diskFull ? DbFaults.DiskFull(message) : DbFaults.Refused(message);
+        long bad = 0;
+        // Every item insert of the one feed fails.
+        var refuse = new DbFault("items", () => error)
+        {
+            Only = command => command.Parameters.Cast<DbParameter>().Any(p => p.Value is long id && id == bad),
+        };
+        using var h = await FetchHarness.CreateAsync(
+            db, names: true, services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(refuse)));
         await using var server = await LocalHttpServer.StartAsync(app => app.MapGet("/{name}", ctx =>
             ctx.Response.WriteAsync(FeedXml.Rss(("a", "Alpha", _t.AddHours(-1))), Ct)));
         h.NamesPort = server.Port;
         var good = await h.AddFeedAsync("http://one.example/one");
-        var bad = await h.AddFeedAsync("http://bad.example/bad");
-        await h.ExecuteAsync($"""
-            CREATE FUNCTION zz_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-              IF NEW.feed_id = {bad} THEN RAISE EXCEPTION 'refused: secret.example' USING ERRCODE = '{code}'; END IF;
-              RETURN NEW;
-            END $$;
-            CREATE TRIGGER zz_refuse BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION zz_refuse();
-            """);
-        try
-        {
-            Assert.True(await h.RunOnceAsync());
-        }
-        finally
-        {
-            await h.ExecuteAsync("DROP TRIGGER zz_refuse ON items; DROP FUNCTION zz_refuse();");
-        }
+        bad = await h.AddFeedAsync("http://bad.example/bad");
 
+        Assert.True(await h.RunOnceAsync());
+
+        Assert.True(refuse.Happened);
         var feed = await h.FeedAsync(bad);
-        var expected = code == "23514"
-            ? ("internal", 1, _t.AddHours(1), (DateTimeOffset?)null)
-            : (null, 0, _t.AddMinutes(-1), _t.AddMinutes(5));
+        var expected = diskFull
+            ? (null, 0, _t.AddMinutes(-1), _t.AddMinutes(5))
+            : ("internal", 1, _t.AddHours(1), (DateTimeOffset?)null);
         Assert.Equal(expected, (feed.LastErrorKind, feed.ConsecutiveErrors, feed.NextFetchAt, feed.LockedUntil));
         Assert.Empty(await h.ItemsAsync(bad));
         Assert.Single(await h.ItemsAsync(good));
-        Assert.Contains(h.Logs.Lines, l => l.Contains($"Feed {bad} failed in save: PostgresException {code}", StringComparison.Ordinal));
+        Assert.Contains(h.Logs.Lines, l => l.Contains(
+            $"Feed {bad} failed in save: {error.GetType().Name} {DbErrors.Code(error)}", StringComparison.Ordinal));
         Assert.DoesNotContain(h.Logs.Lines, l => l.Contains("secret.example", StringComparison.Ordinal));
     }
 
