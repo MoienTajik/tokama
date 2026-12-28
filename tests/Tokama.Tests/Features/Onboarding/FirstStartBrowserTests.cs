@@ -26,7 +26,10 @@ public sealed class FirstStartBrowserTests(PostgresFixture postgres, BrowserFixt
         }
 
         var provider = new RecordedHttpHandler(ApiKeyWebHarness.FixtureDirectory, [StubStep.Respond("keycheck-ok")]);
-        await using var session = await browser.OpenPlainHttpAsync(db.ConnectionString, "tokama.test", "Europe/Amsterdam", services =>
+        // Noon of the next day, so that "tomorrow at 07:00" holds at every time of the real day. Later than the real time,
+        // as the browser's cookie jar asks.
+        var noon = new DateTimeOffset(TimeProvider.System.GetUtcNow().UtcDateTime.Date.AddDays(1).AddHours(12), TimeSpan.Zero);
+        await using var session = await browser.OpenPlainHttpAsync(db.ConnectionString, "tokama.test", "Europe/Amsterdam", clockStart: noon, testServices: services =>
         {
             TestTags.Catalog([TestTags.Tag("walks", "Walks")]).Invoke(services);
             services.ConfigureAll<HttpClientFactoryOptions>(o => o.HttpMessageHandlerBuilderActions.Add(h => h.PrimaryHandler = provider));
