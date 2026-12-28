@@ -61,7 +61,6 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
     [InlineData("no picks")]
     [InlineData("skipped")]
     [InlineData("older than a day")]
-    [InlineData("suspended")]
     public async Task No_ready_email_is_due(string why)
     {
         var world = await DigestWorld.CreateAsync(Db);
@@ -78,12 +77,7 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
         if (why == "setting off")
         {
             await world.SqlAsync(
-                $"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({world.UserId}, FALSE, {NotificationHarness.Now})");
-        }
-
-        if (why == "suspended")
-        {
-            await world.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {world.UserId}");
+                $"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, FALSE, {NotificationHarness.Now})");
         }
 
         using var harness = NotificationHarness.Create(Db);
@@ -111,7 +105,6 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
     [Theory]
     [InlineData("emails turned off")]
     [InlineData("newer digest")]
-    [InlineData("suspended")]
     public async Task An_email_that_is_no_longer_true_at_the_retry_is_cancelled(string why)
     {
         var world = await DigestWorld.CreateAsync(Db);
@@ -122,11 +115,7 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
 
         if (why == "emails turned off")
         {
-            await world.SqlAsync($"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({world.UserId}, FALSE, {NotificationHarness.Now})");
-        }
-        else if (why == "suspended")
-        {
-            await world.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {world.UserId}");
+            await world.SqlAsync($"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, FALSE, {NotificationHarness.Now})");
         }
         else
         {
@@ -376,7 +365,6 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
         await using var context = Db.NewContext();
         context.Notifications.Add(new Notification
         {
-            UserId = world.UserId,
             Kind = NotificationKind.DigestFailed,
             DigestId = digest,
             Status = NotificationStatus.Pending,
@@ -408,12 +396,58 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
         Assert.Equal(12, smtp.Messages.Select(m => m.MessageId).Distinct().Count());
     }
 
+    // A third writer holds the email's key, so both passes find no row and both write it.
+    [Theory]
+    [InlineData(NotificationKind.DigestReady)]
+    [InlineData(NotificationKind.KeyInvalid)]
+    [InlineData(NotificationKind.DigestFailed)]
+    public async Task Two_passes_at_once_write_and_send_one_email(NotificationKind kind)
+    {
+        var world = await DigestWorld.CreateAsync(Db);
+        long digest;
+        if (kind == NotificationKind.DigestReady)
+        {
+            digest = await OkAsync(world, _finished, "One");
+        }
+        else if (kind == NotificationKind.KeyInvalid)
+        {
+            await RefusedYesterdayAsync(world);
+            digest = await FailedAsync(world, _finished, "key_invalid");
+        }
+        else
+        {
+            await FailedAsync(world, _finished.AddMinutes(-2));
+            await FailedAsync(world, _finished.AddMinutes(-1));
+            digest = await FailedAsync(world, _finished);
+        }
+
+        using var smtp = new FakeSmtp();
+        using var first = NotificationHarness.Create(Db, smtp);
+        using var second = NotificationHarness.Create(Db, smtp);
+
+        await BehindAsync(
+            Db,
+            holder => holder.Notifications.Add(new Notification
+            {
+                Kind = kind,
+                DigestId = digest,
+                Status = NotificationStatus.Pending,
+                NextAttemptAt = NotificationHarness.Now,
+                CreatedAt = NotificationHarness.Now,
+            }),
+            first.RunAsync,
+            second.RunAsync);
+
+        Assert.Equal(kind, Assert.Single(await RowsAsync(Db)).Kind);
+        Assert.Single(smtp.Messages);
+    }
+
     [Fact]
     public async Task Three_failed_digests_are_reported_once_until_one_works_again()
     {
         var world = await DigestWorld.CreateAsync(Db);
         await world.SqlAsync(
-            $"INSERT INTO notification_settings (user_id, digest_ready, updated_at) VALUES ({world.UserId}, FALSE, {NotificationHarness.Now})");
+            $"INSERT INTO notification_settings (id, digest_ready, updated_at) VALUES (1, FALSE, {NotificationHarness.Now})");
         using var harness = NotificationHarness.Create(Db);
         var at = NotificationHarness.Now;
         async Task<int> AfterAsync(DigestStatus status)
@@ -437,6 +471,28 @@ public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestT
         var message = harness.Sent[0];
         Assert.Equal("Your last 3 Tokama digests failed", message.Subject);
         Assert.Contains("Anthropic had trouble answering.", Text(message), StringComparison.Ordinal);
+    }
+
+    // The ready email was sent and no good digest came after it. It is another kind of email and holds back no failure email.
+    [Fact]
+    public async Task A_sent_ready_email_does_not_count_as_the_failure_email()
+    {
+        var world = await DigestWorld.CreateAsync(Db);
+        await OkAsync(world, _finished, "One");
+        using var harness = NotificationHarness.Create(Db);
+        await harness.RunAsync();
+        for (var minute = 1; minute <= 3; minute++)
+        {
+            await FailedAsync(world, NotificationHarness.Now.AddMinutes(minute));
+        }
+
+        harness.Clock.Advance(TimeSpan.FromMinutes(5));
+        await harness.RunAsync();
+
+        Assert.Equal(
+            [(NotificationKind.DigestReady, NotificationStatus.Sent), (NotificationKind.DigestFailed, NotificationStatus.Sent)],
+            await KindsAsync());
+        Assert.Equal(2, harness.Sent.Count);
     }
 
     [Fact]

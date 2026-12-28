@@ -27,7 +27,7 @@ internal static class BookPrompt
 
     /// <summary>
     /// The texts of one chapter together, as they are sent (<see cref="PromptText.WireLength"/>): a quarter of what a digest may
-    /// send, because a book is written beside four digests. Only a chapter from many pieces, or in a script outside ASCII, is cut.
+    /// send, because a book is written while a digest may be running. Only a chapter from many pieces, or in a script outside ASCII, is cut.
     /// </summary>
     private const int _chapterWireChars = 500_000;
 

@@ -129,7 +129,7 @@ internal sealed class NotificationRunner(
         switch (row.Kind)
         {
             case NotificationKind.DigestReady:
-                email = Emails.Ready(await store.DigestAsync(row.UserId, row.DigestId!.Value, ct), site);
+                email = Emails.Ready(await store.DigestAsync(row.DigestId!.Value, ct), site);
                 break;
             case NotificationKind.BookReady:
                 if (await store.BookAsync(row, ct) is not { } book)
@@ -161,7 +161,7 @@ internal sealed class NotificationRunner(
         }
 
         logger.Saved(
-            row.Id, row.Kind, row.UserId, row.DigestId, row.BookId, row.Status, row.Attempts, row.LastError,
+            row.Id, row.Kind, row.DigestId, row.BookId, row.Status, row.Attempts, row.LastError,
             row.Status == NotificationStatus.Pending ? row.NextAttemptAt : null);
     }
 

@@ -14,7 +14,7 @@ internal sealed class NotificationStore(
     private static readonly TimeSpan _maxAge = TimeSpan.FromHours(24);
 
     // At most one email about a refused key in this time, whatever key it was: a reader can have a new key refused as
-    // often as they like, and the day's emails are everybody's.
+    // often as they like.
     private static readonly TimeSpan _betweenKeyEmails = TimeSpan.FromHours(24);
 
     /// <summary>
@@ -46,12 +46,11 @@ internal sealed class NotificationStore(
     private Task<int> AddBookReadyAsync(DateTimeOffset now, DateTimeOffset since, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO notifications (user_id, kind, book_id, status, attempts, next_attempt_at, created_at)
-            SELECT u.id, 'book_ready', b.id, 'pending', 0, {now}, {now}
+            INSERT INTO notifications (kind, book_id, status, attempts, next_attempt_at, created_at)
+            SELECT 'book_ready', b.id, 'pending', 0, {now}, {now}
             FROM books b
-            CROSS JOIN users u
-            LEFT JOIN notification_settings s ON s.user_id = u.id
-            WHERE u.status = 'active' AND b.status = 'ready' AND b.ready_at >= {since} AND s.digest_ready IS NOT FALSE
+            WHERE b.status = 'ready' AND b.ready_at >= {since}
+              AND NOT EXISTS (SELECT 1 FROM notification_settings s WHERE NOT s.digest_ready)
             ON CONFLICT DO NOTHING
             """,
             ct);
@@ -60,14 +59,14 @@ internal sealed class NotificationStore(
     private Task<int> AddReadyAsync(DateTimeOffset now, DateTimeOffset since, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO notifications (user_id, kind, digest_id, status, attempts, next_attempt_at, created_at)
-            SELECT u.id, 'digest_ready', d.id, 'pending', 0, {now}, {now}
-            FROM users u
-            LEFT JOIN notification_settings s ON s.user_id = u.id
-            JOIN digests d ON d.id = (
+            INSERT INTO notifications (kind, digest_id, status, attempts, next_attempt_at, created_at)
+            SELECT 'digest_ready', d.id, 'pending', 0, {now}, {now}
+            FROM digests d
+            WHERE d.id = (
               SELECT x.id FROM digests x WHERE x.status = 'ok'
               ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
-            WHERE u.status = 'active' AND d.finished_at >= {since} AND s.digest_ready IS NOT FALSE
+              AND d.finished_at >= {since}
+              AND NOT EXISTS (SELECT 1 FROM notification_settings s WHERE NOT s.digest_ready)
               -- A digest that picked nothing sends no email: there is nothing to read.
               AND EXISTS (SELECT 1 FROM picks k WHERE k.digest_id = d.id)
             ON CONFLICT DO NOTHING
@@ -79,18 +78,17 @@ internal sealed class NotificationStore(
     private Task<int> AddKeyInvalidAsync(DateTimeOffset now, DateTimeOffset since, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO notifications (user_id, kind, digest_id, status, attempts, next_attempt_at, created_at)
-            SELECT u.id, 'key_invalid', newest.id, 'pending', 0, {now}, {now}
+            INSERT INTO notifications (kind, digest_id, status, attempts, next_attempt_at, created_at)
+            SELECT 'key_invalid', newest.id, 'pending', 0, {now}, {now}
             FROM api_keys a
-            CROSS JOIN users u
             JOIN digests newest ON newest.id = (
               SELECT x.id FROM digests x
               WHERE x.finished_at IS NOT NULL
               ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
-            WHERE u.status = 'active' AND a.status = 'invalid' AND newest.finished_at >= {since}
+            WHERE a.status = 'invalid' AND newest.finished_at >= {since}
               AND NOT EXISTS (
                 SELECT 1 FROM notifications n
-                WHERE n.user_id = u.id AND n.kind = 'key_invalid'
+                WHERE n.kind = 'key_invalid'
                   AND ((n.status IN ('pending', 'sent') AND n.created_at >= a.checked_at)
                     OR (n.status = 'sent' AND n.sent_at > {now - _betweenKeyEmails})))
             ON CONFLICT DO NOTHING
@@ -101,25 +99,25 @@ internal sealed class NotificationStore(
     private Task<int> AddDigestFailedAsync(DateTimeOffset now, DateTimeOffset since, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO notifications (user_id, kind, digest_id, status, attempts, next_attempt_at, created_at)
-            SELECT u.id, 'digest_failed', newest.id, 'pending', 0, {now}, {now}
-            FROM users u
-            JOIN digests newest ON newest.id = (
+            INSERT INTO notifications (kind, digest_id, status, attempts, next_attempt_at, created_at)
+            SELECT 'digest_failed', newest.id, 'pending', 0, {now}, {now}
+            FROM digests newest
+            WHERE newest.id = (
               SELECT x.id FROM digests x
               WHERE x.finished_at IS NOT NULL AND x.status <> 'skipped'
               ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
-            WHERE u.status = 'active' AND newest.finished_at >= {since}
+              AND newest.finished_at >= {since}
               AND (SELECT count(*) FROM (
                      SELECT x.status FROM digests x
                      WHERE x.finished_at IS NOT NULL AND x.status <> 'skipped'
                      ORDER BY x.started_at DESC, x.id DESC LIMIT 3) last_three
                    WHERE last_three.status = 'failed') = 3
-              -- That user gets the key email.
+              -- A refused or unreadable key has an email of its own.
               AND COALESCE(newest.error_kind, '') NOT IN ('key_invalid', 'key_unreadable')
               -- One email for each streak: none since the last good digest.
               AND NOT EXISTS (
                 SELECT 1 FROM notifications n
-                WHERE n.user_id = u.id AND n.kind = 'digest_failed' AND n.status IN ('pending', 'sent')
+                WHERE n.kind = 'digest_failed' AND n.status IN ('pending', 'sent')
                   AND NOT EXISTS (
                     SELECT 1 FROM digests d
                     WHERE d.status = 'ok' AND d.finished_at >= n.created_at))
@@ -134,32 +132,29 @@ internal sealed class NotificationStore(
     /// <summary>Whether what the email says still holds. Asked again before every attempt.</summary>
     public Task<bool> IsStillTrueAsync(Notification row, CancellationToken ct)
     {
-        var (userId, digestId, createdAt) = (row.UserId, row.DigestId, row.CreatedAt);
-        var user = db.Users.Where(u => u.Id == userId && u.Status == UserStatus.Active);
+        var (digestId, createdAt) = (row.DigestId, row.CreatedAt);
+        var muted = db.NotificationSettings.Where(s => !s.DigestReady);
         return row.Kind switch
         {
-            NotificationKind.DigestReady => user.AnyAsync(
-                u => !db.NotificationSettings.Any(s => s.UserId == userId && !s.DigestReady)
-                    && db.Digests.Any(d => d.Id == digestId && !db.Digests.Any(n =>
-                        n.Status == DigestStatus.Ok
-                        && (n.StartedAt > d.StartedAt || (n.StartedAt == d.StartedAt && n.Id > d.Id)))),
+            NotificationKind.DigestReady => db.Digests.AnyAsync(
+                d => d.Id == digestId && !muted.Any() && !db.Digests.Any(n =>
+                    n.Status == DigestStatus.Ok
+                    && (n.StartedAt > d.StartedAt || (n.StartedAt == d.StartedAt && n.Id > d.Id))),
                 ct),
-            NotificationKind.BookReady => user.AnyAsync(
-                u => !db.NotificationSettings.Any(s => s.UserId == userId && !s.DigestReady) && db.Books.Any(b => b.Id == row.BookId), ct),
+            NotificationKind.BookReady => db.Books.AnyAsync(b => b.Id == row.BookId && !muted.Any(), ct),
             // A key saved after the row was written is another key: this email is no longer about it.
-            NotificationKind.KeyInvalid => user.AnyAsync(
-                u => db.ApiKeys.Any(k => k.Status == ApiKeyStatus.Invalid && k.CheckedAt <= createdAt), ct),
-            _ => user.AnyAsync(
-                u => !db.Digests.Any(digest => digest.Status == DigestStatus.Ok && digest.FinishedAt > createdAt),
-                ct),
+            NotificationKind.KeyInvalid => db.ApiKeys.AnyAsync(k => k.Status == ApiKeyStatus.Invalid && k.CheckedAt <= createdAt, ct),
+            _ => NoneAsync(db.Digests.Where(digest => digest.Status == DigestStatus.Ok && digest.FinishedAt > createdAt), ct),
         };
     }
+
+    private static async Task<bool> NoneAsync<T>(IQueryable<T> rows, CancellationToken ct) => !await rows.AnyAsync(ct);
 
     /// <summary>Null when the book was deleted or does not open, or while the weekly book is off in this host.</summary>
     public async Task<ReadyBook?> BookAsync(Notification row, CancellationToken ct) =>
         books.FirstOrDefault() is { } source ? await source.FindAsync(row.BookId!.Value, ct) : null;
 
-    public async Task<ReadyDigest> DigestAsync(long userId, long digestId, CancellationToken ct)
+    public async Task<ReadyDigest> DigestAsync(long digestId, CancellationToken ct)
     {
         var digest = await db.Digests.AsNoTracking().SingleAsync(d => d.Id == digestId, ct);
         var feeds = await (

@@ -11,8 +11,6 @@ public sealed class Notification
 {
     public long Id { get; set; }
 
-    public long UserId { get; set; }
-
     public NotificationKind Kind { get; set; }
 
     /// <summary>The digest that anchors the email. Every kind has one but <see cref="NotificationKind.BookReady"/>.</summary>
@@ -60,7 +58,6 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
     {
         builder.ToTable("notifications", t => t.HasCheckConstraint("ck_notifications_digest_or_book", "num_nonnulls(digest_id, book_id) = 1"));
         builder.HasKey(x => x.Id);
-        builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Digest>().WithMany().HasForeignKey(x => x.DigestId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Book>().WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.Kind, x.DigestId }).IsUnique();

@@ -661,8 +661,8 @@ public sealed class DigestRunTests(PostgresFixture postgres) : DigestTestBase(po
         var anchor = await world.EarlierDigestAsync(DigestHarness.Now.AddDays(-1), DigestStatus.Skipped, AiErrorKinds.NoKey);
         await world.SqlAsync(
             $"""
-            INSERT INTO notifications (user_id, kind, digest_id, status, attempts, next_attempt_at, created_at)
-            VALUES ({world.UserId}, 'key_invalid', {anchor}, {status}, 1, {DigestHarness.Now}, {DigestHarness.Now})
+            INSERT INTO notifications (kind, digest_id, status, attempts, next_attempt_at, created_at)
+            VALUES ('key_invalid', {anchor}, {status}, 1, {DigestHarness.Now}, {DigestHarness.Now})
             """);
         using var harness = DigestHarness.Create(Db, [Answer(Good)]);
 

@@ -1129,10 +1129,6 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
                     b.HasKey("Id")
                         .HasName("pk_notifications");
 
@@ -1145,9 +1141,6 @@ namespace Tokama.Shared.Data.Migrations
                     b.HasIndex("NextAttemptAt")
                         .HasDatabaseName("ix_notifications_next_attempt_at")
                         .HasFilter("status = 'pending'");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_notifications_user_id");
 
                     b.HasIndex("Kind", "BookId")
                         .IsUnique()
@@ -1165,9 +1158,9 @@ namespace Tokama.Shared.Data.Migrations
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.NotificationSetting", b =>
                 {
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
 
                     b.Property<bool>("DigestReady")
                         .HasColumnType("boolean")
@@ -1177,10 +1170,13 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.HasKey("UserId")
+                    b.HasKey("Id")
                         .HasName("pk_notification_settings");
 
-                    b.ToTable("notification_settings", (string)null);
+                    b.ToTable("notification_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_settings_one_row", "id = 1");
+                        });
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.Pick", b =>
@@ -1835,23 +1831,6 @@ namespace Tokama.Shared.Data.Migrations
                         .HasForeignKey("DigestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_notifications_digests_digest_id");
-
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_notifications_users_user_id");
-                });
-
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.NotificationSetting", b =>
-                {
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithOne()
-                        .HasForeignKey("Tokama.Shared.Data.Entities.NotificationSetting", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_notification_settings_users_user_id");
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.Pick", b =>
