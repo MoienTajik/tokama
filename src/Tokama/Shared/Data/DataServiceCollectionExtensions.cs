@@ -29,6 +29,10 @@ public static class DataServiceCollectionExtensions
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<DatabaseFile>>()));
         services.AddSingleton(sp => new DatabaseCopies(sp.GetRequiredService<DataFolder>().Root));
+        services.AddSingleton(sp => new DatabaseRestore(
+            sp.GetRequiredService<DataFolder>().Root,
+            sp.GetRequiredService<DatabaseCopies>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddHostedService<DatabaseStartup>();
         services.AddDbContextFactory<TokamaDbContext>((sp, options) =>
             options.UseTokamaSqlite(DatabaseFile.ConnectionString(sp.GetRequiredService<DatabaseFile>().Live)));

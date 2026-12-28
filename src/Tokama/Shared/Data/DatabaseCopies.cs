@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using Tokama.Shared.Auth;
 
 namespace Tokama.Shared.Data;
 
@@ -8,9 +9,26 @@ namespace Tokama.Shared.Data;
 /// <param name="OldCopiesStay">The kind of failure when the oldest copies could not be removed; null otherwise.</param>
 internal sealed record DatabaseCopy(string Name, long Bytes, string? OldCopiesStay = null);
 
+internal enum CopyKind
+{
+    Nightly,
+    BeforeUpdate,
+    Replaced,
+}
+
+/// <summary>A copy that can be put back.</summary>
+/// <param name="Version">The version of the update that a copy from before it was made for; null for the other kinds.</param>
+internal sealed record StoredCopy(string Name, long Bytes, CopyKind Kind, string? Version);
+
+/// <summary>What a restore did.</summary>
+/// <param name="Kept">The name of the copy of what was there before; null when there was no database.</param>
+/// <param name="CanBePutBack">False when what was there is damaged.</param>
+/// <param name="SignedOut">True when the copy has a password: every session and extension code of it has ended.</param>
+internal sealed record Restored(string? Kept, bool CanBePutBack, bool SignedOut = false);
+
 /// <summary>
-/// The copies of the database in <c>backups</c>: the nightly ones, which this writes, and the ones from before an update,
-/// which <see cref="DatabaseFile"/> writes. A copy holds everything except the keys, so every file here is open to the
+/// The copies of the database in <c>backups</c>: the nightly ones and those of what a restore replaced, which this
+/// writes, and the ones from before an update, which <see cref="DatabaseFile"/> writes. A copy holds everything except the keys, so every file here is open to the
 /// app's user only, from its first byte. One for the host: it remembers how the last try ended.
 /// </summary>
 /// <param name="root">The data folder.</param>
@@ -19,6 +37,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
 {
     private const int _nightly = 7;
     private const int _before = 3;
+    private const int _replaced = 3;
     private const long _spare = 64L * 1024 * 1024;
 
     private volatile bool _diskWasFull;
@@ -26,6 +45,9 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     private string Live => Path.Combine(root, "tokama.db");
 
     private string Folder => Path.Combine(root, "backups");
+
+    // The name under which DatabaseFile builds a database too: a start removes what is left of either.
+    private string Next => Live + ".new";
 
     /// <summary>True when the newest try to write a nightly copy, since the start, failed for lack of disk space.</summary>
     public bool LastTryFoundTheDiskFull => _diskWasFull;
@@ -77,7 +99,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
                 }
 
                 var size = Scalar(live, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size");
-                if ((freeSpace ?? (folder => new DriveInfo(folder).AvailableFreeSpace))(root) < size + _spare)
+                if (FreeSpace() < size + _spare)
                 {
                     noRoom = true;
                     throw new DatabaseStartException(string.Create(
@@ -122,20 +144,231 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         return written;
     }
 
-    /// <summary>
-    /// The newest 7 nightly copies and 3 from before an update stay. No other file is touched.
-    /// </summary>
-    /// <param name="justWritten">Stays whatever its name says: a clock that was ahead has left later names.</param>
-    public void RemoveOld(string justWritten)
+    /// <summary>What can be put back: the nightly copies, then those from before an update, then the replaced ones.</summary>
+    public IReadOnlyList<StoredCopy> List() =>
+    [
+        .. Names(NightlyName()).Select(name => Stored(name, CopyKind.Nightly)),
+        .. Names(BeforeName()).Select(name => Stored(name, CopyKind.BeforeUpdate)),
+
+        // One that still has a -wal is damaged, see KeepLive. It stays for somebody who can repair it.
+        .. Names(ReplacedName()).Where(name => !File.Exists(Path.Combine(Folder, name + "-wal")))
+            .Select(name => Stored(name, CopyKind.Replaced)),
+    ];
+
+    /// <summary>Puts a copy in place of the database. The caller holds the folder's lock, so no Tokama is running.</summary>
+    /// <param name="name">The name of a copy of <see cref="List"/>; null reads the copy from <paramref name="input"/>.</param>
+    /// <returns>Null when there is no copy of that name. Nothing is changed then.</returns>
+    /// <exception cref="DatabaseStartException">Nothing was changed. The message is fixed text.</exception>
+    public Restored? Restore(string? name, Stream input, DateTimeOffset now)
     {
-        foreach (var old in Names(NightlyName(), justWritten).Skip(_nightly).Concat(Names(BeforeName(), justWritten).Skip(_before)))
+        if (name is not null && !List().Any(copy => copy.Name == name))
         {
-            File.Delete(Path.Combine(Folder, old));
+            return null;
+        }
+
+        DeleteWithSides(Next);
+        var needed = 0L;
+        try
+        {
+            using (var from = name is null ? input : File.OpenRead(Path.Combine(Folder, name)))
+            {
+                // What is there now is kept, so there must be room for it too. What comes from input has no length yet.
+                needed = (name is null ? 0 : from.Length) + Length(Live) + Length(Live + "-wal") + _spare;
+                if (FreeSpace() < needed)
+                {
+                    throw NoRoom(needed);
+                }
+
+                DatabaseFile.NewFile(Next).Dispose();
+                using var to = new FileStream(Next, FileMode.Open, FileAccess.Write);
+                from.CopyTo(to);
+            }
+
+            Check(Next, Damaged);
+            var signedOut = NewSessionStamp(Next);
+            ToDisk(Next);
+            var replaced = KeepLive(now);
+
+            // An old -wal must not lie beside the new file: SQLite would write it into that and damage it.
+            File.Delete(Live + "-wal");
+            File.Delete(Live + "-shm");
+            File.Move(Next, Live, overwrite: true);
+            try
+            {
+                RemoveOld(replaced.Kept);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The copy is in place. The next night removes the old ones.
+            }
+
+            return replaced with { SignedOut = signedOut };
+        }
+        catch (Exception e) when (e is SqliteException || DatabaseFile.IsDiskFull(e))
+        {
+            DeleteWithSides(Next);
+            if (!DatabaseFile.IsDiskFull(e))
+            {
+                throw Damaged();
+            }
+
+            // A copy from input fills the disk as it comes in; its size is never known before.
+            throw name is null
+                ? new DatabaseStartException("The disk filled up while the file came in, so nothing was changed. Free some space and run this again.")
+                : NoRoom(needed);
+        }
+        catch
+        {
+            DeleteWithSides(Next);
+            throw;
         }
     }
 
+    /// <summary>
+    /// The newest 7 nightly copies, 3 from before an update and 3 of what a restore replaced stay. No other file is
+    /// touched.
+    /// </summary>
+    /// <param name="justWritten">Stays whatever its name says: a clock that was ahead has left later names.</param>
+    public void RemoveOld(string? justWritten)
+    {
+        foreach (var old in Names(NightlyName(), justWritten).Skip(_nightly)
+            .Concat(Names(BeforeName(), justWritten).Skip(_before))
+            .Concat(Names(ReplacedName(), justWritten).Skip(_replaced)))
+        {
+            DeleteWithSides(Path.Combine(Folder, old));
+        }
+    }
+
+    /// <summary>
+    /// A copy brings back the sessions and extension codes of its day, also those that were signed out since. A new stamp
+    /// ends them all; the password stays. The file may be from anywhere, so its triggers are off for this write.
+    /// </summary>
+    /// <returns>False when the copy has no password, and so no sessions.</returns>
+    private static bool NewSessionStamp(string path)
+    {
+        bool changed;
+        using (var copy = Open(path, SqliteOpenMode.ReadWrite))
+        {
+            SQLitePCL.raw.sqlite3_db_config(copy.Handle, SQLitePCL.raw.SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, out _);
+            using var command = copy.CreateCommand();
+            command.CommandText = "UPDATE account SET session_stamp = $stamp WHERE session_stamp IS NOT NULL";
+            command.Parameters.AddWithValue("$stamp", SessionStamp.New());
+            changed = command.ExecuteNonQuery() > 0;
+        }
+
+        // The write must be in the file itself: a -wal of this name does not move with it.
+        if (File.Exists(path + "-wal"))
+        {
+            throw Damaged();
+        }
+
+        File.Delete(path + "-shm");
+        return changed;
+    }
+
+    // Copied, not moved: with the live file gone for a moment, a stop there would make the next start an empty Tokama.
+    private Restored KeepLive(DateTimeOffset now)
+    {
+        if (!File.Exists(Live))
+        {
+            return new Restored(null, false);
+        }
+
+        DatabaseFile.MakeFolder(Folder);
+        string kept;
+        string path;
+        do
+        {
+            kept = string.Create(CultureInfo.InvariantCulture, $"replaced-{now.UtcDateTime:yyyyMMdd-HHmmss}.db");
+            path = Path.Combine(Folder, kept);
+            now = now.AddSeconds(1);
+        }
+        while (File.Exists(path));
+
+        try
+        {
+            foreach (var end in (string[])["", "-wal"])
+            {
+                if (!File.Exists(Live + end))
+                {
+                    continue;
+                }
+
+                DatabaseFile.NewFile(path + end).Dispose();
+                using (var target = new FileStream(path + end, FileMode.Open, FileAccess.Write))
+                using (var source = File.OpenRead(Live + end))
+                {
+                    source.CopyTo(target);
+                }
+
+                ToDisk(path + end);
+            }
+        }
+        catch
+        {
+            DeleteWithSides(path);
+            throw;
+        }
+
+        // Opening the copy writes its -wal into it, so that one file is left, which can be put back like any other.
+        try
+        {
+            using var copy = Open(path, SqliteOpenMode.ReadWrite);
+            Value(copy, "PRAGMA journal_mode = DELETE");
+        }
+        catch (SqliteException)
+        {
+            // Damaged, which may be why somebody restores. Both files stay as they were.
+            return new Restored(kept, false);
+        }
+
+        // Check removes a -wal, so one that is still there must not reach it: it can hold the newest rows.
+        if (File.Exists(path + "-wal"))
+        {
+            return new Restored(kept, false);
+        }
+
+        try
+        {
+            Check(path);
+            return new Restored(kept, true);
+        }
+        catch (Exception e) when (e is SqliteException or DatabaseStartException)
+        {
+            return new Restored(kept, false);
+        }
+    }
+
+    private StoredCopy Stored(string name, CopyKind kind) => new(
+        name,
+        new FileInfo(Path.Combine(Folder, name)).Length,
+        kind,
+        kind == CopyKind.BeforeUpdate ? BeforeName().Match(name).Groups["to"].Value : null);
+
+    private long FreeSpace() => (freeSpace ?? (folder => new DriveInfo(folder).AvailableFreeSpace))(root);
+
+    private static long Length(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
+
+    private static void DeleteWithSides(string path)
+    {
+        foreach (var file in (string[])[path, path + "-wal", path + "-shm"])
+        {
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    private static DatabaseStartException NoRoom(long needed) => new(string.Create(
+        CultureInfo.InvariantCulture,
+        $"Not enough room, so nothing was changed. Putting this copy back needs {(needed + (1024 * 1024) - 1) / 1024 / 1024} MB free on the disk that holds Tokama's data. Free some space and run this again."));
+
+    private static DatabaseStartException Damaged() =>
+        new("This isn't a Tokama database, or the file is damaged. Nothing was changed. Try another copy.");
+
     /// <summary>Refuses a file that is damaged or not Tokama's.</summary>
-    private static void Check(string path)
+    private static void Check(string path, Func<DatabaseStartException>? refusal = null)
     {
         try
         {
@@ -157,7 +390,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             File.Delete(path + "-shm");
         }
 
-        throw new DatabaseStartException("The copy did not pass its check.");
+        throw refusal?.Invoke() ?? new DatabaseStartException("The copy did not pass its check.");
     }
 
     /// <summary>The files of one kind, the newest first, by the time in the name.</summary>
@@ -199,6 +432,9 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     [GeneratedRegex(@"^tokama-(?<at>[0-9]{4}-[0-9]{2}-[0-9]{2})\.db\z")]
     private static partial Regex NightlyName();
 
-    [GeneratedRegex(@"^before-[0-9.]{1,17}-from-([0-9.]{1,17}|unknown)-(?<at>[0-9]{8}-[0-9]{6})\.db\z")]
+    [GeneratedRegex(@"^before-(?<to>[0-9.]{1,17})-from-([0-9.]{1,17}|unknown)-(?<at>[0-9]{8}-[0-9]{6})\.db\z")]
     private static partial Regex BeforeName();
+
+    [GeneratedRegex(@"^replaced-(?<at>[0-9]{8}-[0-9]{6})\.db\z")]
+    private static partial Regex ReplacedName();
 }

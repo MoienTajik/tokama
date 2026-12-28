@@ -16,6 +16,7 @@ using Tokama.Features.Saves;
 using Tokama.Features.Schedules;
 using Tokama.Features.Tags;
 using Tokama.Features.Updates;
+using Tokama.Shared.Data;
 using Tokama.Shared.Hosting;
 
 namespace Tokama.Web;
@@ -36,10 +37,16 @@ public sealed class Program
     {
         ["reset-password"] => TokamaHost.RunCommand(
             () => CreateApp([TokamaHost.QuietConsole]), services => services.GetRequiredService<PasswordReset>().RunAsync()),
+        ["restore"] => TokamaHost.RunCommand(
+            () => CreateApp([TokamaHost.QuietConsole]),
+            services => Task.FromResult(services.GetRequiredService<DatabaseRestore>().List())),
+        ["restore", var from] => TokamaHost.RunCommand(
+            () => CreateApp([TokamaHost.QuietConsole]),
+            services => Task.FromResult(services.GetRequiredService<DatabaseRestore>().Restore(from, Console.OpenStandardInput))),
         // Asking what there is must not start a second app either: its workers would claim work before the port fails.
-        ["--help" or "-h", ..] => TokamaHost.Help("Usage: tokama [reset-password]"),
+        ["--help" or "-h", ..] => TokamaHost.Help("Usage: tokama [reset-password | restore [<name> | -]]"),
         [var first, ..] when !first.StartsWith('-') && !first.Contains('=', StringComparison.Ordinal) =>
-            TokamaHost.UnknownCommand("Unknown command. Usage: tokama [reset-password]"),
+            TokamaHost.UnknownCommand("Unknown command. Usage: tokama [reset-password | restore [<name> | -]]"),
         _ => TokamaHost.Run(() => CreateApp(args)),
     };
 
