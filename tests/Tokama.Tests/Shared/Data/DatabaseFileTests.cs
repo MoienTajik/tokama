@@ -15,10 +15,15 @@ namespace Tokama.Tests.Shared.Data;
 public sealed class DatabaseFileTests : IDisposable
 {
     private const string _goBack =
-        "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before.";
+        "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before, then run  docker compose up -d";
 
-    private const string _beforeRestore =
-        "Before you put a copy back, stop Tokama and delete tokama.db-wal and tokama.db-shm.";
+    private const string _restore =
+        "To put a copy back, run  docker compose stop  and then  docker compose run --rm tokama restore  "
+        + "in the folder that holds compose.yaml. The second command lists your copies.";
+
+    private const string _inUse = "tokama.db is in use by another program. Close that program and start Tokama again.";
+
+    private const string _files = "Tokama can't use the files of its database. Check the data folder and the owner of its files.";
 
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode _ownerFolder = _ownerFile | UnixFileMode.UserExecute;
@@ -127,7 +132,7 @@ public sealed class DatabaseFileTests : IDisposable
             read.CommandText = "SELECT count(*) FROM feeds";
             await read.ExecuteScalarAsync(Ct);
             var used = await Assert.ThrowsAsync<DatabaseStartException>(() => File_(typeof(SmallContext.Good)).PrepareAsync(Ct));
-            Assert.Equal($"tokama.db is in use by another program. {_goBack}", used.Message);
+            Assert.Equal($"{_inUse} {_goBack}", used.Message);
             Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM sqlite_master WHERE name = 'good'"));
         }
 
@@ -136,7 +141,8 @@ public sealed class DatabaseFileTests : IDisposable
         Assert.Equal(DatabaseState.Unknown, await File_().StateAsync(Ct));
         var newer = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
         Assert.Equal(
-            $"This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update. {_beforeRestore}",
+            "This database was changed by a newer Tokama. Set the image line in compose.yaml to that version and start it "
+            + $"again, or put back the copy made before the update: its name starts with before-. {_restore}",
             newer.Message);
         Assert.DoesNotContain("secret_name", string.Join('\n', _logs.Lines), StringComparison.Ordinal);
     }
@@ -173,7 +179,7 @@ public sealed class DatabaseFileTests : IDisposable
 
         var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.PrepareAsync(Ct));
 
-        Assert.Equal($"tokama.db is in use by another program. {_goBack}", e.Message);
+        Assert.Equal($"{_inUse} {_goBack}", e.Message);
         other.Close();
         Assert.Equal(2L, await ScalarAsync("SELECT count(*) FROM feeds"));
         Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM sqlite_master WHERE name = 'good'"));
@@ -186,13 +192,13 @@ public sealed class DatabaseFileTests : IDisposable
     {
         await File.WriteAllTextAsync(Live, new string('x', 5000), Ct);
         var e = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
-        Assert.Equal($"tokama.db can't be read (SQLite code 26). {_beforeRestore}", e.Message);
+        Assert.Equal($"tokama.db can't be read (SQLite code 26). {_restore}", e.Message);
         var state = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().StateAsync(Ct));
         Assert.Equal(e.Message, state.Message);
 
         File.Move(Live, Live + "-wal");
         var lone = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
-        Assert.StartsWith("tokama.db is missing but tokama.db-wal is there.", lone.Message, StringComparison.Ordinal);
+        Assert.Equal($"tokama.db is missing but tokama.db-wal is there. {_restore}", lone.Message);
         Assert.Equal(["tokama.db-wal"], Names());
     }
 
@@ -207,6 +213,7 @@ public sealed class DatabaseFileTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "backups"));
         await File.WriteAllTextAsync(Path.Combine(_root, "backups", "half.db.tmp"), "x", Ct);
         await File.WriteAllTextAsync(Live + ".new", "half", Ct);
+        await File.WriteAllTextAsync(Live + ".new-wal", "half", Ct);
 
         // A build that nobody released writes no version.
         var name = await File_(typeof(SmallContext.Good), "0.0.0").PrepareAsync(Ct);
@@ -323,6 +330,76 @@ public sealed class DatabaseFileTests : IDisposable
 
         Assert.Equal($"The disk is full. {_goBack}", e.Message);
         Assert.Equal(["tokama.db"], Names());
+    }
+
+    [Fact]
+    public async Task A_disk_that_fills_while_the_database_is_made_is_named()
+    {
+        var e = await Assert.ThrowsAsync<DatabaseStartException>(() => File_(typeof(SmallContext.Full)).PrepareAsync(Ct));
+
+        Assert.Equal("The disk is full, so no database was made. Free some space and start again.", e.Message);
+        Assert.Empty(Names());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_disk_without_WAL_is_refused(bool thereAlready)
+    {
+        if (thereAlready)
+        {
+            await File_().PrepareAsync(Ct);
+        }
+
+        // A database in memory can't use WAL either.
+        var file = new DatabaseFile(
+            _root,
+            _ => SmallContext.Open("Data Source=:memory:"),
+            AppVersion.Parse("1.5.0")!,
+            _time,
+            _loggers.CreateLogger<DatabaseFile>());
+
+        var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.PrepareAsync(Ct));
+
+        Assert.Equal("The data folder must be on a local disk: SQLite can't use WAL there.", e.Message);
+        Assert.Equal(thereAlready ? ["tokama.db"] : Array.Empty<string>(), Names());
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_written_is_not_called_damaged()
+    {
+        await File_().PrepareAsync(Ct);
+        File.SetUnixFileMode(Live, UnixFileMode.UserRead);
+
+        var start = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
+        var state = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().StateAsync(Ct));
+
+        Assert.Equal(_files, start.Message);
+        Assert.Equal(_files, state.Message);
+        File.SetUnixFileMode(Live, _ownerFile);
+    }
+
+    [Fact]
+    public async Task A_locked_file_is_not_called_damaged()
+    {
+        await File_().PrepareAsync(Ct);
+        await using var other = new SqliteConnection(DatabaseFile.ConnectionString(Live, pooling: false));
+        await other.OpenAsync(Ct);
+        await using var hold = other.CreateCommand();
+        hold.CommandText = "PRAGMA locking_mode = EXCLUSIVE; INSERT INTO feeds (name) VALUES ('c');";
+        await hold.ExecuteNonQueryAsync(Ct);
+
+        // The app waits 30 seconds for a lock; one is enough here.
+        var file = new DatabaseFile(
+            _root,
+            connectionString => SmallContext.Open(new SqliteConnectionStringBuilder(connectionString) { DefaultTimeout = 1 }.ToString()),
+            AppVersion.Parse("1.5.0")!,
+            _time,
+            _loggers.CreateLogger<DatabaseFile>());
+
+        var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.PrepareAsync(Ct));
+
+        Assert.Equal(_inUse, e.Message);
     }
 
     [Fact]
