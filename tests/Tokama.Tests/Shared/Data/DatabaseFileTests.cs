@@ -17,6 +17,9 @@ public sealed class DatabaseFileTests : IDisposable
     private const string _goBack =
         "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before.";
 
+    private const string _beforeRestore =
+        "Before you put a copy back, stop Tokama and delete tokama.db-wal and tokama.db-shm.";
+
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode _ownerFolder = _ownerFile | UnixFileMode.UserExecute;
     private const UnixFileMode _usualFile = _ownerFile | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
@@ -133,9 +136,49 @@ public sealed class DatabaseFileTests : IDisposable
         Assert.Equal(DatabaseState.Unknown, await File_().StateAsync(Ct));
         var newer = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
         Assert.Equal(
-            "This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update.",
+            $"This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update. {_beforeRestore}",
             newer.Message);
         Assert.DoesNotContain("secret_name", string.Join('\n', _logs.Lines), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_program_that_writes_during_the_update_stops_it(bool staysOpen)
+    {
+        await File_().PrepareAsync(Ct);
+        using var other = new SqliteConnection(DatabaseFile.ConnectionString(Live, pooling: false));
+        var file = new DatabaseFile(
+            _root,
+            connectionString =>
+            {
+                // While the new file is being migrated: after the copy, before the rename.
+                if (File.Exists(Live + ".new"))
+                {
+                    other.Open();
+                    using var write = other.CreateCommand();
+                    write.CommandText = "INSERT INTO feeds (name) VALUES (zeroblob(100000))";
+                    write.ExecuteNonQuery();
+                    if (!staysOpen)
+                    {
+                        other.Close();
+                    }
+                }
+
+                return SmallContext.Open(connectionString, typeof(SmallContext.Good));
+            },
+            AppVersion.Parse("1.5.0")!,
+            _time,
+            _loggers.CreateLogger<DatabaseFile>());
+
+        var e = await Assert.ThrowsAsync<DatabaseStartException>(() => file.PrepareAsync(Ct));
+
+        Assert.Equal($"tokama.db is in use by another program. {_goBack}", e.Message);
+        other.Close();
+        Assert.Equal(2L, await ScalarAsync("SELECT count(*) FROM feeds"));
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM sqlite_master WHERE name = 'good'"));
+        Assert.Equal("ok", await ScalarAsync("PRAGMA integrity_check"));
+        Assert.Equal(["backups", "tokama.db"], Names());
     }
 
     [Fact]
@@ -143,7 +186,7 @@ public sealed class DatabaseFileTests : IDisposable
     {
         await File.WriteAllTextAsync(Live, new string('x', 5000), Ct);
         var e = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().PrepareAsync(Ct));
-        Assert.Equal("tokama.db can't be read (SQLite code 26).", e.Message);
+        Assert.Equal($"tokama.db can't be read (SQLite code 26). {_beforeRestore}", e.Message);
         var state = await Assert.ThrowsAsync<DatabaseStartException>(() => File_().StateAsync(Ct));
         Assert.Equal(e.Message, state.Message);
 

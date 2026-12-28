@@ -43,6 +43,9 @@ public sealed partial class DatabaseFile(
     private const string _goBack =
         "Nothing was changed. To go back, set the image line in compose.yaml back to the version you had before.";
 
+    private const string _beforeRestore =
+        "Before you put a copy back, stop Tokama and delete tokama.db-wal and tokama.db-shm.";
+
     private const UnixFileMode _ownerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     private string _migration = "none";
@@ -131,7 +134,7 @@ public sealed partial class DatabaseFile(
                 {
                     case DatabaseState.Unknown:
                         throw new DatabaseStartException(
-                            "This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update.");
+                            $"This database was changed by a newer Tokama. Start that version again, or put back the copy made before the update. {_beforeRestore}");
                     case DatabaseState.Current:
                         return null;
                 }
@@ -141,14 +144,10 @@ public sealed partial class DatabaseFile(
                 await CopyToNextAsync(db, ct);
             }
 
-            if (File.Exists(Live + "-wal"))
-            {
-                // Another program has it open. Its -wal beside a new file would destroy that file.
-                throw new DatabaseStartException($"tokama.db is in use by another program. {_goBack}");
-            }
-
+            var closed = Stamp();
+            ThrowIfInUse(closed);
             await MigrateAsync(ct);
-            return Replace(from);
+            return Replace(from, closed);
         }
         catch (Exception e) when (e is not DatabaseStartException and not OperationCanceledException)
         {
@@ -163,7 +162,7 @@ public sealed partial class DatabaseFile(
     }
 
     private static string Unreadable(SqliteException e) =>
-        string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}).");
+        string.Create(CultureInfo.InvariantCulture, $"tokama.db can't be read (SQLite code {e.SqliteErrorCode}). {_beforeRestore}");
 
     private static int SqliteCode(Exception? e)
     {
@@ -262,6 +261,24 @@ public sealed partial class DatabaseFile(
             {
                 // The next start tries again, and refuses when it still can't.
             }
+        }
+    }
+
+    private (long Length, DateTime Written) Stamp()
+    {
+        var file = new FileInfo(Live);
+        return (file.Length, file.LastWriteTimeUtc);
+    }
+
+    /// <summary>
+    /// Another program has the live file open, or has written to it since it was copied to the new one. Its -wal beside
+    /// the new file would destroy that file, and what it wrote is not in it.
+    /// </summary>
+    private void ThrowIfInUse((long Length, DateTime Written) closed)
+    {
+        if (File.Exists(Live + "-wal") || Stamp() != closed)
+        {
+            throw new DatabaseStartException($"tokama.db is in use by another program. {_goBack}");
         }
     }
 
@@ -376,7 +393,7 @@ public sealed partial class DatabaseFile(
 
     /// <summary>Keeps the old file as a copy and puts the new one in its place.</summary>
     /// <returns>The name of the copy.</returns>
-    private string Replace(string from)
+    private string Replace(string from, (long Length, DateTime Written) closed)
     {
         var name = string.Create(
             CultureInfo.InvariantCulture, $"before-{version}-from-{from}-{time.GetUtcNow():yyyyMMdd-HHmmss}.db");
@@ -404,6 +421,9 @@ public sealed partial class DatabaseFile(
 
             File.Move(copy + ".tmp", copy);
             copied = true;
+
+            // The last moment to look: the migration and the copy take a while.
+            ThrowIfInUse(closed);
             File.Move(Next, Live, overwrite: true);
             replaced = true;
         }
