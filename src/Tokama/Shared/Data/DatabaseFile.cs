@@ -192,10 +192,13 @@ public sealed partial class DatabaseFile(
         return 0;
     }
 
+    /// <summary>SQLITE_FULL, or ENOSPC from a file that the app writes itself.</summary>
+    internal static bool IsDiskFull(Exception e) =>
+        SqliteCode(e) == 13 || (e is IOException && e.HResult is 28 or unchecked((int)0x80070070));
+
     private static string Text(Step step, Exception e)
     {
-        // SQLITE_FULL, or ENOSPC from a file that the app writes itself.
-        var full = SqliteCode(e) == 13 || (e is IOException && e.HResult is 28 or unchecked((int)0x80070070));
+        var full = IsDiskFull(e);
         return step switch
         {
             Step.Update when full => $"The disk is full. {_goBack}",
@@ -255,7 +258,7 @@ public sealed partial class DatabaseFile(
     /// An empty file that only the app's user can read. SQLite gives a new file the usual rights of the process; a file
     /// that is there keeps its own, and the -wal and -shm beside it get the same.
     /// </summary>
-    private static FileStream NewFile(string path)
+    internal static FileStream NewFile(string path)
     {
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
@@ -264,6 +267,19 @@ public sealed partial class DatabaseFile(
         }
 
         return new FileStream(path, options);
+    }
+
+    /// <summary>Makes a folder for copies, open to the app's user only.</summary>
+    internal static void MakeFolder(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+        }
+        else
+        {
+            Directory.CreateDirectory(path, _ownerFile | UnixFileMode.UserExecute);
+        }
     }
 
     private static void TryDelete(params string[] paths)
@@ -421,15 +437,7 @@ public sealed partial class DatabaseFile(
         var name = string.Create(
             CultureInfo.InvariantCulture, $"before-{version}-from-{from}-{time.GetUtcNow():yyyyMMdd-HHmmss}.db");
         var copy = Path.Combine(Backups, name);
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(Backups);
-        }
-        else
-        {
-            Directory.CreateDirectory(Backups, _ownerFile | UnixFileMode.UserExecute);
-        }
-
+        MakeFolder(Backups);
         var copied = false;
         var replaced = false;
         try
@@ -464,8 +472,25 @@ public sealed partial class DatabaseFile(
             }
         }
 
+        RemoveOldCopies(name);
         return name;
     }
+
+    private void RemoveOldCopies(string justWritten)
+    {
+        try
+        {
+            new DatabaseCopies(Root).RemoveOld(justWritten);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The update has worked, so the start goes on. The next night tries again.
+            LogOldCopiesStay(logger, e.GetType().Name);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Old copies of the database could not be removed: {Error}")]
+    private static partial void LogOldCopiesStay(ILogger logger, string error);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The database could not be prepared: {Error}, SQLite code {Code}, migration {Migration}")]
     private static partial void LogFailed(ILogger logger, string error, int code, string migration);
