@@ -3,30 +3,22 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using Microsoft.Data.Sqlite;
-using Tokama.Tests.Infrastructure;
-
-[assembly: AssemblyFixture(typeof(NoLockedDatabase))]
 
 namespace Tokama.Tests.Infrastructure;
 
 /// <summary>
 /// Fails the run when SQLite answers a test with "database is locked". The app waits for the one writer, so that answer
 /// means a wait that never ends well: two connections of one piece of work, or a read that becomes a write. It is seen
-/// where it is thrown, also when the app catches it. A test that means to get it calls <see cref="Expect"/>.
+/// where it is thrown, also when the app catches it. <see cref="PostgresFixture"/> holds one for the run.
 /// </summary>
-public sealed class NoLockedDatabase : IDisposable
+internal sealed class NoLockedDatabase : IDisposable
 {
     private const int _busy = 5;
-
-    private static readonly AsyncLocal<bool> _expected = new();
 
     private readonly ConcurrentDictionary<string, bool> _seenBy = new(StringComparer.Ordinal);
     private readonly ConditionalWeakTable<Exception, object> _seen = [];
 
     public NoLockedDatabase() => AppDomain.CurrentDomain.FirstChanceException += Look;
-
-    /// <summary>From here to the end of the test, and in what it starts, a locked database is meant.</summary>
-    public static void Expect() => _expected.Value = true;
 
     public void Dispose()
     {
@@ -41,7 +33,7 @@ public sealed class NoLockedDatabase : IDisposable
     private void Look(object? sender, FirstChanceExceptionEventArgs thrown)
     {
         // The faults that a test makes itself are marked (DbFaults).
-        if (thrown.Exception is SqliteException { SqliteErrorCode: _busy } error && !_expected.Value
+        if (thrown.Exception is SqliteException { SqliteErrorCode: _busy } error
             && !error.Data.Contains(DbFaults.Made) && _seen.TryAdd(error, error))
         {
             var test = TestContext.Current.TestMethod;
