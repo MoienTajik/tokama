@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 
@@ -15,7 +16,7 @@ internal static class KilledWrite
         var ct = TestContext.Current.CancellationToken;
         SqliteConnection.ClearAllPools(); // leaving WAL takes the file for itself
         var length = new FileInfo(path).Length;
-        using var process = Process.Start(new ProcessStartInfo("sqlite3", [path]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        using var process = Start(path);
         try
         {
             await process.StandardInput.WriteAsync(
@@ -41,6 +42,19 @@ internal static class KilledWrite
         {
             process.Kill();
             await process.WaitForExitAsync(ct);
+        }
+    }
+
+    // Fails, never skips: without the program these rules are not tested.
+    private static Process Start(string path)
+    {
+        try
+        {
+            return Process.Start(new ProcessStartInfo("sqlite3", [path]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        }
+        catch (Win32Exception)
+        {
+            throw new InvalidOperationException("This test needs the sqlite3 program, and it is not on PATH. Install sqlite3 and run the test again.");
         }
     }
 }

@@ -66,7 +66,7 @@ public sealed class DatabaseRestore
 
         said.Append(restored.SignedOut
             ? "Every browser and extension is signed out. After the start, sign in with the password you had on the day of the copy.\n"
-            : "This copy has no password. Tokama asks for a new one at the first visit, and whoever opens it first sets it.\n");
+            : "This copy has no password. After the start, open Tokama at once and choose one: whoever opens it first sets it.\n");
 
         return said.Append("Start Tokama:  docker compose up -d").ToString();
     }

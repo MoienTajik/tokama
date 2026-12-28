@@ -116,7 +116,7 @@ encrypt the backup.** Whoever backs up the whole data folder puts both side by s
 Without `keys/` you lose little: you enter the AI key and the mail password again, and you sign in again on each
 browser. Everything else is in the database.
 
-[Backups and putting a copy back](backup.md) says how to put a copy back and how to move to a new machine.
+How to put a copy back, and how to move to a new machine: [Backups and putting a copy back](backup.md).
 
 ## Update
 

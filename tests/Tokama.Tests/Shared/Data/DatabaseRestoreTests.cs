@@ -263,7 +263,7 @@ public sealed class DatabaseRestoreTests(TestDb db) : IClassFixture<TestDb>
         var said = Restore().Restore(name, NoInput);
 
         Assert.Contains(
-            "\nThis copy has no password. Tokama asks for a new one at the first visit, and whoever opens it first sets it.\n",
+            "\nThis copy has no password. After the start, open Tokama at once and choose one: whoever opens it first sets it.\n",
             said, StringComparison.Ordinal);
         Assert.DoesNotContain("signed out", said, StringComparison.Ordinal);
     }
