@@ -139,11 +139,21 @@ Before an update changes the database, Tokama copies it to `backups` in the data
 
 ## Check where an image comes from
 
-For a released image, from 1.0.0 on. This shows that the release workflow of this repository built it, from the tag of
-that version. It needs the GitHub CLI, signed in.
+For a released image, from 1.0.0 on. This shows that the release workflow of this repository built the image that you
+run, from the tag of the version that you name. It needs the GitHub CLI, signed in.
+
+First ask Docker for the digest of the image you have. With another tag than `latest` in `compose.yaml`, write that tag
+here:
 
 ```sh
-gh attestation verify oci://ghcr.io/mojtabatajik/tokama:1.0.0 --repo MojtabaTajik/tokama --signer-workflow MojtabaTajik/tokama/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/mojtabatajik/tokama:latest
+```
+
+Then check that digest. Put the line from above after `oci://`, and write the version that you think you have in place
+of `v1.0.0`:
+
+```sh
+gh attestation verify oci://<the line from above> --repo MojtabaTajik/tokama --signer-workflow MojtabaTajik/tokama/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
 ```
 
 ## Forgot your password?

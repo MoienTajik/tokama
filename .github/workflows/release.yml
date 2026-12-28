@@ -185,14 +185,19 @@ jobs:
           set -euo pipefail
           name="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${GITHUB_REF_NAME#v}"
+          # No digest is read back through a tag, which can move in between.
+          sources=()
           for arch in amd64 arm64; do
             docker load -i "$RUNNER_TEMP/image-$arch.tar"
             docker tag "$name:latest" "$name:$version-$arch"
-            docker push "$name:$version-$arch"
+            pushed=$(docker push "$name:$version-$arch" | tee /dev/stderr |
+              sed -nE 's/^.*: digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p')
+            [[ $pushed =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::docker push gave no digest for $arch"; exit 1; }
+            sources+=("$name@$pushed")
           done
-          docker buildx imagetools create -t "$name:$version" -t "$name:${version%.*}" -t "$name:${version%%.*}" \
-            -t "$name:latest" "$name:$version-amd64" "$name:$version-arm64"
-          digest=$(docker buildx imagetools inspect "$name:$version" --format '{{.Manifest.Digest}}')
+          docker buildx imagetools create --metadata-file "$RUNNER_TEMP/created.json" -t "$name:$version" \
+            -t "$name:${version%.*}" -t "$name:${version%%.*}" -t "$name:latest" "${sources[@]}"
+          digest=$(jq -er '."containerimage.descriptor".digest' "$RUNNER_TEMP/created.json")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest for $name:$version"; exit 1; }
           {
             echo "image=$name@$digest"
