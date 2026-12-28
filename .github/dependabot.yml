@@ -17,7 +17,6 @@ updates:
           - Microsoft.Extensions*
           - Microsoft.Bcl*
           - System.*
-          - Npgsql*
           - EFCore.*
       nuget:
         patterns: ["*"]

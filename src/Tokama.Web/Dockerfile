@@ -1,10 +1,6 @@
 # Build from the repository root:  docker build -f src/Tokama.Web/Dockerfile -t tokama-web .
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-ARG TARGETARCH
 WORKDIR /repo
-
-COPY .config/dotnet-tools.json .config/
-RUN dotnet tool restore
 
 # Restore first, so the layer is cached until a project file or a package version changes.
 COPY Directory.Build.props Directory.Packages.props ./
@@ -24,17 +20,10 @@ RUN cp /app/Tokama.Web /app/tokama
 # The data folder, for the copy below: the image has no shell to make it.
 RUN mkdir -p /data
 
-# The EF Core migrations bundle: one self-contained executable. A deployment runs it as /app/efbundle before the app starts,
-# with no arguments; the design-time factory reads ConnectionStrings__Migrations (the image has no shell to expand it).
-RUN case "$TARGETARCH" in arm64) rid=linux-arm64 ;; *) rid=linux-x64 ;; esac \
- && dotnet ef migrations bundle --project src/Tokama/Tokama.csproj --startup-project src/Tokama.Web/Tokama.Web.csproj \
-      --configuration Release --self-contained --target-runtime "$rid" --output /bundle/efbundle
-
 # Chiseled "-extra" image: ICU and time zone data included, small, no shell, runs as the non-root user "app" (UID 1654).
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
 WORKDIR /app
 COPY --from=build /app .
-COPY --from=build /bundle/efbundle ./efbundle
 # A new named volume takes its owner from the image: the app's user.
 COPY --from=build --chown=1654:1654 /data /data
 USER app
