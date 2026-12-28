@@ -19,7 +19,6 @@ To fix the last commit, use `git commit --amend -s`. A check on every pull reque
 You need:
 
 - the .NET 10 SDK (the version is in `global.json`)
-- Docker, running: the tests start a real PostgreSQL in a container
 - PowerShell, once, to install the test browser
 
 ```sh
