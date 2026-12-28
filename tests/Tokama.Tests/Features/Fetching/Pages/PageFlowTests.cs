@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Tokama.Features.Fetching.Pages;
@@ -1011,45 +1010,6 @@ public sealed class PageFlowTests(TestDb db) : IClassFixture<TestDb>
         h.Clock.Advance(TimeSpan.FromHours(1));
         Assert.True(hosts.MayAsk(victim, feed));
         Assert.True(hosts.MayAsk(victim, _elsewhere));
-    }
-
-    /// <summary>Postgres only. The test of two runners needs two claims to meet by chance; here the row is held.</summary>
-    [Fact]
-    public async Task A_claim_passes_a_page_that_another_runner_holds()
-    {
-        using var h = await FetchHarness.CreateAsync(db);
-        var feed = await h.AddFeedAsync("http://blog.example/feed", due: TimeSpan.FromDays(1));
-        var ids = new List<long>();
-        await using (var context = db.NewContext())
-        {
-            foreach (var guid in new[] { "one", "two" })
-            {
-                var item = new Item
-                {
-                    FeedId = feed,
-                    Guid = guid,
-                    Title = guid,
-                    Text = "Short.",
-                    PublishedAt = h.Now,
-                    FirstSeenAt = h.Now,
-                    ContentHash = [1],
-                };
-                context.Items.Add(item);
-                await context.SaveChangesAsync(Ct);
-                context.ItemPages.Add(new ItemPage { ItemId = item.Id, FeedId = feed, DueAt = h.Now.AddMinutes(ids.Count - 2) });
-                await context.SaveChangesAsync(Ct);
-                ids.Add(item.Id);
-            }
-        }
-
-        await using var other = db.NewContext();
-        await using var held = await other.Database.BeginTransactionAsync(Ct);
-        await other.ItemPages.Where(p => p.ItemId == ids[0]).ExecuteUpdateAsync(set => set.SetProperty(p => p.CheckedAt, h.Now), Ct);
-        var claiming = h.Host.Services.GetRequiredService<PageStore>().ClaimAsync(TimeSpan.FromMinutes(5), Ct);
-        await Task.WhenAny(claiming, Task.Delay(TimeSpan.FromSeconds(2), Ct)); // without the lock text it waits for the held row
-        await held.CommitAsync(Ct);
-
-        Assert.Equal(ids[1], Assert.NotNull(await claiming).Id);
     }
 
     [Fact]

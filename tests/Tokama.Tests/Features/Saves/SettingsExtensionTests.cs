@@ -173,8 +173,8 @@ public sealed partial class SettingsExtensionTests(TestDb db) : IClassFixture<Te
     [Fact]
     public async Task A_connect_that_waited_for_sign_out_everywhere_makes_no_code()
     {
-        // The sign-out lands after the session check and before the stamp is read under the lock.
-        var signOut = new SignOutBeforeTheLock(db.ConnectionString);
+        // The sign-out lands after the session check and before the transaction that reads the stamp.
+        var signOut = new SignOutBeforeTheTransaction(db.ConnectionString);
         await using var factory = new TokamaWebFactory(
             db.ConnectionString,
             signIn: TestSignIn.Cookie,
@@ -294,14 +294,15 @@ public sealed partial class SettingsExtensionTests(TestDb db) : IClassFixture<Te
         Assert.False(await after.ExtensionTokens.AnyAsync(Ct));
     }
 
-    private sealed class SignOutBeforeTheLock(string connectionString) : DbCommandInterceptor
+    private sealed class SignOutBeforeTheTransaction(string connectionString) : DbTransactionInterceptor
     {
         public bool Armed { get; set; }
 
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
         {
-            if (Armed && command.Sql().StartsWith("UPDATE account", StringComparison.Ordinal))
+            if (Armed)
             {
                 Armed = false;
                 await using var context = new TestContexts(connectionString).CreateDbContext();

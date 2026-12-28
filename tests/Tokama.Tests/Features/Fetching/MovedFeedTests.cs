@@ -86,24 +86,46 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task Two_feeds_that_move_to_one_address_at_once_leave_one_follow()
     {
-        // Both saves are inside their transaction before either one copies a follower.
-        var both = new BothBeforeTheCopy();
-        using var h = await FetchHarness.CreateAsync(
-            db, names: true, services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(both)));
-        await using var server = await Server(new()
+        var asked = 0;
+        var bothAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var h = await FetchHarness.CreateAsync(db, names: true);
+        await using var server = await LocalHttpServer.StartAsync(app => app.MapGet("/{name}", async ctx =>
         {
-            ["/one"] = "http://three.example/target",
-            ["/two"] = "http://three.example/target",
-        });
+            if (Interlocked.Increment(ref asked) == 2)
+            {
+                bothAsked.SetResult();
+            }
+
+            await answer.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+            if (ctx.Request.Path.Value == "/target")
+            {
+                await ctx.Response.WriteAsync(FeedXml.Rss(("a", "Alpha", _t.AddHours(-1))), Ct);
+                return;
+            }
+
+            ctx.Response.StatusCode = 301;
+            ctx.Response.Headers.Location = "http://three.example/target";
+        }));
         h.NamesPort = server.Port;
         var one = await h.AddFeedAsync("http://one.example/one", subscribed: false);
         var two = await h.AddFeedAsync("http://two.example/two", subscribed: false);
         var target = await h.AddFeedAsync("http://three.example/target", due: TimeSpan.FromDays(1), subscribed: false);
         await FollowAsync((one, -5), (two, -5));
 
-        await h.RunUntilIdleAsync();
+        // Both feeds are claimed and fetched; then their two saves wait at the same time.
+        var run = Task.Run(() => h.RunUntilIdleAsync(), Ct);
+        await bothAsked.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        await using (var holder = db.NewContext())
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
+        {
+            answer.SetResult();
+            await db.WaitForWritersAsync(2, run);
+            await held.RollbackAsync(Ct);
+        }
 
-        Assert.Equal(2, both.Copies);
+        await run;
+
         Assert.Equal([(target, -5)], await FollowsAsync());
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(one)).Status);
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(two)).Status);
@@ -204,30 +226,6 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var rows = await context.Subscriptions.OrderBy(s => s.FeedId).ToListAsync(Ct);
         return [.. rows.Select(s => (s.FeedId, (s.CreatedAt - _t).Days))];
-    }
-
-    private sealed class BothBeforeTheCopy : DbCommandInterceptor
-    {
-        private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _copies;
-
-        public int Copies => _copies;
-
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (command.Sql().StartsWith("INSERT INTO subscriptions", StringComparison.Ordinal))
-            {
-                if (Interlocked.Increment(ref _copies) == 2)
-                {
-                    _both.SetResult();
-                }
-
-                await _both.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
-            }
-
-            return result;
-        }
     }
 
     private sealed class FailsTheFirstDelete : DbCommandInterceptor

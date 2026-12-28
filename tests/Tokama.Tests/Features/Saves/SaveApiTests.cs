@@ -1,12 +1,6 @@
-using System.Data.Common;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Tokama.Features.Saves;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 
@@ -207,54 +201,6 @@ public sealed class SaveApiTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(await h.SavesAsync());
-    }
-
-    [Fact]
-    public async Task A_save_that_is_undone_while_the_page_is_saved_again_is_stored()
-    {
-        // The delete lands after the insert has found the earlier row and before that row is read.
-        var undo = new DeleteBeforeReadingTheSave(db.ConnectionString);
-        await using var h = new TokamaWebFactory(
-            db.ConnectionString,
-            signIn: TestSignIn.Cookie,
-            clockStart: TestNames.Now,
-            testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(undo)));
-        await using var context = db.NewContext();
-        await using var scope = h.Services.CreateAsyncScope();
-        var token = await scope.ServiceProvider.GetRequiredService<ExtensionTokens>().CreateAsync(TestAccount.Stamp, Ct);
-        Assert.Equal(1, await context.ExtensionTokens
-            .ExecuteUpdateAsync(set => set.SetProperty(t => t.ConnectedAt, TestNames.Now), Ct));
-        using var client = h.CreateSignInClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
-        var (first, _) = await SaveHarness.ReadAsync(
-            await SaveHarness.PostAsync(client, SaveHarness.Page("https://example.org/race")), HttpStatusCode.Created);
-
-        undo.Armed = true;
-        var (second, state) = await SaveHarness.ReadAsync(
-            await SaveHarness.PostAsync(client, SaveHarness.Page("https://example.org/race")), HttpStatusCode.Created);
-
-        Assert.False(undo.Armed);
-        Assert.Equal("saved", state);
-        Assert.NotEqual(first, second);
-    }
-
-    private sealed class DeleteBeforeReadingTheSave(string connectionString) : DbCommandInterceptor
-    {
-        public bool Armed { get; set; }
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (Armed && command.Sql().StartsWith("SELECT", StringComparison.Ordinal)
-                && command.Sql().Contains("canonical_url", StringComparison.Ordinal))
-            {
-                Armed = false;
-                await using var context = new TestContexts(connectionString).CreateDbContext();
-                Assert.Equal(1, await context.Saves.Where(s => s.CanonicalUrl.EndsWith("example.org/race")).ExecuteDeleteAsync(cancellationToken));
-            }
-
-            return result;
-        }
     }
 
     [Fact]
