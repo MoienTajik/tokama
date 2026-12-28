@@ -248,6 +248,10 @@ sudo test -f "$work/data/tokama.db" || fail "The database is not in the folder o
 stop_cleanly
 sudo test ! -e "$work/data/tokama.db-wal" || fail "tokama.db-wal is left after the stop"
 docker compose down
+
+echo "== Putting a copy back, on a folder of the machine"
+use_folder "$work/restore"
+check_restore empty_folder
 unset COMPOSE_FILE
 
 echo "== install.sh, from a pipe, with the image of this machine"
@@ -278,9 +282,5 @@ install_tokama
 [ "$(started)" = "$first" ] || fail "A second run of install.sh touched the container"
 cmp compose.yaml "$work/install/tokama/compose.yaml"
 (cd "$work/install/tokama" && docker compose down -v)
-
-echo "== Putting a copy back, on a folder of the machine"
-use_folder "$work/restore"
-check_restore empty_folder
 
 echo "The image is fine."
