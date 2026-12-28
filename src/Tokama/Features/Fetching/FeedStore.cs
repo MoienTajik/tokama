@@ -38,24 +38,8 @@ internal sealed class FeedStore(IDbContextFactory<TokamaDbContext> contexts, IOp
         }
     }
 
-    /// <summary>
-    /// Saves one fetch in one transaction, if the lease is still ours. A rename that meets another feed's address is
-    /// retried once, and the retry merges. Any other exception is the caller's to judge.
-    /// </summary>
+    /// <summary>Saves one fetch in one transaction, if the lease is still ours. An exception is the caller's to judge.</summary>
     public async Task<SaveOutcome> SaveAsync(FeedRow row, DateTimeOffset lease, FetchResult result, CancellationToken ct)
-    {
-        try
-        {
-            return await SaveOnceAsync(row, lease, result, ct);
-        }
-        catch (Exception e) when (DbErrors.IsUniqueViolation(e) && result.PermanentUrl is not null)
-        {
-            // Another writer took the new address between the lookup and the rename.
-            return await SaveOnceAsync(row, lease, result, ct);
-        }
-    }
-
-    private async Task<SaveOutcome> SaveOnceAsync(FeedRow row, DateTimeOffset lease, FetchResult result, CancellationToken ct)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

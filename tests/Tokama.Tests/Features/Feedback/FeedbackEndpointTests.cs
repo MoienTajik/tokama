@@ -1,10 +1,7 @@
-using System.Data.Common;
 using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
 using Tokama.Tests.Infrastructure;
@@ -403,57 +400,6 @@ public sealed class FeedbackEndpointTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(one == "undo" ? 3 : 2, events.Count);
         // Whichever came last is what the state says.
         Assert.Equal(events[^1].Action == FeedbackAction.Undo ? null : PickRating.WorthIt, (await StateAsync(world.Pick))!.Rating);
-    }
-
-    // The first answer stops before it writes the state, and the second runs whole in that gap.
-    [Theory]
-    [InlineData("undo", "worth_it")]
-    [InlineData("worth_it", "undo")]
-    public async Task An_answer_that_is_overtaken_leaves_the_state_of_the_last_event(string held, string overtaking)
-    {
-        var world = await World.CreateAsync(db);
-        var gate = new HeldBeforeTheState();
-        await using var factory = new TokamaWebFactory(
-            db.ConnectionString, testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(gate)));
-        var sender = await Sender.CreateAsync(factory, world.Reader);
-        Assert.Equal(HttpStatusCode.NoContent, await sender.PostAsync(world.Rate("not_interested", "shallow")));
-        gate.Armed = true;
-
-        var first = sender.PostAsync(world.Rate(held));
-        await gate.Reached.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        Assert.Equal(HttpStatusCode.NoContent, await sender.PostAsync(world.Rate(overtaking)));
-        gate.Release();
-
-        Assert.Equal(HttpStatusCode.NoContent, await first);
-        var events = await EventsAsync(world);
-        Assert.Equal(3, events.Count);
-        Assert.Equal(events[^1].Action == FeedbackAction.Undo ? null : PickRating.WorthIt, (await StateAsync(world.Pick))!.Rating);
-    }
-
-    /// <summary>Holds the first write of a pick's state, once armed, until the test lets it go.</summary>
-    private sealed class HeldBeforeTheState : DbCommandInterceptor
-    {
-        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _writes;
-
-        public bool Armed { get; set; }
-
-        public Task Reached => _reached.Task;
-
-        public void Release() => _released.TrySetResult();
-
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (Armed && command.Sql().Contains("pick_states", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
-            {
-                _reached.SetResult();
-                await _released.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
-            }
-
-            return result;
-        }
     }
 
     [Fact]

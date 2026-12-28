@@ -97,7 +97,7 @@ internal sealed class PageStore(IDbContextFactory<TokamaDbContext> contexts, Tim
             WHERE item_id = (
                 SELECT item_id FROM item_pages
                 WHERE checked_at IS NULL AND due_at <= {1}
-                ORDER BY due_at, item_id LIMIT 1{{RowLock.SkipLocked}})
+                ORDER BY due_at, item_id LIMIT 1)
             RETURNING item_id AS "Value"
             """, until, now).ToListAsync(ct);
 #pragma warning restore EF1002

@@ -1,58 +1,37 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
-using Npgsql;
+using Microsoft.Extensions.Logging;
+using Tokama.Shared.Hosting;
+using Tokama.Shared.Versioning;
 
 namespace Tokama.Shared.Data;
 
 public static class DataServiceCollectionExtensions
 {
-    public const string ConnectionStringName = "Tokama";
-
     /// <summary>
-    /// Registers the database: one <see cref="NpgsqlDataSource"/>, <see cref="TokamaDbContext"/> with its factory and
-    /// <see cref="WorkClaimer"/>. The connection string (<c>ConnectionStrings:Tokama</c>) is validated at host start: it must be set, it must parse, and outside
-    /// Development it must not turn on <c>Include Error Detail</c>. Safe to call more than once. This registration never runs migrations; they run as the migrations bundle in the deploy's pre-deploy step.
-    /// There is no statement timeout: pages and workers share these connections, and pruning, a claim or the save of a
-    /// digest may take long.
+    /// Registers the database, <c>tokama.db</c> in the data folder: <see cref="TokamaDbContext"/> with its factory,
+    /// <see cref="WorkClaimer"/> and the start-up that makes the file and brings it up to this version. Safe to call more
+    /// than once. There is no setting for the database.
     /// </summary>
     public static IServiceCollection AddTokamaData(this IServiceCollection services)
     {
-        if (services.Any(d => d.ServiceType == typeof(NpgsqlDataSource)))
+        if (services.Any(d => d.ServiceType == typeof(DatabaseFile)))
         {
             return services;
         }
 
-        services.AddOptions<DatabaseOptions>()
-            .Configure<IConfiguration>((options, configuration) =>
-                options.ConnectionString = configuration.GetConnectionString(ConnectionStringName) ?? "")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.ConnectionString),
-                $"Connection string 'ConnectionStrings:{ConnectionStringName}' is not set.")
-            .Validate(
-                options => string.IsNullOrWhiteSpace(options.ConnectionString) || TokamaConnectionString.TryParse(options.ConnectionString, out _),
-                $"Connection string 'ConnectionStrings:{ConnectionStringName}' {TokamaConnectionString.Malformed}")
-            .Validate<IHostEnvironment>(
-                (options, environment) => environment.IsDevelopment() || !IncludesErrorDetail(options.ConnectionString),
-                $"Connection string 'ConnectionStrings:{ConnectionStringName}' must not set 'Include Error Detail' outside Development: it writes row values into exception messages and logs.")
-            .ValidateOnStart();
-        services.AddSingleton(sp => NpgsqlDataSource.Create(
-            TokamaConnectionString.Normalize(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)));
+        services.AddSingleton(sp => new DatabaseFile(
+            sp.GetRequiredService<DataFolder>().Root,
+            // Plain options, without the app's logger: what EF Core logs about a failure holds SQL and paths.
+            connectionString => new TokamaDbContext(
+                new DbContextOptionsBuilder<TokamaDbContext>().UseTokamaSqlite(connectionString).Options),
+            sp.GetRequiredService<AppVersion>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<DatabaseFile>>()));
+        services.AddHostedService<DatabaseStartup>();
         services.AddDbContextFactory<TokamaDbContext>((sp, options) =>
-            options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>()).UseSnakeCaseNamingConvention());
+            options.UseTokamaSqlite(DatabaseFile.ConnectionString(sp.GetRequiredService<DatabaseFile>().Live)));
         services.AddSingleton<WorkClaimer>();
         return services;
     }
-
-    /// <summary>
-    /// The value Npgsql itself will use. The builder accepts any letter case of <c>Include Error Detail</c> and
-    /// <c>IncludeErrorDetail</c>. A malformed string gives false here and the validator before this one reports it.
-    /// All validators run even when an earlier one fails, so this must not throw.
-    /// </summary>
-    private static bool IncludesErrorDetail(string connectionString) =>
-        !string.IsNullOrWhiteSpace(connectionString)
-        && TokamaConnectionString.TryParse(connectionString, out var builder)
-        && builder.IncludeErrorDetail;
 }

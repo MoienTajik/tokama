@@ -210,9 +210,9 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_change_between_the_check_and_the_row_lock_keeps_the_feed(bool follow)
+    public async Task A_change_between_the_check_and_the_delete_keeps_the_feed(bool follow)
     {
-        var change = new BeforeTheRowLock();
+        var change = new BeforeTheDelete();
         await using var h = await PruneHarness.CreateAsync(db, interceptor: change);
         var feed = await h.AddFeedAsync(followed: false, orphaned: Days(31));
         await DigestReadAsync(h, await h.AddItemsAsync(feed, 1, Days(61))); // so only the long limit can take it
@@ -225,17 +225,17 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(1, await h.CountAsync<Feed>());
     }
 
-    /// <summary>Runs <see cref="Change"/> once, before the statement that locks a feed's row to delete it.</summary>
-    private sealed class BeforeTheRowLock : DbCommandInterceptor
+    /// <summary>Runs <see cref="Change"/> once, before the statement that deletes a feed.</summary>
+    private sealed class BeforeTheDelete : DbCommandInterceptor
     {
         public Func<Task>? Change { get; set; }
 
         public bool Made { get; private set; }
 
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!Made && Change is { } change && command.Sql().StartsWith("SELECT id AS Value FROM feeds", StringComparison.Ordinal))
+            if (!Made && Change is { } change && command.Sql().StartsWith("DELETE FROM feeds", StringComparison.Ordinal))
             {
                 Made = true;
                 await change();
@@ -300,11 +300,12 @@ public sealed class PruningTests(TestDb db) : IClassFixture<TestDb>
         context.Add(new Subscription { FeedId = feed, CreatedAt = h.Now });
         await context.SaveChangesAsync(Ct);
 
-        var during = await h.PruneAsync();
-
-        Assert.Equal(0, during.FeedsDeleted); // passed over, not waited for
+        var pruning = Task.Run(() => h.PruneAsync(), Ct);
+        await h.Db.WaitForWritersAsync(1, pruning);
         await follow.CommitAsync(Ct);
-        Assert.Equal(1, (await h.PruneAsync()).FeedsReturned);
+
+        var result = await pruning;
+        Assert.Equal((1, 0), (result.FeedsReturned, result.FeedsDeleted));
         Assert.Equal(1, await h.CountAsync<Subscription>());
         Assert.Equal(1, await h.CountAsync<Feed>(f => f.Id == feed && f.OrphanedAt == null));
     }

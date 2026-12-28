@@ -541,7 +541,8 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         Assert.Equal(5, harness.Handler.Requests.Count);
     }
 
-    // The database keeps whole microseconds. A lease that differs from the stored one would lose a paid book.
+    // A run on a clock finer than the database ends with its book. It does not guard the rounding of that clock:
+    // WorkClaimerTests.The_lease_is_the_stored_one_also_when_the_clock_is_finer_than_the_database does.
     [Fact]
     public async Task A_clock_between_two_microseconds_keeps_the_claim()
     {

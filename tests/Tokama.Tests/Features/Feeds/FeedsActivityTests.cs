@@ -1,5 +1,4 @@
 using AngleSharp.Html.Parser;
-using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
 using Tokama.Tests.Infrastructure;

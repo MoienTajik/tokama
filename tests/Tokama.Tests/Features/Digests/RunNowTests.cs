@@ -1,11 +1,7 @@
-using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
-using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.ApiKeys;
 using Tokama.Tests.Infrastructure;
@@ -191,51 +187,24 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         // Feeds and a key, no items: each run is skipped and stored. One that stops at the setup would be stored only once.
         var world = await DigestWorld.CreateAsync(Db, "twice");
         await world.EditScheduleAsync(s => s.NextDueAt = _now.AddHours(5));
-        var first = new HeldBeforeTheWrite();
-        await using var factory = new TokamaWebFactory(
-            Db.ConnectionString, clockStart: _now,
-            testServices: services => services.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(first)));
-        using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now));
+        await using var factory = new TokamaWebFactory(Db.ConnectionString, clockStart: _now);
+        _ = factory.Services; // started before the database is held
 
-        var one = PostAsync(factory);
-        await first.Reached.WaitAsync(TimeSpan.FromSeconds(60), Ct);
-        var two = PostAsync(factory);
-        // With the lock the second press now waits for the first; without it, it is done well within this time.
-        await Task.WhenAny(two, Task.Delay(TimeSpan.FromSeconds(3), Ct));
-        var between = Task.Run(() => worker.RunAsync(), Ct);
-        await Task.WhenAny(between, Task.Delay(TimeSpan.FromSeconds(3), Ct));
-        first.Release();
-        AssertRedirect("/today", await one);
-        AssertRedirect("/today", await two);
-        await between;
+        Task<HttpResponseMessage>[] presses;
+        await using (var holder = Db.NewContext())
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
+        {
+            presses = [PostAsync(factory), PostAsync(factory)];
+            await Db.WaitForWritersAsync(2);
+            await held.RollbackAsync(Ct);
+        }
+
+        Assert.All(await Task.WhenAll(presses), response => AssertRedirect("/today", response));
+        using var worker = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(_now));
         await worker.RunAsync();
         await worker.RunAsync();
 
         Assert.Single(await world.DigestsAsync());
-    }
-
-    /// <summary>Holds the first command that asks for a run until the test lets it go.</summary>
-    private sealed class HeldBeforeTheWrite : DbCommandInterceptor
-    {
-        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _writes;
-
-        public Task Reached => _reached.Task;
-
-        public void Release() => _released.TrySetResult();
-
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (command.Sql().Contains("run_now_at =", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
-            {
-                _reached.SetResult();
-                await _released.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
-            }
-
-            return result;
-        }
     }
 
     [Fact]

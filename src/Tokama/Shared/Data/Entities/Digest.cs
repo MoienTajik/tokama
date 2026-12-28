@@ -58,7 +58,7 @@ public sealed class Digest
     /// <summary>The excerpt length used for this digest.</summary>
     public int ExcerptChars { get; set; }
 
-    /// <summary>A snapshot of the tabs at run time (jsonb).</summary>
+    /// <summary>A snapshot of the tabs at run time (JSON).</summary>
     public List<DigestTab> Tabs { get; set; } = [];
 }
 

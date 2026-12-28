@@ -33,9 +33,8 @@ M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder.EnableSensitiveDataLoggi
 M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`1.EnableSensitiveDataLogging(System.Boolean);Writes parameter and row values into logs and exception messages
 M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder.EnableDetailedErrors(System.Boolean);Writes row values into exception messages
 M:Microsoft.EntityFrameworkCore.DbContextOptionsBuilder`1.EnableDetailedErrors(System.Boolean);Writes row values into exception messages
-M:Npgsql.NpgsqlDataSourceBuilder.EnableParameterLogging(System.Boolean);Writes SQL parameter values into logs
-M:Npgsql.NpgsqlSlimDataSourceBuilder.EnableParameterLogging(System.Boolean);Writes SQL parameter values into logs
-M:Npgsql.NpgsqlLoggingConfiguration.InitializeLogging(Microsoft.Extensions.Logging.ILoggerFactory,System.Boolean);Its second argument turns on parameter logging for the whole process; logging is set on the data source
+M:Microsoft.Data.Sqlite.SqliteConnection.BeginTransaction(System.Boolean);A deferred transaction reads before it locks. Every transaction takes the write lock at its start
+M:Microsoft.Data.Sqlite.SqliteConnection.BeginTransaction(System.Data.IsolationLevel,System.Boolean);A deferred transaction reads before it locks. Every transaction takes the write lock at its start
 M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder);No code reads a forwarding header, except RequestScheme for the Secure flag and the cookie names: the client address is the connection's address.
 M:Microsoft.AspNetCore.Builder.ForwardedHeadersExtensions.UseForwardedHeaders(Microsoft.AspNetCore.Builder.IApplicationBuilder,Microsoft.AspNetCore.Builder.ForwardedHeadersOptions);No code reads a forwarding header, except RequestScheme for the Secure flag and the cookie names: the client address is the connection's address.
 T:System.Net.HttpListener;Tokama listens only through Kestrel, set up in TokamaHost. Ask for a decision before removing the ban

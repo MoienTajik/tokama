@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using Tokama.Features.Interests.Components.TuneTopic;
 using Tokama.Shared.Data;
 using Tokama.Shared.Interests;

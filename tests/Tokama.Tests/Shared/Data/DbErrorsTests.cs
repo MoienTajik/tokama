@@ -21,7 +21,7 @@ public sealed class DbErrorsTests(TestDb db) : IClassFixture<TestDb>
         {
             Assert.True(DbErrors.IsUniqueViolation(error));
             Assert.True(DbErrors.IsRefused(error));
-            Assert.Equal(DbErrors.Code(DbFaults.Unique()), DbErrors.Code(error));
+            Assert.Equal("1555", DbErrors.Code(error)); // SQLITE_CONSTRAINT_PRIMARYKEY
         }
     }
 

@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Fetching;
@@ -551,7 +550,7 @@ public sealed class FetchFlowTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_new_address_that_another_writer_takes_during_the_save_is_merged_by_a_second_try()
+    public async Task A_new_address_that_another_writer_takes_before_the_save_is_merged()
     {
         await using var server = await LocalHttpServer.StartAsync(app =>
         {
@@ -567,30 +566,41 @@ public sealed class FetchFlowTests(TestDb db) : IClassFixture<TestDb>
         using var h = await FetchHarness.CreateAsync(db, services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(writer)));
         var old = await h.AddFeedAsync(Canonical(server, "/old"), subscribed: false);
         await h.SubscribeAsync(old);
+        writer.Armed = true;
 
         await h.RunOnceAsync();
 
         var taken = Assert.NotNull(writer.FeedId);
+        Assert.Equal(1, writer.Transactions); // one try: the save saw the other writer's feed
         Assert.Equal([taken], await h.FollowedAsync());
         var feed = await h.FeedAsync(old);
         Assert.Equal((FeedStatus.Gone, ErrorKinds.Merged), (feed.Status, feed.LastErrorKind));
     }
 
-    /// <summary>Stores a feed with the address, once, right after the save has looked for one and found none.</summary>
-    private sealed class TakesTheAddress(TestDb db, string url) : DbCommandInterceptor
+    /// <summary>Once armed, stores a feed with the address just before the next transaction starts.</summary>
+    private sealed class TakesTheAddress(TestDb db, string url) : DbTransactionInterceptor
     {
+        public bool Armed { get; set; }
+
         public long? FeedId { get; private set; }
 
-        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
-            DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        public int Transactions { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
         {
-            if (FeedId is null && command.Parameters.Cast<DbParameter>().Any(p => url.Equals(p.Value)))
+            if (Armed)
             {
-                await using var context = db.NewContext();
-                var feed = new Feed { Url = url, NextFetchAt = _t.AddDays(1), FetchInterval = TimeSpan.FromHours(1), CreatedAt = _t };
-                context.Feeds.Add(feed);
-                await context.SaveChangesAsync(cancellationToken);
-                FeedId = feed.Id;
+                Transactions++;
+                if (FeedId is null)
+                {
+                    await using var context = db.NewContext();
+                    var feed = new Feed { Url = url, NextFetchAt = _t.AddDays(1), FetchInterval = TimeSpan.FromHours(1), CreatedAt = _t };
+                    context.Feeds.Add(feed);
+                    await context.SaveChangesAsync(cancellationToken);
+                    FeedId = feed.Id;
+                }
             }
 
             return result;

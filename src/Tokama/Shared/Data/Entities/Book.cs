@@ -64,7 +64,6 @@ internal sealed class BookConfiguration : IEntityTypeConfiguration<Book>
     public void Configure(EntityTypeBuilder<Book> builder)
     {
         builder.ToTable("books");
-        builder.Property(x => x.Content).HasColumnType("jsonb");
         builder.Property(x => x.CostUsd).HasPrecision(12, 6);
         builder.HasIndex(x => x.BookDate).IsUnique();
     }

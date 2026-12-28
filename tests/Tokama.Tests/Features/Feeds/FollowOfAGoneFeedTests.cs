@@ -42,13 +42,39 @@ public sealed class FollowOfAGoneFeedTests(TestDb db) : IClassFixture<TestDb>
         }
     }
 
+    /// <summary>Stops the first commit after <see cref="Arm"/> until <see cref="Release"/>.</summary>
+    private sealed class HoldsTheCommit : DbTransactionInterceptor
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed;
+
+        public Task Reached => _reached.Task;
+
+        public void Arm() => _armed = 1;
+
+        public void Release() => _released.TrySetResult();
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                _reached.SetResult();
+                await _released.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
     private static Task<LocalHttpServer> MovedServerAsync() => LocalHttpServer.StartAsync(app =>
     {
         app.MapGet("/old", () => Results.Redirect("/target", permanent: true));
         app.MapGet("/target", () => Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml"));
     });
 
-    private TokamaWebFactory Factory(FetchHarness fetcher, BeforeTheTransaction? before = null)
+    private TokamaWebFactory Factory(FetchHarness fetcher, IInterceptor? before = null)
     {
         var factory = new TokamaWebFactory(db.ConnectionString, testServices: services =>
         {
@@ -110,6 +136,77 @@ public sealed class FollowOfAGoneFeedTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(new[] { old, target }.Order(), (await SubscribedFeedIdsAsync(db)).Order());
         await AssertDueAsync(old, fetcher);
         await AssertTheFetcherMovesItAsync(fetcher, old, target);
+    }
+
+    [Fact]
+    public async Task A_follow_that_starts_while_the_move_is_not_committed_waits_and_makes_the_feed_due()
+    {
+        var move = new HoldsTheCommit();
+        using var fetcher = await FetchHarness.CreateAsync(
+            db, services: services => services.ConfigureDbContext<TokamaDbContext>(options => options.AddInterceptors(move)));
+        await using var server = await MovedServerAsync();
+        var (old, target) = await SeedAsync(fetcher, server.Url("/old"), FeedStatus.Active);
+        await SeedSubscriptionAsync(db, old, fetcher.Now);
+        await using var factory = Factory(fetcher);
+        using var client = factory.CreateSignedInClient();
+        var token = await TokenAsync(client, "/feeds");
+
+        // The old row is marked gone and the follow is on the target, neither committed.
+        move.Arm();
+        var fetch = Task.Run(() => fetcher.RunOnceAsync(), Ct);
+        await move.Reached.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        using var form = new FormUrlEncodedContent(
+            [new("url", server.Url("/old").AbsoluteUri), new("__RequestVerificationToken", token)]);
+        var follow = Task.Run(() => client.PostAsync("/feeds", form, Ct), Ct);
+        await db.WaitForWritersAsync(1, follow);
+        move.Release();
+        await fetch;
+        await follow;
+
+        Assert.Equal(new[] { old, target }.Order(), (await SubscribedFeedIdsAsync(db)).Order());
+        await AssertDueAsync(old, fetcher);
+        await AssertTheFetcherMovesItAsync(fetcher, old, target);
+    }
+
+    [Fact]
+    public async Task A_move_that_is_saved_while_a_follow_is_not_committed_waits_and_takes_the_follow()
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var fetcher = await FetchHarness.CreateAsync(db);
+        await using var server = await LocalHttpServer.StartAsync(app =>
+        {
+            app.MapGet("/old", () => Results.Redirect("/target", permanent: true));
+            app.MapGet("/target", async () =>
+            {
+                reached.TrySetResult();
+                await answer.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                return Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml");
+            });
+        });
+        var (old, target) = await SeedAsync(fetcher, server.Url("/old"), FeedStatus.Active);
+        await SeedSubscriptionAsync(db, old, fetcher.Now);
+        var follows = new HoldsTheCommit();
+        await using var factory = Factory(fetcher, follows);
+        using var client = factory.CreateSignedInClient();
+        var token = await TokenAsync(client, "/feeds");
+
+        // The fetch has the feed and waits for its answer; then the follow is written and not committed.
+        var fetch = Task.Run(() => fetcher.RunOnceAsync(), Ct);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        follows.Arm();
+        using var form = new FormUrlEncodedContent(
+            [new("url", server.Url("/old").AbsoluteUri), new("__RequestVerificationToken", token)]);
+        var follow = Task.Run(() => client.PostAsync("/feeds", form, Ct), Ct);
+        await follows.Reached.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        answer.SetResult();
+        await db.WaitForWritersAsync(1, fetch);
+        follows.Release();
+        await follow;
+        await fetch;
+
+        Assert.Equal([target], await SubscribedFeedIdsAsync(db));
+        Assert.Equal(FeedStatus.Gone, (await fetcher.FeedAsync(old)).Status);
     }
 
     [Fact]

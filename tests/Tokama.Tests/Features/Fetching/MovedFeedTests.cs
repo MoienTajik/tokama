@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
+using static Tokama.Tests.Features.Feeds.FeedsHarness;
 
 namespace Tokama.Tests.Features.Fetching;
 
@@ -19,6 +20,25 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
     private static readonly DateTimeOffset _t = FetchHarness.Start;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>Runs <see cref="Before"/> once, when the next transaction starts.</summary>
+    private sealed class BeforeTheSave : DbTransactionInterceptor
+    {
+        public Func<Task>? Before { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Before is { } before)
+            {
+                Before = null;
+                await before();
+            }
+
+            return result;
+        }
+    }
 
     [Theory]
     [InlineData(false, -5)]
@@ -66,27 +86,91 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
     [Fact]
     public async Task Two_feeds_that_move_to_one_address_at_once_leave_one_follow()
     {
-        // Both saves are inside their transaction before either one copies a follower.
-        var both = new BothBeforeTheCopy();
-        using var h = await FetchHarness.CreateAsync(
-            db, names: true, services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(both)));
-        await using var server = await Server(new()
+        var asked = 0;
+        var bothAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var h = await FetchHarness.CreateAsync(db, names: true);
+        await using var server = await LocalHttpServer.StartAsync(app => app.MapGet("/{name}", async ctx =>
         {
-            ["/one"] = "http://three.example/target",
-            ["/two"] = "http://three.example/target",
-        });
+            if (Interlocked.Increment(ref asked) == 2)
+            {
+                bothAsked.SetResult();
+            }
+
+            await answer.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+            if (ctx.Request.Path.Value == "/target")
+            {
+                await ctx.Response.WriteAsync(FeedXml.Rss(("a", "Alpha", _t.AddHours(-1))), Ct);
+                return;
+            }
+
+            ctx.Response.StatusCode = 301;
+            ctx.Response.Headers.Location = "http://three.example/target";
+        }));
         h.NamesPort = server.Port;
         var one = await h.AddFeedAsync("http://one.example/one", subscribed: false);
         var two = await h.AddFeedAsync("http://two.example/two", subscribed: false);
         var target = await h.AddFeedAsync("http://three.example/target", due: TimeSpan.FromDays(1), subscribed: false);
         await FollowAsync((one, -5), (two, -5));
 
-        await h.RunUntilIdleAsync();
+        // Both feeds are claimed and fetched; then their two saves wait at the same time.
+        var run = Task.Run(() => h.RunUntilIdleAsync(), Ct);
+        await bothAsked.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        await using (var holder = db.NewContext())
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
+        {
+            answer.SetResult();
+            await db.WaitForWritersAsync(2, run);
+            await held.RollbackAsync(Ct);
+        }
 
-        Assert.Equal(2, both.Copies);
+        await run;
+
         Assert.Equal([(target, -5)], await FollowsAsync());
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(one)).Status);
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(two)).Status);
+    }
+
+    [Fact]
+    public async Task A_target_that_moves_away_before_the_merge_is_saved_is_not_merged_into()
+    {
+        var moved = false;
+        var save = new BeforeTheSave();
+        using var other = await FetchHarness.CreateAsync(db);
+        using var fetcher = await FetchHarness.CreateAsync(
+            db, services: services => services.ConfigureDbContext<TokamaDbContext>(options => options.AddInterceptors(save)));
+        await using var server = await LocalHttpServer.StartAsync(app =>
+        {
+            app.MapGet("/old", () => Results.Redirect("/target", permanent: true));
+            app.MapGet("/target", () => moved
+                ? Results.Redirect("/third", permanent: true)
+                : Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml"));
+            app.MapGet("/third", () => Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml"));
+        });
+        var third = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/third")), fetcher.Now.AddDays(1), "Third");
+        var target = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/target")), fetcher.Now.AddDays(1), "Target");
+        var old = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/old")), fetcher.Now, "Old");
+        await SeedSubscriptionAsync(db, old, fetcher.Now);
+        await SeedSubscriptionAsync(db, target, fetcher.Now);
+        // The old address was answered with the target's content; before that is saved, the target moves on.
+        save.Before = async () =>
+        {
+            moved = true;
+            await using (var context = db.NewContext())
+            {
+                await context.Feeds.Where(f => f.Id == target)
+                    .ExecuteUpdateAsync(change => change.SetProperty(f => f.NextFetchAt, other.Now), Ct);
+            }
+
+            await other.RunOnceAsync();
+        };
+
+        await fetcher.RunOnceAsync();
+
+        Assert.Null(save.Before);
+        Assert.Equal(new[] { old, third }.Order(), (await SubscribedFeedIdsAsync(db)).Order());
+        Assert.Equal(FeedStatus.Active, (await fetcher.FeedAsync(old)).Status);
+        Assert.Equal(FeedStatus.Gone, (await fetcher.FeedAsync(target)).Status);
     }
 
     [Fact]
@@ -142,30 +226,6 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var rows = await context.Subscriptions.OrderBy(s => s.FeedId).ToListAsync(Ct);
         return [.. rows.Select(s => (s.FeedId, (s.CreatedAt - _t).Days))];
-    }
-
-    private sealed class BothBeforeTheCopy : DbCommandInterceptor
-    {
-        private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _copies;
-
-        public int Copies => _copies;
-
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (command.Sql().StartsWith("INSERT INTO subscriptions", StringComparison.Ordinal))
-            {
-                if (Interlocked.Increment(ref _copies) == 2)
-                {
-                    _both.SetResult();
-                }
-
-                await _both.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
-            }
-
-            return result;
-        }
     }
 
     private sealed class FailsTheFirstDelete : DbCommandInterceptor

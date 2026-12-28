@@ -26,7 +26,6 @@ internal sealed class SaveTextConfiguration : IEntityTypeConfiguration<SaveText>
         builder.ToTable("save_texts");
         builder.HasKey(x => x.SaveId);
         builder.Property(x => x.SaveId).ValueGeneratedNever();
-        builder.Property(x => x.Segments).HasColumnType("jsonb");
         builder.HasOne<Save>().WithOne().HasForeignKey<SaveText>(x => x.SaveId).OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -44,6 +44,13 @@ public static class TestHosts
         for (var i = services.Count - 1; i >= 0; i--)
         {
             var descriptor = services[i];
+            // The tests' database is migrated already, and the folder lock would refuse a second host on it.
+            if (descriptor.ImplementationType == typeof(DatabaseStartup))
+            {
+                services.RemoveAt(i);
+                continue;
+            }
+
             if (descriptor.ServiceType == typeof(IHostedService) && !descriptor.IsKeyedService
                 && descriptor.ImplementationType is { } type && type.IsAssignableTo(typeof(LoopWorker)) && !keep.Contains(type))
             {

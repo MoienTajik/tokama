@@ -21,6 +21,7 @@
 | Anthropic .NET SDK | Apache-2.0 |
 | NodaTime | Apache-2.0 |
 | EFCore.NamingConventions | Apache-2.0 |
-| Npgsql | PostgreSQL License |
+| SQLitePCLRaw | Apache-2.0 |
+| SQLite, inside SQLitePCLRaw's `e_sqlite3` library | Public domain |
 
 Versions are in `Directory.Packages.props`. Packages used only by the tests are listed there too.
