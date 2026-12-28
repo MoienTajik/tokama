@@ -426,7 +426,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
 
         if (step == "unreadable")
         {
-            await reader.Reader.SqlAsync($"UPDATE api_keys SET ciphertext = '\\x01'");
+            await reader.Reader.SqlAsync($"UPDATE api_keys SET ciphertext = {new byte[] { 1 }}");
         }
 
         using var harness = DigestHarness.Create(Db, [step switch
@@ -856,17 +856,14 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_run_that_crashes_logs_no_title_and_no_text()
     {
         await ReaderAsync();
-        await using (var context = Db.NewContext())
-        {
-            // The database refuses the sources, and its error holds the row.
-            await context.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE book_sources ADD CONSTRAINT refuse CHECK (title NOT LIKE 'canary%')", Ct);
-        }
-
-        using var harness = DigestHarness.Create(Db, Whole());
+        // The database refuses the sources, whose rows hold titles: nothing that is logged about it may hold one.
+        var refuse = new DbFault("book_sources", () => DbFaults.Refused());
+        using var harness = DigestHarness.Create(
+            Db, Whole(), services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(refuse)));
 
         await RunAsync(harness);
 
+        Assert.True(refuse.Happened);
         Assert.Contains(harness.Logs.Lines, m => m.Contains("crashed", StringComparison.Ordinal));
         Assert.DoesNotContain(harness.Logs.Lines, m => m.Contains("canary", StringComparison.Ordinal));
         Assert.Empty(await SourcesAsync());

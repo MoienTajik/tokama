@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tokama.Features.Digests;
 using Tokama.Features.Digests.Run;
 using Tokama.Shared.Ai;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Infrastructure;
@@ -158,25 +159,28 @@ public sealed class DigestClaimTests(PostgresFixture postgres) : DigestTestBase(
     public async Task A_paid_result_survives_a_connection_that_died_during_the_call()
     {
         var world = await WorldAsync();
-        var restart = Answer(Json(Pick("1"), Pick("2"))) with
+        // The connection is gone for the first write of the digest after the call, as after a restart of the database.
+        var called = false;
+        var gone = new DbFault("digests", () => DbFaults.Transient()) { Only = _ => Volatile.Read(ref called) };
+        var answer = Answer(Json(Pick("1"), Pick("2"))) with
         {
-            // What a Postgres restart does to the digest host's idle connections.
-            Before = () => world.SqlAsync(
-                $"SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'digest-host'"),
+            Before = () =>
+            {
+                Volatile.Write(ref called, true);
+                return Task.CompletedTask;
+            },
         };
-        // The name picks out the host's connections: the test's own must stay.
-        using var harness = DigestHarness.Create(Db, [restart], new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Tokama"] = Db.ConnectionString + ";Application Name=digest-host",
-        });
+        using var harness = DigestHarness.Create(
+            Db, [answer], services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(gone)));
 
         await harness.RunAsync();
 
+        Assert.True(gone.Happened);
         var digest = await world.DigestAsync();
         Assert.Equal((DigestStatus.Ok, null), (digest.Status, digest.ErrorKind));
         Assert.Equal(2, (await world.PicksAsync(digest.Id)).Count);
         Assert.Single(harness.Handler.Requests);
-        // The first write after the call meets the dead connection, and it is not one the run depends on.
+        // That write is the usage, and the run does not depend on it.
         Assert.Contains(harness.Logs.Lines, line => line.Contains("usage not saved", StringComparison.Ordinal));
     }
 
@@ -185,20 +189,13 @@ public sealed class DigestClaimTests(PostgresFixture postgres) : DigestTestBase(
     {
         var world = await WorldAsync();
         // The connection of the first save of the picks is cut, once.
-        await world.SqlAsync(
-            $"""
-            CREATE SEQUENCE one_fault;
-            CREATE FUNCTION cut_once() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                IF nextval('one_fault') = 1 THEN PERFORM pg_terminate_backend(pg_backend_pid()); END IF;
-                RETURN NEW;
-            END $$;
-            CREATE TRIGGER cut_once BEFORE INSERT ON picks FOR EACH ROW EXECUTE FUNCTION cut_once();
-            """);
-        using var harness = DigestHarness.Create(Db, [Answer(Json(Pick("1"), Pick("2")))]);
+        var cut = new DbFault("picks", () => DbFaults.Transient());
+        using var harness = DigestHarness.Create(
+            Db, [Answer(Json(Pick("1"), Pick("2")))], services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(cut)));
 
         await harness.RunAsync();
 
+        Assert.True(cut.Happened);
         var digest = await world.DigestAsync();
         Assert.Equal((DigestStatus.Ok, null), (digest.Status, digest.ErrorKind));
         Assert.Equal(2, (await world.PicksAsync(digest.Id)).Count);

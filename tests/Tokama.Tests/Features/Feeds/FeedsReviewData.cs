@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.Icons;
@@ -22,10 +21,7 @@ internal static class FeedsReviewData
 
     public static async Task InsertAsync(string connectionString)
     {
-        await using var db = new TokamaDbContext(new DbContextOptionsBuilder<TokamaDbContext>()
-            .UseNpgsql(connectionString)
-            .UseSnakeCaseNamingConvention()
-            .Options);
+        await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var ct = CancellationToken.None;
         const long userId = TestOwner.Id;
 
