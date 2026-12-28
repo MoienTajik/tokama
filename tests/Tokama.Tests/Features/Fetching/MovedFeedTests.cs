@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
+using static Tokama.Tests.Features.Feeds.FeedsHarness;
 
 namespace Tokama.Tests.Features.Fetching;
 
@@ -19,6 +20,25 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
     private static readonly DateTimeOffset _t = FetchHarness.Start;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>Runs <see cref="Before"/> once, when the next transaction starts.</summary>
+    private sealed class BeforeTheSave : DbTransactionInterceptor
+    {
+        public Func<Task>? Before { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Before is { } before)
+            {
+                Before = null;
+                await before();
+            }
+
+            return result;
+        }
+    }
 
     [Theory]
     [InlineData(false, -5)]
@@ -87,6 +107,48 @@ public sealed class MovedFeedTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal([(target, -5)], await FollowsAsync());
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(one)).Status);
         Assert.Equal(FeedStatus.Gone, (await h.FeedAsync(two)).Status);
+    }
+
+    [Fact]
+    public async Task A_target_that_moves_away_before_the_merge_is_saved_is_not_merged_into()
+    {
+        var moved = false;
+        var save = new BeforeTheSave();
+        using var other = await FetchHarness.CreateAsync(db);
+        using var fetcher = await FetchHarness.CreateAsync(
+            db, services: services => services.ConfigureDbContext<TokamaDbContext>(options => options.AddInterceptors(save)));
+        await using var server = await LocalHttpServer.StartAsync(app =>
+        {
+            app.MapGet("/old", () => Results.Redirect("/target", permanent: true));
+            app.MapGet("/target", () => moved
+                ? Results.Redirect("/third", permanent: true)
+                : Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml"));
+            app.MapGet("/third", () => Results.Content(FeedXml.Rss(("a", "Alpha", FetchHarness.Start.AddHours(-1))), "application/rss+xml"));
+        });
+        var third = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/third")), fetcher.Now.AddDays(1), "Third");
+        var target = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/target")), fetcher.Now.AddDays(1), "Target");
+        var old = await SeedFeedAsync(db, FetchHarness.Canonical(server.Url("/old")), fetcher.Now, "Old");
+        await SeedSubscriptionAsync(db, old, fetcher.Now);
+        await SeedSubscriptionAsync(db, target, fetcher.Now);
+        // The old address was answered with the target's content; before that is saved, the target moves on.
+        save.Before = async () =>
+        {
+            moved = true;
+            await using (var context = db.NewContext())
+            {
+                await context.Feeds.Where(f => f.Id == target)
+                    .ExecuteUpdateAsync(change => change.SetProperty(f => f.NextFetchAt, other.Now), Ct);
+            }
+
+            await other.RunOnceAsync();
+        };
+
+        await fetcher.RunOnceAsync();
+
+        Assert.Null(save.Before);
+        Assert.Equal(new[] { old, third }.Order(), (await SubscribedFeedIdsAsync(db)).Order());
+        Assert.Equal(FeedStatus.Active, (await fetcher.FeedAsync(old)).Status);
+        Assert.Equal(FeedStatus.Gone, (await fetcher.FeedAsync(target)).Status);
     }
 
     [Fact]

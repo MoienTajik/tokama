@@ -1,6 +1,11 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Tokama.Shared.Data;
+using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Hosting;
 using Tokama.Tests.Infrastructure;
 
@@ -39,6 +44,54 @@ public sealed class HostTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(10, host.Services.GetServices<IHostedService>().OfType<LoopWorker>().Count());
         await host.StartAsync(TestContext.Current.CancellationToken);
         await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task A_second_app_on_the_folder_does_not_start_and_the_stopped_app_leaves_one_file()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateTempSubdirectory("tokama-test-");
+        try
+        {
+            var log = Path.Combine(folder.FullName, "tokama.db-wal");
+            await using var first = App(folder.FullName);
+            await first.StartAsync(ct);
+
+            await using (var second = App(folder.FullName))
+            {
+                var refused = await Assert.ThrowsAsync<DatabaseStartException>(() => second.StartAsync(ct));
+                Assert.Equal("Another Tokama is using this data folder. Stop it first.", refused.Message);
+            }
+
+            await using (var scope = first.Services.CreateAsyncScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<TokamaDbContext>();
+                context.Feeds.Add(new Feed { Url = "https://one.example/", FetchInterval = TimeSpan.FromHours(1) });
+                await context.SaveChangesAsync(ct);
+            }
+
+            Assert.True(File.Exists(log));
+            await first.StopAsync(ct);
+            Assert.False(File.Exists(log));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>The app as <c>Program</c> builds it, with its database start and without its workers.</summary>
+    private static WebApplication App(string dataFolder)
+    {
+        var builder = Tokama.Web.Program.CreateBuilder(["--environment", "Production"]);
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection([new("Shared:DataFolder", dataFolder)]);
+        foreach (var worker in builder.Services.Where(d => d.ImplementationType?.IsAssignableTo(typeof(LoopWorker)) == true).ToList())
+        {
+            builder.Services.Remove(worker);
+        }
+
+        return builder.Build();
     }
 
     [Fact]

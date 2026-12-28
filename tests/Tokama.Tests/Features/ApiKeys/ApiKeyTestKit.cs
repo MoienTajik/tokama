@@ -43,11 +43,9 @@ internal sealed partial class ApiKeyWebHarness : IAsyncDisposable
     public Microsoft.Extensions.Time.Testing.FakeTimeProvider Clock => _root.Clock;
 
     public static ApiKeyWebHarness Create(
-        TestDb db, IEnumerable<StubStep> steps, Action<IServiceCollection>? configure = null, string? dataFolder = null)
+        TestDb db, IEnumerable<StubStep> steps, Action<IServiceCollection>? configure = null)
     {
-        var root = new TokamaWebFactory(
-            db.ConnectionString,
-            dataFolder is null ? null : new Dictionary<string, string?> { ["Shared:DataFolder"] = dataFolder });
+        var root = new TokamaWebFactory(db.ConnectionString);
         var handler = new RecordedHttpHandler(FixtureDirectory, steps);
         var logs = new CapturingLoggerProvider();
         var factory = root.WithWebHostBuilder(b => b.ConfigureServices(services =>

@@ -101,7 +101,7 @@ public static partial class TokamaHost
 #pragma warning restore CA1031
         {
             (error ?? Console.Error).WriteLine(
-                $"The command failed ({ex.GetType().Name}). Check that the database runs and that the app's settings are set.");
+                $"The command failed ({ex.GetType().Name}). Check the data folder and that the app's settings are set.");
             return 1;
         }
     }
