@@ -27,7 +27,7 @@ public sealed class DigestRunLockTests(PostgresFixture postgres) : DigestTestBas
 
         var one = stalled.RunAsync();
         await held.Reached.WaitAsync(TimeSpan.FromSeconds(60), Ct);
-        var two = second.RunAsync();
+        var two = Task.Run(() => second.RunAsync(), Ct);
         // With the lock the second worker passes the row by or waits for it; without it, it is done well within this time.
         await Task.WhenAny(two, Task.Delay(TimeSpan.FromSeconds(3), Ct));
         held.Release();
@@ -52,7 +52,7 @@ public sealed class DigestRunLockTests(PostgresFixture postgres) : DigestTestBas
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("UPDATE digests", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
+            if (command.Sql().Contains("UPDATE digests", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
             {
                 _reached.SetResult();
                 await _released.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);

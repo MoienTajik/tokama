@@ -245,8 +245,8 @@ public sealed class SaveApiTests(TestDb db) : IClassFixture<TestDb>
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (Armed && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal)
-                && command.CommandText.Contains("canonical_url", StringComparison.Ordinal))
+            if (Armed && command.Sql().StartsWith("SELECT", StringComparison.Ordinal)
+                && command.Sql().Contains("canonical_url", StringComparison.Ordinal))
             {
                 Armed = false;
                 await using var context = new TestContexts(connectionString).CreateDbContext();

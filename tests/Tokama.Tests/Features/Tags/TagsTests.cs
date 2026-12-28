@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
 using Tokama.Features.Digests.Run;
 using Tokama.Features.Tags;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Feeds.FeedsHarness;
@@ -148,29 +148,16 @@ public sealed class TagsTests(TestDb db) : IClassFixture<TestDb>
         await SaveAsync(first, eleven);
 
         // Both saves stop at the account row, which this holds, and go on together.
-        await using var holder = new NpgsqlConnection(db.ConnectionString);
-        await holder.OpenAsync(Ct);
-        await using var held = await holder.BeginTransactionAsync(Ct);
-        await using (var command = new NpgsqlCommand($"SELECT 1 FROM account WHERE id = 1 FOR UPDATE", holder, held))
-        {
-            await command.ExecuteScalarAsync(Ct);
-        }
+        await using var holder = db.NewContext();
+        await using var held = await holder.Database.BeginTransactionAsync(Ct);
+        await AccountLock.TakeAsync(holder, Ct);
 
         var saves = new[]
         {
             PostFormAsync(first, "/feeds/tags", "/feeds/tags", [.. eleven.Append(tags[11].Key).Select(k => ("keys", k))]),
             PostFormAsync(second, "/feeds/tags", "/feeds/tags", [.. eleven.Append(tags[12].Key).Select(k => ("keys", k))]),
         };
-        await using (var context = db.NewContext())
-        {
-            while (await context.Database.SqlQuery<int>(
-                       $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.DoesNotContain(saves, s => s.IsCompleted);
-                await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
-            }
-        }
+        await db.WaitForWritersAsync(2, Task.WhenAny(saves));
 
         await held.CommitAsync(Ct);
         await Task.WhenAll(saves);

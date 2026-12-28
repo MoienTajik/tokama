@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Scheduling;
 using Tokama.Tests.Infrastructure;
@@ -104,26 +104,14 @@ public sealed class SetupTests(PostgresFixture postgres)
         Task<HttpResponseMessage> Post(HttpClient client, string page, string password) =>
             PostFormAsync(client, "/setup", page, ("password", password), ("time", "07:00"), ("timeZone", "UTC"));
 
-        await using var holder = new NpgsqlConnection(db.ConnectionString);
-        await holder.OpenAsync(Ct);
+        await using var holder = db.NewContext();
         Task<HttpResponseMessage>[] posts;
-        await using (var held = await holder.BeginTransactionAsync(Ct))
+        await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
-            await using (var command = new NpgsqlCommand("SELECT 1 FROM account FOR UPDATE", holder, held))
-            {
-                await command.ExecuteScalarAsync(Ct);
-            }
+            await AccountLock.TakeAsync(holder, Ct);
 
             posts = [Post(one, onePage, "the first password"), Post(two, twoPage, "the second password")];
-            await using var context = db.NewContext();
-            var started = TimeProvider.System.GetTimestamp();
-            while (await context.Database
-                       .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.True(TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30), "The two posts never waited.");
-                await Task.Delay(20, Ct);
-            }
+            await db.WaitForWritersAsync(2);
 
             await held.RollbackAsync(Ct);
         }

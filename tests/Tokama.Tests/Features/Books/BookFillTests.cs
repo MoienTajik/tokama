@@ -130,11 +130,7 @@ public sealed class BookFillTests(PostgresFixture postgres) : DigestTestBase(pos
     {
         async Task<(List<string> Requests, string Book)> WriteAsync(bool picks)
         {
-            await using (var reset = Db.NewContext())
-            {
-                await reset.Database.ExecuteSqlAsync(
-                    $"TRUNCATE books, saves, digests, feeds, schedules, book_settings, book_exclusions, api_keys CASCADE", Ct);
-            }
+            await Db.EmptyAsync("book_sends", "books", "saves", "digests", "subscriptions", "feeds", "schedules", "book_settings", "book_exclusions", "api_keys");
 
             var reader = await ReaderAsync(own);
             for (var i = 0; picks && i < 6; i++)

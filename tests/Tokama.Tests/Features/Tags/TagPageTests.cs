@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Tokama.Features.Tags;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 using static Tokama.Tests.Features.Feeds.FeedsHarness;
@@ -215,16 +216,9 @@ public sealed class TagPageTests(TestDb db) : IClassFixture<TestDb>
         await using (var holder = db.NewContext())
         await using (var held = await holder.Database.BeginTransactionAsync(Ct))
         {
-            await holder.Database.ExecuteSqlAsync($"SELECT 1 FROM account WHERE id = 1 FOR UPDATE", Ct);
+            await AccountLock.TakeAsync(holder, Ct);
             adds = [PostAsync(first, "add", ("feed", Url("new-1"))), PostAsync(second, "add", ("feed", Url("new-2")))];
-            await using var context = db.NewContext();
-            while (await context.Database.SqlQuery<int>(
-                       $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                       .SingleAsync(Ct) < 2)
-            {
-                Assert.DoesNotContain(adds, a => a.IsCompleted);
-                await Task.Delay(TimeSpan.FromMilliseconds(20), Ct);
-            }
+            await db.WaitForWritersAsync(2, Task.WhenAny(adds));
 
             await held.CommitAsync(Ct);
         }

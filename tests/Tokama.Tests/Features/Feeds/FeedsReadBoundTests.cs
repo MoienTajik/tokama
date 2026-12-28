@@ -110,7 +110,7 @@ public sealed class FeedsReadBoundTests(TestDb db) : IClassFixture<TestDb>
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM items", StringComparison.Ordinal))
+            if (command.Sql().Contains("FROM items", StringComparison.Ordinal))
             {
                 await using var explain = (NpgsqlCommand)command.Connection!.CreateCommand();
 #pragma warning disable CA2100 // The application's own query.

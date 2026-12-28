@@ -202,7 +202,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         var two = PostAsync(factory, world.UserId);
         // With the lock the second press now waits for the first; without it, it is done well within this time.
         await Task.WhenAny(two, Task.Delay(TimeSpan.FromSeconds(3), Ct));
-        var between = worker.RunAsync();
+        var between = Task.Run(() => worker.RunAsync(), Ct);
         await Task.WhenAny(between, Task.Delay(TimeSpan.FromSeconds(3), Ct));
         first.Release();
         AssertRedirect("/today", await one);
@@ -228,7 +228,7 @@ public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postg
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("run_now_at =", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
+            if (command.Sql().Contains("run_now_at =", StringComparison.Ordinal) && Interlocked.Increment(ref _writes) == 1)
             {
                 _reached.SetResult();
                 await _released.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);

@@ -3,6 +3,7 @@ using AngleSharp.Html.Parser;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using Tokama.Features.Interests;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
 using Tokama.Tests.Infrastructure;
@@ -363,19 +364,10 @@ public sealed class TuneTopicTests(TestDb db, BrowserFixture browser) : IClassFi
         var offered = await TodayAsync(client);
         await using var gate = db.NewContext();
         await using var transaction = await gate.Database.BeginTransactionAsync(Ct);
-        await gate.Database.ExecuteSqlAsync($"SELECT 1 FROM account FOR UPDATE", Ct);
+        await AccountLock.TakeAsync(gate, Ct);
 
         var presses = Task.WhenAll(PressAsync(client, offered, _energy, "med"), PressAsync(client, offered, _energy, "med"));
-        await using (var watch = db.NewContext())
-        {
-            while (await watch.Database
-                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-                .SingleAsync(Ct) < 2)
-            {
-                Assert.False(presses.IsCompleted, "The presses never waited.");
-                await Task.Delay(10, Ct);
-            }
-        }
+        await db.WaitForWritersAsync(2, presses);
 
         await transaction.CommitAsync(Ct);
         await presses;
