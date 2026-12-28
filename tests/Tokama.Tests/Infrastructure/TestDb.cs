@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -133,18 +134,21 @@ public sealed class TestDb(PostgresFixture postgres) : IAsyncLifetime
             {
                 for (var i = 0; i < reader.FieldCount; i++)
                 {
-                    values.Add(reader.GetValue(i) switch
-                    {
-                        byte[] bytes => Encoding.UTF8.GetString(bytes),
-                        string[] texts => string.Join(' ', texts),
-                        var value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
-                    });
+                    values.Add(AsText(reader.GetValue(i)));
                 }
             }
         }
 
         return (tables.Count, values);
     }
+
+    private static string AsText(object value) => value switch
+    {
+        byte[] bytes => Encoding.UTF8.GetString(bytes),
+        string text => text,
+        IEnumerable list => string.Join(' ', list.Cast<object>().Select(AsText)),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
+    };
 }
 
 /// <summary>Contexts for a store or worker that a test builds by hand.</summary>

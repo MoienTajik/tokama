@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Tokama.Shared.Data;
 using Tokama.Tests.Infrastructure;
 
@@ -22,18 +21,19 @@ public sealed class DbErrorsTests(TestDb db) : IClassFixture<TestDb>
         {
             Assert.True(DbErrors.IsUniqueViolation(error));
             Assert.True(DbErrors.IsRefused(error));
-            Assert.Equal("23505", DbErrors.Code(error));
+            Assert.Equal(DbErrors.Code(DbFaults.Unique()), DbErrors.Code(error));
         }
     }
 
-    /// <summary>As EF hands on a deadlock in <c>SaveChanges</c>: it is found, and it is not refused data.</summary>
+    /// <summary>As EF hands on an error in <c>SaveChanges</c> that can pass: it is found, and it is not refused data.</summary>
     [Fact]
     public void A_database_error_is_found_however_deep_it_is_wrapped()
     {
-        var deadlock = new PostgresException("deadlock detected", "ERROR", "ERROR", PostgresErrorCodes.DeadlockDetected);
-        var wrapped = new InvalidOperationException("transient", new DbUpdateException("save", deadlock));
+        var passing = DbFaults.Transient();
+        var wrapped = new InvalidOperationException("transient", new DbUpdateException("save", passing));
 
-        Assert.Equal(PostgresErrorCodes.DeadlockDetected, DbErrors.Code(wrapped));
+        Assert.NotEmpty(DbErrors.Code(wrapped));
+        Assert.Equal(DbErrors.Code(passing), DbErrors.Code(wrapped));
         Assert.False(DbErrors.IsRefused(wrapped));
         Assert.False(DbErrors.IsUniqueViolation(wrapped));
     }

@@ -59,7 +59,7 @@ public sealed class MailAccountSendingTests(TestDb db) : IClassFixture<TestDb>
             if (asked == ".")
             {
                 using var context = db.NewContext();
-                context.Database.ExecuteSql($"UPDATE mail_account SET updated_at = now()");
+                context.Database.ExecuteSql($"UPDATE mail_account SET updated_at = {DateTimeOffset.UnixEpoch}");
             }
 
             return null;

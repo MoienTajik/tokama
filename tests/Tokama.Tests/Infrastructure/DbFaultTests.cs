@@ -54,6 +54,40 @@ public sealed class DbFaultTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task A_column_that_a_write_only_looks_at_is_not_one_that_it_sets()
+    {
+        var fault = new DbFault("feeds", () => DbFaults.Refused()) { Setting = "title" };
+        var options = new DbContextOptionsBuilder<TokamaDbContext>(TestDb.Options(db.ConnectionString)).AddInterceptors(fault).Options;
+        await using var context = new TokamaDbContext(options);
+
+        await context.Feeds.Where(f => f.Title == "old")
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.SiteUrl, "https://site.example/"), TestContext.Current.CancellationToken);
+        Assert.False(fault.Happened);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => context.Feeds.Where(f => f.Title == "old")
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.Title, "new"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Everything_stored_holds_the_values_of_bytes_and_lists_too()
+    {
+        await using (var context = db.NewContext())
+        {
+            context.ApiKeys.Add(new ApiKey { Ciphertext = "text-in-bytes"u8.ToArray() });
+            context.ChosenTags.Add(new ChosenTag { Key = "key", Feeds = ["text-in-a-list"] });
+            context.Schedules.Add(new Schedule { TimeZone = "UTC", Days = [3, 5], Times = [new TimeOnly(7, 45)] });
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var (_, values) = await db.EverythingStoredAsync();
+
+        Assert.Contains("text-in-bytes", values);
+        Assert.Contains("text-in-a-list", values);
+        Assert.Contains("3 5", values);
+        Assert.Contains("07:45", values);
+    }
+
+    [Fact]
     public void Each_error_is_read_by_the_app_as_what_it_is_called()
     {
         Assert.True(DbErrors.IsUniqueViolation(DbFaults.Unique()));

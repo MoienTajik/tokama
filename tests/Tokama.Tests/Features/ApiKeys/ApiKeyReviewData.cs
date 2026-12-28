@@ -27,7 +27,7 @@ internal static class ApiKeyReviewData
     {
         var state = Environment.GetEnvironmentVariable("TOKAMA_REVIEW_API_KEY_STATE") ?? "none";
         await using var db = new TokamaDbContext(
-            new DbContextOptionsBuilder<TokamaDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
+            TestDb.Options(connectionString));
 
         if (state != "none")
         {

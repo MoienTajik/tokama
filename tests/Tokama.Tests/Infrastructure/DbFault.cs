@@ -9,12 +9,24 @@ namespace Tokama.Tests.Infrastructure;
 /// Makes one write of the app fail: throws before the <paramref name="nth"/> command that inserts into, updates or
 /// deletes from <paramref name="table"/>, and only before that one. The write does not reach the database.
 /// <see cref="Setting"/>, <see cref="Only"/> and <see cref="Stays"/> change which writes count and how often one fails.
+/// <para>
+/// When it never happens, or counts other than one might think: the rows of one <c>SaveChangesAsync</c> can be one
+/// command, which counts once; a plain insert sets no column, so <see cref="Setting"/> never picks it; and a write that
+/// is not async (<c>SaveChanges</c>, <c>ExecuteSql</c>) is not seen. Assert <see cref="Happened"/>, or the error itself.
+/// </para>
+/// <para>
+/// The database knows nothing of the fault: a transaction stays usable after it, while a real error of Postgres ends it.
+/// </para>
 /// </summary>
 internal sealed class DbFault(string table, Func<Exception> fault, int nth = 1) : DbCommandInterceptor
 {
     private readonly Regex _write = new(
         $@"\b(INSERT INTO|UPDATE|DELETE FROM)\s+{Regex.Escape(table)}\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     private int _writes;
+
+    // What an update sets: from SET to the condition. A column in the condition is not set.
+    private static readonly Regex _assignments = new(
+        @"\bSET\b(.*?)(?=\bWHERE\b|\bRETURNING\b|;|$)", RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
 
     /// <summary>Only a write that sets this column counts, when more than one write of the app goes to the table.</summary>
     public string? Setting { get; init; }
@@ -43,11 +55,15 @@ internal sealed class DbFault(string table, Func<Exception> fault, int nth = 1) 
         return new(result);
     }
 
+    private static bool Sets(string sql, string column) => _assignments.Matches(sql)
+        .Any(set => Regex.IsMatch(
+            set.Groups[1].Value, $@"(?<![\w.]){Regex.Escape(column)} = ", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
+
     private void ThrowIfDue(DbCommand command)
     {
         var sql = command.Sql();
         if (!_write.IsMatch(sql)
-            || (Setting is { } column && !sql.Contains($" {column} = ", StringComparison.Ordinal))
+            || (Setting is { } column && !Sets(sql, column))
             || Only?.Invoke(command) == false)
         {
             return;

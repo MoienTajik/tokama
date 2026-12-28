@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 using Tokama.Features.Saves.DigestNote;
+using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.ApiKeys;
 using Tokama.Tests.Features.Digests;
@@ -69,6 +70,12 @@ public sealed class SaveLogTests(TestDb db) : IClassFixture<TestDb>
             with
         { Body = """{"type":"error","error":{"type":"invalid_request_error","message":"canary-echo of canary-page-text"}}""" };
         var clock = new FakeTimeProvider(web.Factory.Clock.GetUtcNow().AddMinutes(1));
+        // A crash whose database message quotes the row, at the third note that is written: the worker logs the type and
+        // the stack only. The first note is written and the second answer fails its checks.
+        var fault = new DbFault("save_digest_notes", () => DbFaults.Refused("canary-row: The canary-summary."), nth: 2)
+        {
+            Setting = "summary",
+        };
         using var digest = DigestHarness.Create(
             db,
             [
@@ -78,7 +85,8 @@ public sealed class SaveLogTests(TestDb db) : IClassFixture<TestDb>
                 DigestHarness.Answer(good),
             ],
             everything.ToDictionary(s => s.Item1, s => (string?)s.Item2),
-            clock);
+            clock,
+            services: s => s.ConfigureDbContext<TokamaDbContext>(o => o.AddInterceptors(fault)));
         var worker = digest.Services.GetServices<IHostedService>().OfType<SaveNoteWorker>().Single();
         await world.EarlierDigestAsync(clock.GetUtcNow());
         Assert.Equal(1, await worker.RunDueAsync(Ct));
@@ -97,17 +105,11 @@ public sealed class SaveLogTests(TestDb db) : IClassFixture<TestDb>
             Assert.Equal(2, await context.SaveDigestNotes.CountAsync(n => n.Status == SaveNoteStatus.Failed, Ct));
         }
 
-        // A crash whose database message quotes the row: the worker logs the type and the stack only.
-        await world.SqlAsync($$"""
-            CREATE FUNCTION quote_the_row() RETURNS trigger LANGUAGE plpgsql
-            AS $f$ BEGIN RAISE EXCEPTION 'canary-row: %', NEW.summary; END $f$;
-            CREATE TRIGGER quote_the_row BEFORE UPDATE ON save_digest_notes
-            FOR EACH ROW WHEN (NEW.status = 'ok') EXECUTE FUNCTION quote_the_row()
-            """);
         await SaveHarness.ReadAsync(await SaveHarness.PostAsync(client, Page(5)), HttpStatusCode.Created);
         clock.Advance(TimeSpan.FromMinutes(1));
         await world.EarlierDigestAsync(clock.GetUtcNow());
         Assert.Equal(1, await worker.RunDueAsync(Ct));
+        Assert.True(fault.Happened);
 
         using (var undone = await client.DeleteAsync($"/api/saves/{first}", Ct))
         {
