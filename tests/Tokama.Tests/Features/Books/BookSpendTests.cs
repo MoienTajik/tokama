@@ -17,7 +17,6 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         context.Books.AddRange(books.Select(b => new Book
         {
-            UserId = reader.UserId,
             Status = b.Status,
             CreatedAt = b.Created,
             CostUsd = b.Cost,
@@ -88,7 +87,7 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
         await PostAsync(client, ("on", "1"));
         Assert.True((await reader.SettingsAsync())!.NextAt > BooksSeed.Now.AddDays(1));
         await using var context = db.NewContext();
-        var book = await context.Books.AsNoTracking().SingleAsync(b => b.UserId == reader.UserId, Ct);
+        var book = await context.Books.AsNoTracking().SingleAsync(Ct);
         Assert.Equal((BookStatus.Failed, BookStore.Stopped, (short)3), (book.Status, book.Problem, book.Attempts));
         Assert.DoesNotContain(notice, await PostAsync(client, ("off", "1")), StringComparison.Ordinal);
     }

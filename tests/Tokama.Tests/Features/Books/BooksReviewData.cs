@@ -48,7 +48,6 @@ internal static class BooksReviewData
             var on = state != "off";
             db.BookSettings.Add(new BookSettings
             {
-                UserId = userId,
                 Enabled = on,
                 DayOfWeek = 7,
                 LocalTime = new TimeOnly(7, 0),
@@ -80,7 +79,6 @@ internal static class BooksReviewData
             var failed = state == "failed";
             db.Books.Add(new Book
             {
-                UserId = userId,
                 Status = failed ? BookStatus.Failed : BookStatus.Writing,
                 DueAt = _now,
                 BookDate = new DateOnly(2026, 12, 20),
@@ -104,7 +102,6 @@ internal static class BooksReviewData
             var ready = await db.Books.Where(b => b.Status == BookStatus.Ready).OrderByDescending(b => b.Id).Take(2).ToListAsync(ct);
             db.BookSends.AddRange(ready.Select((b, i) => new BookSend
             {
-                UserId = userId,
                 BookId = b.Id,
                 Kind = BookSendKind.Book,
                 Status = i == 0 ? BookSendStatus.Failed : BookSendStatus.Sent,
@@ -125,7 +122,6 @@ internal static class BooksReviewData
         var at = new DateTimeOffset(date.ToDateTime(new TimeOnly(6, 4)), TimeSpan.Zero);
         var book = new Book
         {
-            UserId = userId,
             Status = BookStatus.Ready,
             DueAt = at,
             BookDate = date,

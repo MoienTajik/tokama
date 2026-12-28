@@ -36,7 +36,6 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         await using var context = Db.NewContext();
         context.BookSettings.Add(new BookSettings
         {
-            UserId = reader.UserId,
             Enabled = true,
             DayOfWeek = 1,
             LocalTime = new TimeOnly(7, 0),
@@ -74,13 +73,13 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     private async Task<Book> BookAsync(BooksSeed reader)
     {
         await using var context = Db.NewContext();
-        return await context.Books.AsNoTracking().OrderByDescending(b => b.Id).FirstAsync(b => b.UserId == reader.UserId, Ct);
+        return await context.Books.AsNoTracking().OrderByDescending(b => b.Id).FirstAsync(Ct);
     }
 
     private async Task<List<string>> PiecesAsync(BooksSeed reader)
     {
         await using var context = Db.NewContext();
-        return [.. (await new BookPieces(context).ListAsync(reader.UserId, Now, Ct)).Select(p => p.Title)];
+        return [.. (await new BookPieces(context).ListAsync(Now, Ct)).Select(p => p.Title)];
     }
 
     [Fact]
@@ -130,7 +129,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     {
         await TestMail.ConnectAsync(Db);
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = {address} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = {address}");
         using var harness = DigestHarness.Create(Db, [DigestHarness.Answer(_outline), .. Checked(2, 1), .. Checked(3)]);
 
         await RunAsync(harness);
@@ -140,8 +139,8 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         var rows = await context.BookSends.ToListAsync(Ct);
         Assert.Equal(sends, rows.Count);
         Assert.All(rows, s => Assert.Equal(
-            (reader.UserId, (long?)book.Id, BookSendKind.Book, address, BookSendStatus.Pending),
-            (s.UserId, s.BookId, s.Kind, s.ToAddress, s.Status)));
+            ((long?)book.Id, BookSendKind.Book, address, BookSendStatus.Pending),
+            (s.BookId, s.Kind, s.ToAddress, s.Status)));
     }
 
     [Fact]
@@ -219,7 +218,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
             Before = async () =>
             {
                 await using var context = Db.NewContext();
-                stopped = await new BookStore(context, new BookPieces(context), TimeProvider.System).TurnOffAsync(reader.UserId, Ct);
+                stopped = await new BookStore(context, new BookPieces(context), TimeProvider.System).TurnOffAsync(Ct);
             },
         }]);
 
@@ -240,7 +239,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         var reader = await ReaderAsync();
         using var harness = DigestHarness.Create(Db, [DigestHarness.Answer(_outline) with
         {
-            Before = () => reader.Reader.SqlAsync($"UPDATE book_settings SET day_of_week = 3 WHERE user_id = {reader.UserId}"),
+            Before = () => reader.Reader.SqlAsync($"UPDATE book_settings SET day_of_week = 3"),
         }, .. Checked(1, 2), .. Checked(3)]);
 
         await RunAsync(harness);
@@ -272,7 +271,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         async Task<bool> AskAsync()
         {
             await using var context = Db.NewContext();
-            return await new BookRetry(context, new BookPieces(context), harness.Clock).AskAsync(reader.UserId, Ct);
+            return await new BookRetry(context, new BookPieces(context), harness.Clock).AskAsync(Ct);
         }
 
         Assert.True(await AskAsync());
@@ -289,12 +288,15 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task Two_workers_write_one_book()
     {
         await ReaderAsync();
-        using var one = DigestHarness.Create(Db, Whole());
         using var two = DigestHarness.Create(Db, Whole());
 
-        var claimed = await Task.WhenAll(RunAsync(one), RunAsync(two));
+        // The second worker polls while the first is in its first call, so the two cannot pass each other by.
+        var claimedByTheSecond = -1;
+        StubStep[] steps = [.. Whole()];
+        steps[0] = steps[0] with { Before = async () => claimedByTheSecond = await RunAsync(two) };
+        using var one = DigestHarness.Create(Db, steps);
 
-        Assert.Equal(1, claimed.Sum());
+        Assert.Equal((1, 0), (await RunAsync(one), claimedByTheSecond));
         await using var context = Db.NewContext();
         Assert.Equal(1, await context.Books.CountAsync(Ct));
         Assert.Equal(5, one.Handler.Requests.Count + two.Handler.Requests.Count);
@@ -304,7 +306,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task Too_few_pieces_are_skipped_without_a_call()
     {
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5 WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5");
         using var harness = DigestHarness.Create(Db, []);
         harness.Clock.SetUtcNow(Now.AddHours(20)); // the host was off, and it is Tuesday
 
@@ -332,22 +334,22 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     private async Task<bool> AskAsync(BooksSeed reader, TimeProvider clock)
     {
         await using var context = Db.NewContext();
-        return await new BookRetry(context, new BookPieces(context), clock).AskAsync(reader.UserId, Ct);
+        return await new BookRetry(context, new BookPieces(context), clock).AskAsync(Ct);
     }
 
     private async Task AskedAtAsync(BooksSeed reader, params DateTimeOffset[] times)
     {
         await using var context = Db.NewContext();
         var asked = times.ToList();
-        await context.BookSettings.Where(s => s.UserId == reader.UserId)
+        await context.BookSettings
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.AskedAt, asked), Ct);
     }
 
     private static async Task FailedBookAsync(BooksSeed reader, short attempts, BookStatus status = BookStatus.Failed)
     {
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = {DateOnly.FromDateTime(Now.UtcDateTime)} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = {DateOnly.FromDateTime(Now.UtcDateTime)}");
         await reader.Reader.SqlAsync(
-            $"INSERT INTO books (user_id, status, due_at, book_date, attempts, created_at, words, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd) VALUES ({reader.UserId}, {status.ToString().ToLowerInvariant()}, {Now}, {DateOnly.FromDateTime(Now.UtcDateTime)}, {attempts}, {Now}, 0, 0, 0, 0, 0, 0)");
+            $"INSERT INTO books (status, due_at, book_date, attempts, created_at, words, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd) VALUES ({status.ToString().ToLowerInvariant()}, {Now}, {DateOnly.FromDateTime(Now.UtcDateTime)}, {attempts}, {Now}, 0, 0, 0, 0, 0, 0)");
     }
 
     [Fact]
@@ -379,7 +381,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_thin_week_is_written_when_a_piece_would_leave_before_the_next_book(int leavesIn, bool written)
     {
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5 WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5");
         await reader.Reader.SqlAsync($"UPDATE saves SET saved_at = {Now.AddDays(leavesIn - 28)} WHERE title = 'canary one'");
         using var harness = DigestHarness.Create(Db, Whole());
 
@@ -556,9 +558,9 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_run_that_lost_its_lease_stores_nothing_but_its_cost()
     {
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = 'a@kindle.com' WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET kindle_address = 'a@kindle.com'");
         var taken = () => reader.Reader.SqlAsync(
-            $"UPDATE book_settings SET locked_until = {Now.AddMinutes(30)} WHERE user_id = {reader.UserId}");
+            $"UPDATE book_settings SET locked_until = {Now.AddMinutes(30)}");
         using var harness = DigestHarness.Create(
             Db, [DigestHarness.Answer(_outline), .. Checked(1, 2), Chapter(3), NoFlags with { Before = taken }]);
 
@@ -653,7 +655,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         Assert.Equal("False,True", string.Join(',', content.Chapters.Select(c => c.Checked)));
         Assert.Equal(requests, harness.Handler.Requests.Count);
         var line = Assert.Single(harness.Logs.Lines, m => m.Contains("was not checked", StringComparison.Ordinal));
-        Assert.Contains($"Chapter 1 of book {book.Id} of user {reader.UserId} was not checked: {problem}", line, StringComparison.Ordinal);
+        Assert.Contains($"Chapter 1 of book {book.Id} was not checked: {problem}", line, StringComparison.Ordinal);
         Assert.DoesNotContain(harness.Logs.Lines, m => m.Contains("canary", StringComparison.Ordinal));
     }
 
@@ -742,7 +744,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
                 Before = async () =>
                 {
                     await using var context = Db.NewContext();
-                    await new BookStore(context, new BookPieces(context), TimeProvider.System).TurnOffAsync(reader.UserId, Ct);
+                    await new BookStore(context, new BookPieces(context), TimeProvider.System).TurnOffAsync(Ct);
                 },
             },
         ]);
@@ -762,7 +764,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         using var harness = DigestHarness.Create(Db, [DigestHarness.Answer(_outline) with
         {
             Before = () => reader.Reader.SqlAsync(
-                $"UPDATE book_settings SET locked_until = {Now.AddMinutes(30)} WHERE user_id = {reader.UserId}"),
+                $"UPDATE book_settings SET locked_until = {Now.AddMinutes(30)}"),
         }]);
 
         await RunAsync(harness);
@@ -790,32 +792,6 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         Assert.Equal(written ? 5 : 0, harness.Handler.Requests.Count);
         await using var context = Db.NewContext();
         Assert.Equal(1, await context.Books.CountAsync(Ct));
-    }
-
-    [Fact]
-    public async Task A_suspended_reader_is_not_claimed()
-    {
-        var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {reader.UserId}");
-        using var harness = DigestHarness.Create(Db, Whole());
-
-        Assert.Equal(0, await RunAsync(harness));
-        Assert.Empty(harness.Handler.Requests);
-    }
-
-    [Fact]
-    public async Task A_reader_suspended_during_the_outline_gets_no_second_request()
-    {
-        var reader = await ReaderAsync();
-        using var harness = DigestHarness.Create(Db, [DigestHarness.Answer(_outline) with
-        {
-            Before = () => reader.Reader.SqlAsync($"UPDATE users SET status = 'suspended' WHERE id = {reader.UserId}"),
-        }]);
-
-        await RunAsync(harness);
-
-        Assert.Single(harness.Handler.Requests);
-        Assert.Empty(await SourcesAsync());
     }
 
     [Fact]
@@ -971,7 +947,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     }
 
     private Task SaveFormAsync(BooksSeed reader, DigestHarness harness, short day = 1, int hour = 7) => StoreAsync(
-        harness, store => store.SaveAsync(reader.UserId, day, new TimeOnly(hour, 0), 3, Ct));
+        harness, store => store.SaveAsync(day, new TimeOnly(hour, 0), 3, Ct));
 
     private async Task StoreAsync(DigestHarness harness, Func<BookStore, Task> act)
     {
@@ -982,7 +958,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     private async Task<string> BooksAsync(BooksSeed reader)
     {
         await using var context = Db.NewContext();
-        return string.Join(", ", (await context.Books.AsNoTracking().Where(b => b.UserId == reader.UserId).OrderBy(b => b.Id).ToListAsync(Ct))
+        return string.Join(", ", (await context.Books.AsNoTracking().OrderBy(b => b.Id).ToListAsync(Ct))
             .Select(b => FormattableString.Invariant($"{b.BookDate:ddd d} {b.Status} {b.Attempts}")));
     }
 
@@ -1020,7 +996,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         var reader = await ReaderAsync();
         using var harness = DigestHarness.Create(Db, [.. Whole(), .. Whole()]);
         await FailedBookAsync(reader, 3);
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET next_at = {Now.AddDays(7)} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET next_at = {Now.AddDays(7)}");
         harness.Clock.SetUtcNow(Now.AddDays(7).AddHours(1)); // this week's book is due and still waits for its turn
         foreach (var title in new[] { "canary four", "canary five", "canary six" })
         {
@@ -1098,10 +1074,10 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         var reader = await ReaderAsync();
         using var harness = DigestHarness.Create(Db, Whole());
         await RunAsync(harness);
-        await reader.Reader.SqlAsync($"DELETE FROM books WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"DELETE FROM books");
 
-        await StoreAsync(harness, store => store.TurnOffAsync(reader.UserId, Ct));
-        await StoreAsync(harness, store => store.TurnOnAsync(reader.UserId, Ct));
+        await StoreAsync(harness, store => store.TurnOffAsync(Ct));
+        await StoreAsync(harness, store => store.TurnOnAsync(Ct));
         await SaveFormAsync(reader, harness, 2);
 
         Assert.Equal(Now.AddDays(8), (await reader.SettingsAsync())!.NextAt);
@@ -1116,8 +1092,8 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         await RunAsync(harness);
         Assert.True((await reader.SettingsAsync())!.Retrying);
 
-        await StoreAsync(harness, store => store.TurnOffAsync(reader.UserId, Ct));
-        await StoreAsync(harness, store => store.TurnOnAsync(reader.UserId, Ct));
+        await StoreAsync(harness, store => store.TurnOffAsync(Ct));
+        await StoreAsync(harness, store => store.TurnOnAsync(Ct));
         await SaveFormAsync(reader, harness, 2);
 
         Assert.Equal(Now.AddDays(8), (await reader.SettingsAsync())!.NextAt);
@@ -1128,7 +1104,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     {
         var reader = await ReaderAsync();
         var due = new DateTimeOffset(2026, 12, 21, 22, 59, 0, TimeSpan.Zero); // Monday 23:59 in Amsterdam
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET local_time = {new TimeOnly(23, 59)}, next_at = {due} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET local_time = {new TimeOnly(23, 59)}, next_at = {due}");
         using var harness = DigestHarness.Create(Db, Whole());
         harness.Clock.SetUtcNow(due.AddSeconds(75));
 
@@ -1141,7 +1117,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     public async Task A_retry_is_written_from_the_pieces_of_the_first_try()
     {
         var reader = await ReaderAsync();
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5 WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 5");
         await reader.Reader.SqlAsync($"UPDATE saves SET saved_at = {Now.AddDays(-28).AddHours(6)} WHERE title = 'canary one'");
         using var harness = DigestHarness.Create(Db, [.. Bad(1), .. Whole()]);
         await RunAsync(harness);
@@ -1165,8 +1141,8 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         {
             Before = async () =>
             {
-                await StoreAsync(harness!, store => store.TurnOffAsync(reader.UserId, Ct));
-                await StoreAsync(harness!, store => store.TurnOnAsync(reader.UserId, Ct));
+                await StoreAsync(harness!, store => store.TurnOffAsync(Ct));
+                await StoreAsync(harness!, store => store.TurnOnAsync(Ct));
             },
         }]);
         using var _ = harness;
@@ -1189,7 +1165,7 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
     {
         var reader = await ReaderAsync();
         DateTimeOffset[] earlier = [Now.AddHours(-25), .. Enumerable.Range(1, starts).Select(i => Now.AddHours(-i))];
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET run_starts = {earlier} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET run_starts = {earlier}");
         using var harness = DigestHarness.Create(Db, Whole());
 
         await RunAsync(harness);
@@ -1260,14 +1236,14 @@ public sealed class BookRunTests(PostgresFixture postgres) : DigestTestBase(post
         var reader = await ReaderAsync();
         using var harness = DigestHarness.Create(Db, Whole());
         var lease = Now.AddMinutes(30);
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET locked_until = {lease} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET locked_until = {lease}");
         await using var other = Db.NewContext();
         await using var transaction = await other.Database.BeginTransactionAsync(Ct);
-        await other.Database.ExecuteSqlAsync($"UPDATE book_settings SET locked_until = {lease.AddMinutes(1)} WHERE user_id = {reader.UserId}", Ct);
+        await other.Database.ExecuteSqlAsync($"UPDATE book_settings SET locked_until = {lease.AddMinutes(1)}", Ct);
 
         // The run reads its claim, then waits for the row that another worker is taking.
         await using var scope = harness.Services.CreateAsyncScope();
-        var run = scope.ServiceProvider.GetRequiredService<BookRun>().RunAsync(new WorkClaim(reader.UserId, lease), Ct);
+        var run = scope.ServiceProvider.GetRequiredService<BookRun>().RunAsync(new WorkClaim(1, lease), Ct);
         await using var watch = Db.NewContext();
         while (!run.IsCompleted && await watch.Database.SqlQuery<int>(
             $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").SingleAsync(Ct) == 0)

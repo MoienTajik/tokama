@@ -7,9 +7,9 @@ namespace Tokama.Features.Books.Kindle;
 internal static partial class KindleLog
 {
     [LoggerMessage(Level = LogLevel.Information, Message =
-        "Book send {SendId} ({Kind}, user {UserId}, book {BookId}) is {Status}: attempt {Attempts}, error {ErrorName}")]
+        "Book send {SendId} ({Kind}, book {BookId}) is {Status}: attempt {Attempts}, error {ErrorName}")]
     public static partial void Saved(
-        this ILogger logger, long sendId, BookSendKind kind, long userId, long? bookId, BookSendStatus status, int attempts,
+        this ILogger logger, long sendId, BookSendKind kind, long? bookId, BookSendStatus status, int attempts,
         string? errorName);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Book send {SendId} could not be built: {Failure}\n{Stack}")]

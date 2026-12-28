@@ -5,13 +5,11 @@ using Tokama.Shared.Hosting;
 
 namespace Tokama.Features.Books.Writing;
 
-/// <summary>Claims the readers whose book time has come, one at a time. Nothing is claimed for an account that is not active.</summary>
+/// <summary>Claims the weekly book when its time has come.</summary>
 internal sealed class BookWorker(WorkClaimer claimer, IServiceScopeFactory scopes, TimeProvider time, ILogger<BookWorker> logger)
     : LoopWorker(scopes, time, logger)
 {
-    private static readonly ClaimSpec _claim = new(
-        "book_settings", "user_id", "next_at", "locked_until",
-        "enabled AND EXISTS (SELECT 1 FROM users u WHERE u.id = book_settings.user_id AND u.status = 'active')");
+    private static readonly ClaimSpec _claim = new("book_settings", "id", "next_at", "locked_until", "enabled");
 
     private readonly IServiceScopeFactory _scopes = scopes;
     private readonly ILogger _logger = logger;
@@ -20,8 +18,8 @@ internal sealed class BookWorker(WorkClaimer claimer, IServiceScopeFactory scope
 
     protected override async Task<bool> RunOnceAsync(IServiceProvider services, CancellationToken ct) => await RunDueAsync(ct) > 0;
 
-    /// <summary>One pass: claims one book and writes it to the end. One at a time, because four digests share the memory of this host.</summary>
-    /// <returns>The number of readers claimed.</returns>
+    /// <summary>One pass: claims one book and writes it to the end. One at a time, so that two books never share the memory of the host.</summary>
+    /// <returns>1 when the book was claimed, else 0.</returns>
     internal async Task<int> RunDueAsync(CancellationToken stopping)
     {
         var claims = await claimer.ClaimAsync(_claim, 1, BookRun.Lease, stopping);
@@ -46,15 +44,15 @@ internal sealed class BookWorker(WorkClaimer claimer, IServiceScopeFactory scope
         }
         catch (ClaimLostException)
         {
-            _logger.ClaimLost(claim.Id);
+            _logger.ClaimLost();
         }
-#pragma warning disable CA1031 // One reader's failure must not end the pass. The lease and the attempt count bound it.
+#pragma warning disable CA1031 // A failed run must not end the worker. The lease and the attempt count bound it.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             // The type and the stack only: a database message can quote the row.
             var failure = ex.GetType().Name;
-            _logger.BookCrashed(claim.Id, failure, ex.StackTrace);
+            _logger.BookCrashed(failure, ex.StackTrace);
         }
     }
 }

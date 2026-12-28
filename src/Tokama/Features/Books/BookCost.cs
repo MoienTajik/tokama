@@ -27,9 +27,9 @@ public sealed class BookCost(TokamaDbContext db, AiRegistry ai)
     }
 
     /// <summary>What the reader's newest ready books cost, and what that comes to a month. Null before the first one.</summary>
-    public async Task<string?> SpentAsync(long userId, CancellationToken ct)
+    public async Task<string?> SpentAsync(CancellationToken ct)
     {
-        var costs = await db.Books.Where(b => b.UserId == userId && b.Status == BookStatus.Ready)
+        var costs = await db.Books.Where(b => b.Status == BookStatus.Ready)
             .OrderByDescending(b => b.Id)
             .Take(_books)
             .Select(b => b.CostUsd)

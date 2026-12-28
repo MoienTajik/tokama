@@ -4,12 +4,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Tokama.Shared.Data.Entities;
 
 /// <summary>
-/// Owner: Books. One reader's weekly book. No row: the book is off and the offer was not answered. A book belongs to the
-/// user, never to a profile, because saves do.
+/// Owner: Books. The weekly book's choices and state. One row, or none: then the book is off and the offer was not
+/// answered.
 /// </summary>
 public sealed class BookSettings
 {
-    public long UserId { get; set; }
+    public short Id { get; set; } = 1;
 
     public bool Enabled { get; set; }
 
@@ -68,16 +68,15 @@ internal sealed class BookSettingsConfiguration : IEntityTypeConfiguration<BookS
 {
     public void Configure(EntityTypeBuilder<BookSettings> builder)
     {
-        builder.ToTable("book_settings");
-        builder.HasKey(x => x.UserId);
-        builder.Property(x => x.UserId).ValueGeneratedNever();
+        builder.ToTable("book_settings", table => table.HasCheckConstraint("ck_book_settings_one_row", "id = 1"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
 
         // BookStore inserts the row with plain SQL, which names none of these columns.
         builder.Property(x => x.Retrying).HasDefaultValue(false);
         builder.Property(x => x.LastSkippedReason).HasDefaultValue(BookSkipReason.Own);
         builder.Property(x => x.AskedAt).HasDefaultValueSql("'{}'");
         builder.Property(x => x.RunStarts).HasDefaultValueSql("'{}'");
-        builder.HasOne<User>().WithOne().HasForeignKey<BookSettings>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => x.NextAt).HasFilter("next_at IS NOT NULL");
     }
 }

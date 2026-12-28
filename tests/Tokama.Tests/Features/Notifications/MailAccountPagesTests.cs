@@ -371,7 +371,6 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
             {
                 context.BookSettings.Add(new BookSettings
                 {
-                    UserId = userId,
                     Enabled = true,
                     DayOfWeek = 7,
                     LocalTime = new TimeOnly(7, 0),
@@ -393,7 +392,6 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
             await context.SaveChangesAsync(Ct);
             var book = new Book
             {
-                UserId = userId,
                 Status = BookStatus.Ready,
                 Title = "A book",
                 DueAt = factory.Clock.GetUtcNow(),
@@ -404,7 +402,6 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
             await context.SaveChangesAsync(Ct);
             context.BookSends.Add(new BookSend
             {
-                UserId = userId,
                 BookId = book.Id,
                 Kind = BookSendKind.Book,
                 Status = BookSendStatus.Pending,
@@ -422,7 +419,7 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
         await using (var context = db.NewContext())
         {
             Assert.Equal(NotificationStatus.Cancelled, (await context.Notifications.SingleAsync(n => n.UserId == userId, Ct)).Status);
-            var send = await context.BookSends.SingleAsync(s => s.UserId == userId, Ct);
+            var send = await context.BookSends.SingleAsync(Ct);
             Assert.Equal((BookSendStatus.Failed, "stopped", null), (send.Status, send.LastError, send.ToAddress));
         }
 

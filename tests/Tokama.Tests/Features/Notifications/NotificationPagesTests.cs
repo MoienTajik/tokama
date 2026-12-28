@@ -55,13 +55,11 @@ public sealed partial class NotificationPagesTests(TestDb db) : IClassFixture<Te
         await using var factory = new TokamaWebFactory(db.ConnectionString);
         await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Books:Enabled", feature));
         await TestMail.ConnectAsync(db);
-        var userId = TestOwner.Id;
         if (book != "never")
         {
             await using var context = db.NewContext();
             context.BookSettings.Add(new BookSettings
             {
-                UserId = userId,
                 Enabled = book == "on",
                 DayOfWeek = 7,
                 LocalTime = new TimeOnly(7, 0),

@@ -6,8 +6,8 @@ namespace Tokama.Shared.Books;
 /// </summary>
 public interface IReadyBooks
 {
-    /// <summary>Null when it is not a ready book of this reader, or one that does not open.</summary>
-    Task<ReadyBook?> FindAsync(long userId, long bookId, CancellationToken ct);
+    /// <summary>Null when it is not a ready book, or one that does not open.</summary>
+    Task<ReadyBook?> FindAsync(long bookId, CancellationToken ct);
 }
 
 /// <param name="Title">Model output: clean it before it is shown.</param>

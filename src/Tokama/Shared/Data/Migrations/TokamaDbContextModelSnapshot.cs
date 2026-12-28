@@ -189,10 +189,6 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("title");
 
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
                     b.Property<int>("Words")
                         .HasColumnType("integer")
                         .HasColumnName("words");
@@ -200,19 +196,15 @@ namespace Tokama.Shared.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_books");
 
-                    b.HasIndex("UserId", "BookDate")
+                    b.HasIndex("BookDate")
                         .IsUnique()
-                        .HasDatabaseName("ix_books_user_id_book_date");
+                        .HasDatabaseName("ix_books_book_date");
 
                     b.ToTable("books", (string)null);
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookExclusion", b =>
                 {
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
                     b.Property<string>("Kind")
                         .HasColumnType("text")
                         .HasColumnName("kind");
@@ -221,7 +213,7 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("source_id");
 
-                    b.HasKey("UserId", "Kind", "SourceId")
+                    b.HasKey("Kind", "SourceId")
                         .HasName("pk_book_exclusions");
 
                     b.ToTable("book_exclusions", (string)null);
@@ -278,22 +270,18 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("to_address");
 
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
-
                     b.HasKey("Id")
                         .HasName("pk_book_sends");
 
                     b.HasIndex("BookId")
                         .HasDatabaseName("ix_book_sends_book_id");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_book_sends_created_at");
+
                     b.HasIndex("NextAttemptAt")
                         .HasDatabaseName("ix_book_sends_next_attempt_at")
                         .HasFilter("status = 'pending'");
-
-                    b.HasIndex("UserId", "CreatedAt")
-                        .HasDatabaseName("ix_book_sends_user_id_created_at");
 
                     b.HasIndex(new[] { "BookId" }, "automatic")
                         .IsUnique()
@@ -305,9 +293,9 @@ namespace Tokama.Shared.Data.Migrations
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSettings", b =>
                 {
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("user_id");
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
 
                     b.PrimitiveCollection<List<DateTimeOffset>>("AskedAt")
                         .IsRequired()
@@ -376,14 +364,17 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnName("run_starts")
                         .HasDefaultValueSql("'{}'");
 
-                    b.HasKey("UserId")
+                    b.HasKey("Id")
                         .HasName("pk_book_settings");
 
                     b.HasIndex("NextAt")
                         .HasDatabaseName("ix_book_settings_next_at")
                         .HasFilter("next_at IS NOT NULL");
 
-                    b.ToTable("book_settings", (string)null);
+                    b.ToTable("book_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_book_settings_one_row", "id = 1");
+                        });
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSource", b =>
@@ -1729,26 +1720,6 @@ namespace Tokama.Shared.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.Book", b =>
-                {
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_books_users_user_id");
-                });
-
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.BookExclusion", b =>
-                {
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_book_exclusions_users_user_id");
-                });
-
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSend", b =>
                 {
                     b.HasOne("Tokama.Shared.Data.Entities.Book", null)
@@ -1756,23 +1727,6 @@ namespace Tokama.Shared.Data.Migrations
                         .HasForeignKey("BookId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_book_sends_books_book_id");
-
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_book_sends_users_user_id");
-                });
-
-            modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSettings", b =>
-                {
-                    b.HasOne("Tokama.Shared.Data.Entities.User", null)
-                        .WithOne()
-                        .HasForeignKey("Tokama.Shared.Data.Entities.BookSettings", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_book_settings_users_user_id");
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.BookSource", b =>

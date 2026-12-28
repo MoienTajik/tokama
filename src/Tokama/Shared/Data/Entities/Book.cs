@@ -3,12 +3,10 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Tokama.Shared.Data.Entities;
 
-/// <summary>Owner: Books. One weekly book, kept until the reader deletes it.</summary>
+/// <summary>Owner: Books. One weekly book, kept until the reader deletes it. At most one for each day.</summary>
 public sealed class Book
 {
     public long Id { get; set; }
-
-    public long UserId { get; set; }
 
     public BookStatus Status { get; set; }
 
@@ -68,7 +66,6 @@ internal sealed class BookConfiguration : IEntityTypeConfiguration<Book>
         builder.ToTable("books");
         builder.Property(x => x.Content).HasColumnType("jsonb");
         builder.Property(x => x.CostUsd).HasPrecision(12, 6);
-        builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasIndex(x => new { x.UserId, x.BookDate }).IsUnique();
+        builder.HasIndex(x => x.BookDate).IsUnique();
     }
 }

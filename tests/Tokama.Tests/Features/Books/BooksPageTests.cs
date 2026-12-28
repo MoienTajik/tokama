@@ -32,7 +32,6 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var book = new Book
         {
-            UserId = reader.UserId,
             Status = status,
             DueAt = Now,
             BookDate = date ?? new DateOnly(2026, 12, 20).AddDays(7 * _books++),
@@ -67,7 +66,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
     private static async Task<BooksSeed> TurnedOnAsync(BooksSeed reader)
     {
         await reader.Reader.SqlAsync(
-            $"INSERT INTO book_settings (user_id, enabled, day_of_week, local_time, minimum, next_at) VALUES ({reader.UserId}, true, 7, {new TimeOnly(7, 0)}, 5, {Now.AddDays(6)})");
+            $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum, next_at) VALUES (1, true, 7, {new TimeOnly(7, 0)}, 5, {Now.AddDays(6)})");
         return reader;
     }
 
@@ -213,8 +212,8 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(["Second"], (await TodayPage.GetAsync(client, _route)).Texts(".books__item-title"));
         Assert.Equal(4, (await reader.ExclusionsAsync()).Count);
         await using var context = db.NewContext();
-        Assert.Empty(await new BookPieces(context).ListAsync(reader.UserId, Now, Ct));
-        Assert.NotNull(await new BookShelf(context, NullLogger<BookShelf>.Instance).FileAsync(reader.UserId, second, Ct));
+        Assert.Empty(await new BookPieces(context).ListAsync(Now, Ct));
+        Assert.NotNull(await new BookShelf(context, NullLogger<BookShelf>.Instance).FileAsync(second, Ct));
     }
 
     [Fact]
@@ -234,7 +233,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         Assert.False(none.Response.Headers.Contains("Refresh"));
 
         var id = await BookAsync(reader, status: BookStatus.Writing);
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = (SELECT book_date FROM books WHERE id = {id}) WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = (SELECT book_date FROM books WHERE id = {id})");
         var writing = await TodayPage.GetAsync(client, _route);
         Assert.Contains("Writing your first book 2 chapters from 1 piece.", writing.TextOf(".empty-state"), StringComparison.Ordinal);
         Assert.Equal("15", Assert.Single(writing.Response.Headers.GetValues("Refresh")));
@@ -413,7 +412,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         var failed = await BookAsync(reader, status: BookStatus.Failed, date: new DateOnly(2026, 12, 14));
         await reader.Reader.SqlAsync($"UPDATE books SET problem = 'timeout', content = NULL WHERE id = {failed}");
         var newer = await BookAsync(reader, date: new DateOnly(2026, 12, 21));
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = {new DateOnly(2026, 12, 21)} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET last_book_day = {new DateOnly(2026, 12, 21)}");
         await using var factory = new TokamaWebFactory(db.ConnectionString, clockStart: Now);
         using var client = factory.CreateSignedInClient();
         var page = await client.GetStringAsync(_route, Ct);
@@ -428,7 +427,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal(0, after.Count(".notice--warn"));
         await using var context = db.NewContext();
-        Assert.Equal(BookStatus.Failed, (await context.Books.AsNoTracking().SingleAsync(b => b.UserId == reader.UserId, Ct)).Status);
+        Assert.Equal(BookStatus.Failed, (await context.Books.AsNoTracking().SingleAsync(Ct)).Status);
         Assert.Empty((await reader.SettingsAsync())!.AskedAt);
     }
 
@@ -459,11 +458,11 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(BookStatus.Writing, (await context.Books.AsNoTracking().SingleAsync(Ct)).Status);
         Assert.Single((await reader.SettingsAsync())!.AskedAt);
 
-        await reader.Reader.SqlAsync($"UPDATE books SET status = 'failed' WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE books SET status = 'failed'");
         await using (var seed = db.NewContext())
         {
             List<DateTimeOffset> asked = [Now, Now];
-            await seed.BookSettings.Where(s => s.UserId == reader.UserId)
+            await seed.BookSettings
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.AskedAt, asked), TestContext.Current.CancellationToken);
         }
 
@@ -485,10 +484,10 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         }
 
         var pick = filled ? await reader.FillerAsync("added") : 0;
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 3 WHERE user_id = {reader.UserId}"); // one pick fills it up
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET minimum = 3"); // one pick fills it up
         await reader.Reader.SqlAsync($"UPDATE save_texts SET text = {BooksSeed.LongText} WHERE save_id IN (SELECT id FROM saves)");
         await FailedAsync(reader);
-        await reader.Reader.SqlAsync($"UPDATE book_settings SET retrying = true, next_at = {Now.AddDays(1)} WHERE user_id = {reader.UserId}");
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET retrying = true, next_at = {Now.AddDays(1)}");
         await using var factory = new TokamaWebFactory(db.ConnectionString, clockStart: Now);
         using var client = factory.CreateSignedInClient();
         var before = await client.GetStringAsync(_route, Ct);
@@ -504,11 +503,11 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
 
             await using (var pressed = db.NewContext())
             {
-                Assert.Equal(BookStatus.Writing, (await pressed.Books.AsNoTracking().SingleAsync(b => b.UserId == reader.UserId, Ct)).Status);
+                Assert.Equal(BookStatus.Writing, (await pressed.Books.AsNoTracking().SingleAsync(Ct)).Status);
             }
 
-            await reader.Reader.SqlAsync($"UPDATE books SET status = 'failed' WHERE user_id = {reader.UserId}");
-            await reader.Reader.SqlAsync($"UPDATE book_settings SET asked_at = '{{}}', next_at = {Now.AddDays(1)} WHERE user_id = {reader.UserId}");
+            await reader.Reader.SqlAsync($"UPDATE books SET status = 'failed'");
+            await reader.Reader.SqlAsync($"UPDATE book_settings SET asked_at = '{{}}', next_at = {Now.AddDays(1)}");
             await reader.Reader.StateAsync(pick, PickRating.NotInterested, ratedAt: Now);
         }
         else
@@ -526,7 +525,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         using var response = await SignInTestClient.PostFormAsync(client, _route + "?handler=write", before);
 
         await using var context = db.NewContext();
-        Assert.Equal(BookStatus.Failed, (await context.Books.AsNoTracking().SingleAsync(b => b.UserId == reader.UserId, Ct)).Status);
+        Assert.Equal(BookStatus.Failed, (await context.Books.AsNoTracking().SingleAsync(Ct)).Status);
         var settings = (await reader.SettingsAsync())!;
         Assert.Empty(settings.AskedAt);
         Assert.Equal(Now.AddDays(1), settings.NextAt);
@@ -537,6 +536,6 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         var id = await BookAsync(reader, status: BookStatus.Failed);
         await reader.Reader.SqlAsync($"UPDATE books SET problem = 'timeout', content = NULL WHERE id = {id}");
         await reader.Reader.SqlAsync(
-            $"UPDATE book_settings SET last_book_day = (SELECT book_date FROM books WHERE id = {id}) WHERE user_id = {reader.UserId}");
+            $"UPDATE book_settings SET last_book_day = (SELECT book_date FROM books WHERE id = {id})");
     }
 }

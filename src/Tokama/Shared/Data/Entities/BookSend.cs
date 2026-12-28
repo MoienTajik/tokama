@@ -12,8 +12,6 @@ public sealed class BookSend
 {
     public long Id { get; set; }
 
-    public long UserId { get; set; }
-
     /// <summary>Null once the reader deleted the book. The row stays, because it counts for the limit of a day.</summary>
     public long? BookId { get; set; }
 
@@ -59,9 +57,8 @@ internal sealed class BookSendConfiguration : IEntityTypeConfiguration<BookSend>
     public void Configure(EntityTypeBuilder<BookSend> builder)
     {
         builder.ToTable("book_sends");
-        builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Book>().WithMany().HasForeignKey(x => x.BookId).OnDelete(DeleteBehavior.SetNull);
-        builder.HasIndex(x => new { x.UserId, x.CreatedAt });
+        builder.HasIndex(x => x.CreatedAt);
         builder.HasIndex(x => x.BookId);
         builder.HasIndex(x => x.BookId, "automatic").IsUnique().HasFilter("kind = 'book'").HasDatabaseName("ix_book_sends_automatic");
         builder.HasIndex(x => x.NextAttemptAt).HasFilter("status = 'pending'");

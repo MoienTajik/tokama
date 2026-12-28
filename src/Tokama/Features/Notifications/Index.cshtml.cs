@@ -175,7 +175,7 @@ public sealed class IndexModel(
 
     public async Task<IActionResult> OnPostDisconnectAsync(CancellationToken ct)
     {
-        var books = await writer.BooksGoToKindleAsync(currentUser.UserId, ct);
+        var books = await writer.BooksGoToKindleAsync(ct);
         await writer.DisconnectAsync(ct);
         TempData[_disconnectedFlag] = true;
         if (books)
@@ -202,7 +202,7 @@ public sealed class IndexModel(
         var userId = currentUser.UserId;
         var row = await store.GetAsync(userId, ct);
         DigestReady = row?.DigestReady ?? true;
-        Words = EmailWords.For(books.Any() && await store.BookIsOnAsync(userId, ct));
+        Words = EmailWords.For(books.Any() && await store.BookIsOnAsync(ct));
         Account = await accounts.FindAsync(ct);
         _zone = await db.Schedules.Select(s => s.TimeZone).SingleOrDefaultAsync(ct);
     }

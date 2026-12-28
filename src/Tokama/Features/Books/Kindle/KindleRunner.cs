@@ -27,7 +27,7 @@ internal sealed class KindleRunner(
 
     private static readonly ClaimSpec _claim = new(
         "book_sends", "id", "next_attempt_at", "locked_until",
-        "status = 'pending' AND EXISTS (SELECT 1 FROM users u WHERE u.id = book_sends.user_id AND u.status = 'active')");
+        "status = 'pending'");
 
     /// <returns>true when a row was claimed.</returns>
     public async Task<bool> RunAsync(CancellationToken ct)
@@ -92,7 +92,7 @@ internal sealed class KindleRunner(
         }
 
         var title = await db.Books.Where(b => b.Id == bookId).Select(b => b.Title).SingleOrDefaultAsync(ct);
-        if (await shelf.FileAsync(row.UserId, bookId, ct) is not var (file, name))
+        if (await shelf.FileAsync(bookId, ct) is not var (file, name))
         {
             return Failed("no_book");
         }
@@ -109,8 +109,7 @@ internal sealed class KindleRunner(
     private Task<bool> IsWantedAsync(BookSend row, CancellationToken ct) =>
         db.BookSends.AnyAsync(
             s => s.Id == row.Id && s.Status == BookSendStatus.Pending && s.BookId != null
-                && db.BookSettings.Any(b => b.UserId == s.UserId && b.Enabled && b.KindleAddress == s.ToAddress)
-                && db.Users.Any(u => u.Id == s.UserId && u.Status == UserStatus.Active)
+                && db.BookSettings.Any(b => b.Enabled && b.KindleAddress == s.ToAddress)
                 && db.MailAccounts.Any(),
             ct);
 
@@ -144,7 +143,7 @@ internal sealed class KindleRunner(
             return;
         }
 
-        logger.Saved(row.Id, row.Kind, row.UserId, row.BookId, status, row.Attempts, result.ErrorName);
+        logger.Saved(row.Id, row.Kind, row.BookId, status, row.Attempts, result.ErrorName);
     }
 
     private static EmailResult Failed(string error) => new(EmailOutcome.Failed, error);

@@ -8,7 +8,6 @@ using Tokama.Features.Books.Components.BookTab;
 using Tokama.Features.Books.Kindle;
 using Tokama.Features.Books.Writing;
 using Tokama.Shared.Ai;
-using Tokama.Shared.Auth;
 using Tokama.Shared.Books;
 using Tokama.Shared.Email;
 using Tokama.Shared.Hosting;
@@ -49,8 +48,8 @@ public sealed class BooksFeature : IFeature
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/saved/books/{id:long}/epub", async (long id, ICurrentUser user, BookShelf shelf, CancellationToken ct) =>
-            await shelf.FileAsync(user.UserId, id, ct) is { } book
+        endpoints.MapGet("/saved/books/{id:long}/epub", async (long id, BookShelf shelf, CancellationToken ct) =>
+            await shelf.FileAsync(id, ct) is { } book
                 ? Results.File(book.File, "application/epub+zip", book.Name)
                 : Results.NotFound());
 }

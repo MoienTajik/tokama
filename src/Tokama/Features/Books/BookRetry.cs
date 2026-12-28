@@ -23,16 +23,16 @@ public sealed class BookRetry(TokamaDbContext db, BookPieces pieces, TimeProvide
     /// False, and nothing changes, when the last book did not fail (a deleted one counts), at the limit,
     /// while the weekly book is off, or when the book no longer has enough pieces for a try.
     /// </summary>
-    public async Task<bool> AskAsync(long userId, CancellationToken ct)
+    public async Task<bool> AskAsync(CancellationToken ct)
     {
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // The row lock: of two presses at once, the second sees the book as being written and counts nothing.
-        var row = db.BookSettings.Where(s => s.UserId == userId);
+        var row = db.BookSettings;
         await row.ExecuteUpdateAsync(set => set.SetProperty(s => s.LockedUntil, s => s.LockedUntil), ct);
         var settings = await row.SingleOrDefaultAsync(ct);
-        var book = await db.Books.Where(b => b.UserId == userId).OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
+        var book = await db.Books.OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
         if (settings is not { Enabled: true } || book is not { Status: BookStatus.Failed, Problem: not (BookStore.Stopped or BookStore.TooFew) }
             || book.BookDate != settings.LastBookDay || AtLimit(settings, now)
             || !BookDay.Enough(await pieces.OfBookAsync(book, settings.Minimum, ct)))

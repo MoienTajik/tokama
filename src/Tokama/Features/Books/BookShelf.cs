@@ -13,7 +13,7 @@ namespace Tokama.Features.Books;
 /// <param name="Content">Null for a damaged book: it can be deleted, not opened.</param>
 public sealed record ShelfBook(long Id, DateOnly Date, string Title, BookContent? Content, int Saves, int Picks, int Filled);
 
-/// <summary>One reader's books: the list, the file and the delete. Every method takes the user id.</summary>
+/// <summary>The books: the list, the file and the delete.</summary>
 public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
 {
     public const int PageSize = 20;
@@ -22,9 +22,9 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
     public const int LastPage = 10_000;
 
     /// <summary>Newest first; one more than a page when there is a next one.</summary>
-    public async Task<List<ShelfBook>> ListAsync(long userId, int page, CancellationToken ct)
+    public async Task<List<ShelfBook>> ListAsync(int page, CancellationToken ct)
     {
-        var rows = await Ready(userId)
+        var rows = await Ready()
             .OrderByDescending(b => b.Id)
             .Skip((Math.Clamp(page, 1, LastPage) - 1) * PageSize).Take(PageSize + 1)
             .Select(b => new { b.Id, b.BookDate, b.Title, b.ReadyAt, b.Content })
@@ -43,12 +43,12 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
         ];
     }
 
-    public Task<bool> HasReadyAsync(long userId, CancellationToken ct) => Ready(userId).AnyAsync(ct);
+    public Task<bool> HasReadyAsync(CancellationToken ct) => Ready().AnyAsync(ct);
 
-    /// <summary>The reader's newest book, ready or not.</summary>
-    public async Task<Book?> NewestAsync(long userId, CancellationToken ct)
+    /// <summary>The newest book, ready or not.</summary>
+    public async Task<Book?> NewestAsync(CancellationToken ct)
     {
-        var book = await db.Books.AsNoTracking().Where(b => b.UserId == userId).OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
+        var book = await db.Books.AsNoTracking().OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
         if (book is { Status: BookStatus.Writing, Content: not null } && StoredContent.TryRead(book.Content, new HashSet<int>()) is null)
         {
             ShelfLog.Damaged(logger, book.Id);
@@ -57,10 +57,10 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
         return book;
     }
 
-    /// <summary>The title and the chapters; null when it is not a ready book of this reader, or a damaged one.</summary>
-    public async Task<(string Title, BookContent Content)?> OpenAsync(long userId, long bookId, CancellationToken ct)
+    /// <summary>The title and the chapters; null when it is not a ready book, or a damaged one.</summary>
+    public async Task<(string Title, BookContent Content)?> OpenAsync(long bookId, CancellationToken ct)
     {
-        if (await Ready(userId).AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId, ct) is not { } book)
+        if (await Ready().AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId, ct) is not { } book)
         {
             return null;
         }
@@ -69,10 +69,10 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
         return Open(book.Id, book.Title, book.ReadyAt, book.Content, sources.ToHashSet()) is { } content ? (book.Title!, content) : null;
     }
 
-    /// <summary>The file and its name; null when it is not a ready book of this reader, or a damaged one.</summary>
-    public async Task<(byte[] File, string Name)?> FileAsync(long userId, long bookId, CancellationToken ct)
+    /// <summary>The file and its name; null when it is not a ready book, or a damaged one.</summary>
+    public async Task<(byte[] File, string Name)?> FileAsync(long bookId, CancellationToken ct)
     {
-        if (await Ready(userId).AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId, ct) is not { } book)
+        if (await Ready().AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId, ct) is not { } book)
         {
             return null;
         }
@@ -94,21 +94,21 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
         return (file, $"tokama-book-{book.BookDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.epub");
     }
 
-    /// <summary>Deletes a ready book. Its pieces stay out of every later one. False when it is not this reader's.</summary>
-    public async Task<bool> DeleteAsync(long userId, long bookId, CancellationToken ct)
+    /// <summary>Deletes a ready book. Its pieces stay out of every later one. False when there is no such ready book.</summary>
+    public async Task<bool> DeleteAsync(long bookId, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO book_exclusions (user_id, kind, source_id)
-            SELECT b.user_id, s.kind, s.source_id
+            INSERT INTO book_exclusions (kind, source_id)
+            SELECT s.kind, s.source_id
             FROM books b
             JOIN book_sources s ON s.book_id = b.id
-            WHERE b.id = {bookId} AND b.user_id = {userId} AND b.status = 'ready'
+            WHERE b.id = {bookId} AND b.status = 'ready'
             ON CONFLICT DO NOTHING
             """,
             ct);
-        var deleted = await Ready(userId).Where(b => b.Id == bookId).ExecuteDeleteAsync(ct);
+        var deleted = await Ready().Where(b => b.Id == bookId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
         return deleted > 0;
     }
@@ -124,5 +124,5 @@ public sealed class BookShelf(TokamaDbContext db, ILogger<BookShelf> logger)
         return content;
     }
 
-    private IQueryable<Book> Ready(long userId) => db.Books.Where(b => b.UserId == userId && b.Status == BookStatus.Ready);
+    private IQueryable<Book> Ready() => db.Books.Where(b => b.Status == BookStatus.Ready);
 }

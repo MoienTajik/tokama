@@ -18,7 +18,6 @@ public sealed class BookShelfTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var book = new Book
         {
-            UserId = reader.UserId,
             Status = BookStatus.Ready,
             BookDate = new DateOnly(2026, 12, 20),
             CreatedAt = BooksSeed.Now,
@@ -49,19 +48,19 @@ public sealed class BookShelfTests(TestDb db) : IClassFixture<TestDb>
         await using var context = db.NewContext();
         var shelf = new BookShelf(context, NullLogger<BookShelf>.Instance);
 
-        var listed = Assert.Single(await shelf.ListAsync(reader.UserId, int.MinValue, Ct));
+        var listed = Assert.Single(await shelf.ListAsync(int.MinValue, Ct));
         Assert.Equal((mine, 2, 2, 2), (listed.Id, listed.Content!.Chapters.Count, listed.Saves, listed.Picks));
-        Assert.Empty(await shelf.ListAsync(reader.UserId, int.MaxValue, Ct));
-        var (file, name) = (await shelf.FileAsync(reader.UserId, mine, Ct))!.Value;
+        Assert.Empty(await shelf.ListAsync(int.MaxValue, Ct));
+        var (file, name) = (await shelf.FileAsync(mine, Ct))!.Value;
         Assert.Equal("tokama-book-2026-12-20.epub", name);
         using (var zip = new ZipArchive(new MemoryStream(file)))
         {
             Assert.NotNull(zip.GetEntry("OEBPS/cover.jpg"));
         }
 
-        Assert.True(await shelf.DeleteAsync(reader.UserId, mine, Ct));
+        Assert.True(await shelf.DeleteAsync(mine, Ct));
 
-        Assert.Empty(await shelf.ListAsync(reader.UserId, 1, Ct));
-        Assert.Empty(await new BookPieces(context).ListAsync(reader.UserId, BooksSeed.Now, Ct));
+        Assert.Empty(await shelf.ListAsync(1, Ct));
+        Assert.Empty(await new BookPieces(context).ListAsync(BooksSeed.Now, Ct));
     }
 }

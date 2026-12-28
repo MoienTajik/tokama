@@ -49,9 +49,9 @@ internal sealed class NotificationStore(
             INSERT INTO notifications (user_id, kind, book_id, status, attempts, next_attempt_at, created_at)
             SELECT u.id, 'book_ready', b.id, 'pending', 0, {now}, {now}
             FROM books b
-            JOIN users u ON u.id = b.user_id AND u.status = 'active'
+            CROSS JOIN users u
             LEFT JOIN notification_settings s ON s.user_id = u.id
-            WHERE b.status = 'ready' AND b.ready_at >= {since} AND s.digest_ready IS NOT FALSE
+            WHERE u.status = 'active' AND b.status = 'ready' AND b.ready_at >= {since} AND s.digest_ready IS NOT FALSE
             ON CONFLICT DO NOTHING
             """,
             ct);
@@ -157,7 +157,7 @@ internal sealed class NotificationStore(
 
     /// <summary>Null when the book was deleted or does not open, or while the weekly book is off in this host.</summary>
     public async Task<ReadyBook?> BookAsync(Notification row, CancellationToken ct) =>
-        books.FirstOrDefault() is { } source ? await source.FindAsync(row.UserId, row.BookId!.Value, ct) : null;
+        books.FirstOrDefault() is { } source ? await source.FindAsync(row.BookId!.Value, ct) : null;
 
     public async Task<ReadyDigest> DigestAsync(long userId, long digestId, CancellationToken ct)
     {
@@ -168,7 +168,7 @@ internal sealed class NotificationStore(
             where sent.DigestId == digestId
             select item.FeedId).Distinct().CountAsync(ct);
         var titles = await db.Picks.Where(p => p.DigestId == digestId).OrderBy(p => p.Rank).Select(p => p.Title).ToListAsync(ct);
-        var weeklyBook = books.Any() && await settings.BookIsOnAsync(userId, ct);
+        var weeklyBook = books.Any() && await settings.BookIsOnAsync(ct);
         return new ReadyDigest(digest.Headline, digest.ItemsInWindow, digest.ItemsConsidered, digest.ItemsDropped, feeds, titles, weeklyBook);
     }
 
