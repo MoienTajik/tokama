@@ -32,7 +32,7 @@ public sealed class InterestsParserTests
 
     [Theory]
     [MemberData(nameof(TopicCases))]
-    public void Topic_lines_are_read_as_the_python_reference_reads_them(string text, string[] expected) =>
+    public void A_topic_line_gives_its_name_weight_and_group(string text, string[] expected) =>
         Assert.Equal(expected, InterestsParser.Parse(text).Topics.Select(Show));
 
     private static string Many(int count) =>

@@ -254,7 +254,7 @@ public static class PickValidator
             return result;
         }
 
-        // The last value of a duplicated key wins, as in Python's json.loads.
+        // The last value of a duplicated key wins.
         var last = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var property in scores.EnumerateObject())
         {

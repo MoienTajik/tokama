@@ -8,7 +8,7 @@ namespace Tokama.Shared.Text;
 public static class HtmlText
 {
     /// <summary>
-    /// Port of <c>textutil.clean_text</c>: drops control and format characters, collapses whitespace and cuts to
+    /// Cleans one line of text: drops control and format characters, collapses whitespace and cuts to
     /// <paramref name="limit"/> code points, ending in an ellipsis when it cut.
     /// </summary>
     public static string CleanText(string? text, int limit)
@@ -56,13 +56,13 @@ public static class HtmlText
     }
 
     /// <summary>
-    /// Port of <c>textutil.html_to_text</c>: every tag becomes a space, <c>script</c> and <c>style</c> content is dropped,
+    /// Plain text from HTML: every tag becomes a space, <c>script</c> and <c>style</c> content is dropped,
     /// entities are decoded, then <see cref="CleanText"/> runs. A scanner, not a DOM: it never recurses, so nesting depth
     /// does not matter, and every scan moves forward, so the cost is linear in the input.
     /// </summary>
     /// <remarks>
-    /// Differences from Python: <see cref="WebUtility.HtmlDecode(string)"/> knows only the HTML 4 named entities and
-    /// needs the <c>;</c>, and <c>&amp;#0;</c> gives U+0000, which <see cref="CleanText"/> drops (Python gives U+FFFD).
+    /// <see cref="WebUtility.HtmlDecode(string)"/> knows only the HTML 4 named entities and
+    /// needs the <c>;</c>, and <c>&amp;#0;</c> gives U+0000, which <see cref="CleanText"/> drops.
     /// </remarks>
     public static string HtmlToText(string? raw, int limit)
     {

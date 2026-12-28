@@ -8,10 +8,10 @@ internal static class TextNorm
 {
     private static readonly char[] _edgeChars = [' ', '.', ',', ';', ':', '!', '?', '"', '\'', '(', ')', '[', ']'];
 
-    /// <summary>Python's <c>\w</c>: letters, numbers and underscore. Not .NET's <c>\w</c>, which also matches combining marks.</summary>
+    /// <summary>A letter, a number or an underscore. Unlike .NET's <c>\w</c>, a combining mark is not one.</summary>
     public static bool IsWordRune(Rune r) => Rune.IsLetter(r) || Rune.IsNumber(r) || r.Value == '_';
 
-    /// <summary>Python's <c>isalnum</c>.</summary>
+    /// <summary>A letter or a number.</summary>
     public static bool IsAlnumRune(Rune r) => Rune.IsLetter(r) || Rune.IsNumber(r);
 
     /// <summary>
@@ -57,8 +57,8 @@ internal static class TextNorm
     }
 
     /// <summary>
-    /// Approximates Python's <c>casefold</c>: lower-casing plus the common special foldings. Other full foldings
-    /// (Armenian ligatures, Greek with iota subscript, Cherokee) are not ported. Quote and source go through the same
+    /// Folds case for matching: lower case, plus the common special foldings. Other full foldings
+    /// (Armenian ligatures, Greek with iota subscript, Cherokee) are left as they are. Quote and source go through the same
     /// function, so a quote copied exactly still matches.
     /// </summary>
     public static string CaseFold(string s)

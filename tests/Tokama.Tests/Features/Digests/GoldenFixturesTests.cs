@@ -6,7 +6,7 @@ using Tokama.Shared.Interests;
 namespace Tokama.Tests.Features.Digests;
 
 /// <summary>
-/// Replays recorded model answers through the validator and compares with the Python result. A fixture is one
+/// Replays recorded model answers through the validator and compares with what each one expects. A fixture is one
 /// JSON file in <c>Fixtures/Golden</c> (raw archives go in <c>Golden/raw/</c> and are not read):
 /// <code>
 /// {
@@ -21,7 +21,7 @@ namespace Tokama.Tests.Features.Digests;
 public sealed class GoldenFixturesTests
 {
     [Fact]
-    public void Every_golden_fixture_matches_the_python_result()
+    public void Every_golden_fixture_gives_its_expected_result()
     {
         var dir = Path.Combine(AppContext.BaseDirectory, "Features", "Digests", "Fixtures", "Golden");
         if (!Directory.Exists(dir))
