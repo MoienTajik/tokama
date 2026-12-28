@@ -47,6 +47,12 @@ public static partial class TokamaHost
             host.Run();
             return 0;
         }
+        catch (DatabaseStartException ex)
+        {
+            // Fixed text for the owner. The exception itself has nothing more to tell, and the host has logged it.
+            (error ?? Console.Error).WriteLine($"Tokama host failed: {ex.Message}");
+            return 1;
+        }
 #pragma warning disable CA1031 // The process boundary: every failure becomes exit code 1.
         catch (Exception ex)
 #pragma warning restore CA1031
