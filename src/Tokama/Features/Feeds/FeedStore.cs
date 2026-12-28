@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Feeds;
+using Tokama.Shared.SafeHttp;
 
 namespace Tokama.Features.Feeds;
 
@@ -10,7 +11,8 @@ namespace Tokama.Features.Feeds;
 /// Every database read and write of the slice, through EF Core. <see cref="ListAsync"/> reads of each feed only its
 /// newest items. Plain SQL where it must not race: the inserts of a shared feed row and of a subscription
 /// (<c>ON CONFLICT DO NOTHING</c>). <see cref="AccountLock"/> keeps the cap exact. Feeds only inserts <c>feeds</c>
-/// rows, and changes one in one case only: a follow of a <c>gone</c> feed makes it due again.
+/// rows, and changes one in two cases only: a follow of a <c>gone</c> feed makes it due again, and the owner's
+/// permission for a host on their own network is linked to a feed or taken back.
 /// </summary>
 public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<FeedsOptions> options)
 {
@@ -128,26 +130,95 @@ public sealed class FeedStore(TokamaDbContext db, TimeProvider time, IOptions<Fe
     /// <summary>
     /// Follows the feed, unless that would pass the cap. Adds take turns (<see cref="AccountLock"/>).
     /// </summary>
-    public async Task<SubscribeResult> SubscribeAsync(long feedId, CancellationToken ct)
+    public Task<SubscribeResult> SubscribeAsync(long feedId, CancellationToken ct) => SubscribeAsync(feedId, null, ct);
+
+    /// <summary>
+    /// As <see cref="SubscribeAsync(long, CancellationToken)"/>. With <paramref name="allow"/>, the owner allowed this
+    /// host for the address they typed: the host is stored, the feed is linked to it and is due at once, also when it is
+    /// followed already. At the cap nothing is stored.
+    /// </summary>
+    public async Task<SubscribeResult> SubscribeAsync(long feedId, HomeHost? allow, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AccountLock.TakeAsync(db, ct);
-        if (await db.Subscriptions.AnyAsync(s => s.FeedId == feedId, ct))
-        {
-            // Added again while it is gone: asked once more, like a new follow.
-            await ReviveAsync(feedId, ct);
-            await transaction.CommitAsync(ct);
-            return SubscribeResult.AlreadyFollowing;
-        }
-
-        if (await CountAsync(ct) >= Max)
+        var followed = await db.Subscriptions.AnyAsync(s => s.FeedId == feedId, ct);
+        if (!followed && await CountAsync(ct) >= Max)
         {
             return SubscribeResult.AtCap;
         }
 
-        await InsertSubscriptionAsync(feedId, ct);
+        if (followed)
+        {
+            // Added again while it is gone: asked once more, like a new follow.
+            await ReviveAsync(feedId, ct);
+        }
+        else
+        {
+            await InsertSubscriptionAsync(feedId, ct);
+        }
+
+        if (allow is not null)
+        {
+            await LinkAsync(feedId, allow, ct);
+        }
+
         await transaction.CommitAsync(ct);
-        return SubscribeResult.Added;
+        return followed ? SubscribeResult.AlreadyFollowing : SubscribeResult.Added;
+    }
+
+    /// <summary>The hosts on the own network that the owner allowed, by name and then port.</summary>
+    public async Task<IReadOnlyList<HomeHostRow>> HomeHostsAsync(CancellationToken ct)
+    {
+        var rows = await db.AllowedHomeHosts.Select(h => new HomeHostRow(h.Id, h.Host, h.Port)).ToListAsync(ct);
+        return [.. rows.OrderBy(h => h.Host, StringComparer.Ordinal).ThenBy(h => h.Port)];
+    }
+
+    /// <summary>
+    /// Takes a permission back. The feeds that had it say at once that they cannot be read, and a read of one that is
+    /// running is dropped. False when there is no such host.
+    /// </summary>
+    public async Task<bool> DisallowAsync(long hostId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // As the fetcher leaves a feed after its tenth blocked read; without this it would take days to show.
+        await db.Feeds.Where(f => f.AllowedHomeHostId == hostId && f.Status != FeedStatus.Gone).ExecuteUpdateAsync(
+            set => set
+                .SetProperty(f => f.Status, FeedStatus.Failing)
+                .SetProperty(f => f.LastErrorKind, "blocked")
+                .SetProperty(f => f.ConsecutiveErrors, 10)
+                .SetProperty(f => f.LockedUntil, (DateTimeOffset?)null),
+            ct);
+        // The links of the rest go with the host (on delete: set null).
+        var removed = await db.AllowedHomeHosts.Where(h => h.Id == hostId).ExecuteDeleteAsync(ct) == 1;
+        await transaction.CommitAsync(ct);
+        return removed;
+    }
+
+    /// <summary>
+    /// Stores the host and links the feed to it, due now. Ending the lease drops a read that runs without the
+    /// permission, which would save its refusal over this. In the caller's transaction.
+    /// </summary>
+    private async Task LinkAsync(long feedId, HomeHost allow, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO allowed_home_hosts (host, port, created_at)
+            VALUES ({allow.Host}, {allow.Port}, {now})
+            ON CONFLICT (host, port) DO NOTHING
+            """, ct);
+        var hostId = await db.AllowedHomeHosts.Where(h => h.Host == allow.Host && h.Port == allow.Port)
+            .Select(h => (long?)h.Id).SingleAsync(ct);
+        await db.Feeds.Where(f => f.Id == feedId).ExecuteUpdateAsync(
+            set => set
+                .SetProperty(f => f.AllowedHomeHostId, hostId)
+                .SetProperty(f => f.Status, FeedStatus.Active)
+                .SetProperty(f => f.NextFetchAt, now)
+                .SetProperty(f => f.FetchInterval, _firstInterval)
+                .SetProperty(f => f.ConsecutiveErrors, 0)
+                .SetProperty(f => f.LastErrorKind, (string?)null)
+                .SetProperty(f => f.LockedUntil, (DateTimeOffset?)null),
+            ct);
     }
 
     /// <summary>Stops following. False when the feed was not followed. The feed row stays.</summary>

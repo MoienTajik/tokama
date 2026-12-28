@@ -17,6 +17,12 @@ public sealed class HomeHostUseTests
     private static readonly string[] _allowed =
     [
         $@"{Regex.Escape(typeof(HomeHost).Namespace!)}\..*",
+        // The fetcher reads a feed with the permission that is linked to its row.
+        Regex.Escape("Tokama.Features.Fetching.FeedStore"),
+        Regex.Escape("Tokama.Features.Fetching.FeedRow"),
+        Regex.Escape("Tokama.Features.Fetching.FeedFetcher"),
+        // Writes the link, from the address the owner typed.
+        Regex.Escape("Tokama.Features.Feeds.FeedStore"),
     ];
 
     private static readonly string _permission =

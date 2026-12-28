@@ -1,7 +1,13 @@
+using Tokama.Shared.SafeHttp;
+
 namespace Tokama.Features.Fetching;
 
 /// <summary>A row of <c>feeds</c> as the fetch needs it.</summary>
-internal sealed record FeedRow(long Id, string Url, string? Etag, string? LastModified);
+internal sealed record FeedRow(long Id, string Url, string? Etag, string? LastModified)
+{
+    /// <summary>The permission to read this feed from the owner's own network; null for every other feed.</summary>
+    public HomeHost? Home { get; init; }
+}
 
 internal enum FetchKind
 {

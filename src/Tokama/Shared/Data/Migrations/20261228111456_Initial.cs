@@ -27,6 +27,22 @@ namespace Tokama.Shared.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "allowed_home_hosts",
+                columns: table => new
+                {
+                    id = table.Column<long>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    host = table.Column<string>(type: "TEXT", nullable: false),
+                    port = table.Column<int>(type: "INTEGER", nullable: false),
+                    created_at = table.Column<long>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_allowed_home_hosts", x => x.id);
+                    table.CheckConstraint("ck_allowed_home_hosts_port", "port BETWEEN 1 AND 65535");
+                });
+
+            migrationBuilder.CreateTable(
                 name: "api_keys",
                 columns: table => new
                 {
@@ -181,32 +197,6 @@ namespace Tokama.Shared.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "feeds",
-                columns: table => new
-                {
-                    id = table.Column<long>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    url = table.Column<string>(type: "TEXT", nullable: false),
-                    site_url = table.Column<string>(type: "TEXT", nullable: true),
-                    title = table.Column<string>(type: "TEXT", nullable: true),
-                    status = table.Column<string>(type: "TEXT", nullable: false),
-                    etag = table.Column<string>(type: "TEXT", nullable: true),
-                    last_modified = table.Column<string>(type: "TEXT", nullable: true),
-                    next_fetch_at = table.Column<long>(type: "INTEGER", nullable: false),
-                    fetch_interval = table.Column<long>(type: "INTEGER", nullable: false),
-                    consecutive_errors = table.Column<int>(type: "INTEGER", nullable: false),
-                    last_error_kind = table.Column<string>(type: "TEXT", nullable: true),
-                    last_fetched_at = table.Column<long>(type: "INTEGER", nullable: true),
-                    locked_until = table.Column<long>(type: "INTEGER", nullable: true),
-                    orphaned_at = table.Column<long>(type: "INTEGER", nullable: true),
-                    created_at = table.Column<long>(type: "INTEGER", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_feeds", x => x.id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "interest_answers",
                 columns: table => new
                 {
@@ -347,6 +337,39 @@ namespace Tokama.Shared.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "feeds",
+                columns: table => new
+                {
+                    id = table.Column<long>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    url = table.Column<string>(type: "TEXT", nullable: false),
+                    site_url = table.Column<string>(type: "TEXT", nullable: true),
+                    title = table.Column<string>(type: "TEXT", nullable: true),
+                    status = table.Column<string>(type: "TEXT", nullable: false),
+                    etag = table.Column<string>(type: "TEXT", nullable: true),
+                    last_modified = table.Column<string>(type: "TEXT", nullable: true),
+                    next_fetch_at = table.Column<long>(type: "INTEGER", nullable: false),
+                    fetch_interval = table.Column<long>(type: "INTEGER", nullable: false),
+                    consecutive_errors = table.Column<int>(type: "INTEGER", nullable: false),
+                    last_error_kind = table.Column<string>(type: "TEXT", nullable: true),
+                    last_fetched_at = table.Column<long>(type: "INTEGER", nullable: true),
+                    locked_until = table.Column<long>(type: "INTEGER", nullable: true),
+                    orphaned_at = table.Column<long>(type: "INTEGER", nullable: true),
+                    created_at = table.Column<long>(type: "INTEGER", nullable: false),
+                    allowed_home_host_id = table.Column<long>(type: "INTEGER", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_feeds", x => x.id);
+                    table.ForeignKey(
+                        name: "fk_feeds_allowed_home_hosts_allowed_home_host_id",
+                        column: x => x.allowed_home_host_id,
+                        principalTable: "allowed_home_hosts",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.SetNull);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "book_sends",
                 columns: table => new
                 {
@@ -454,6 +477,60 @@ namespace Tokama.Shared.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "save_digest_notes",
+                columns: table => new
+                {
+                    save_id = table.Column<long>(type: "INTEGER", nullable: false),
+                    status = table.Column<string>(type: "TEXT", nullable: false),
+                    error_kind = table.Column<string>(type: "TEXT", nullable: true),
+                    summary = table.Column<string>(type: "TEXT", nullable: true),
+                    points = table.Column<string>(type: "TEXT", nullable: true),
+                    verdict = table.Column<string>(type: "TEXT", nullable: true),
+                    verdict_why = table.Column<string>(type: "TEXT", nullable: true),
+                    provider = table.Column<string>(type: "TEXT", nullable: true),
+                    model = table.Column<string>(type: "TEXT", nullable: true),
+                    input_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    output_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    cache_read_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    cache_write_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
+                    cost_usd = table.Column<decimal>(type: "TEXT", precision: 12, scale: 6, nullable: false, defaultValue: 0m),
+                    written_at = table.Column<long>(type: "INTEGER", nullable: true),
+                    due_at = table.Column<long>(type: "INTEGER", nullable: true),
+                    locked_until = table.Column<long>(type: "INTEGER", nullable: true),
+                    attempts = table.Column<short>(type: "INTEGER", nullable: false, defaultValue: (short)0),
+                    retries = table.Column<short>(type: "INTEGER", nullable: false, defaultValue: (short)0)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_save_digest_notes", x => x.save_id);
+                    table.ForeignKey(
+                        name: "fk_save_digest_notes_saves_save_id",
+                        column: x => x.save_id,
+                        principalTable: "saves",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "save_texts",
+                columns: table => new
+                {
+                    save_id = table.Column<long>(type: "INTEGER", nullable: false),
+                    text = table.Column<string>(type: "TEXT", nullable: false),
+                    segments = table.Column<string>(type: "TEXT", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_save_texts", x => x.save_id);
+                    table.ForeignKey(
+                        name: "fk_save_texts_saves_save_id",
+                        column: x => x.save_id,
+                        principalTable: "saves",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "feed_icons",
                 columns: table => new
                 {
@@ -519,60 +596,6 @@ namespace Tokama.Shared.Data.Migrations
                         principalTable: "feeds",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "save_digest_notes",
-                columns: table => new
-                {
-                    save_id = table.Column<long>(type: "INTEGER", nullable: false),
-                    status = table.Column<string>(type: "TEXT", nullable: false),
-                    error_kind = table.Column<string>(type: "TEXT", nullable: true),
-                    summary = table.Column<string>(type: "TEXT", nullable: true),
-                    points = table.Column<string>(type: "TEXT", nullable: true),
-                    verdict = table.Column<string>(type: "TEXT", nullable: true),
-                    verdict_why = table.Column<string>(type: "TEXT", nullable: true),
-                    provider = table.Column<string>(type: "TEXT", nullable: true),
-                    model = table.Column<string>(type: "TEXT", nullable: true),
-                    input_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
-                    output_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
-                    cache_read_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
-                    cache_write_tokens = table.Column<int>(type: "INTEGER", nullable: false, defaultValue: 0),
-                    cost_usd = table.Column<decimal>(type: "TEXT", precision: 12, scale: 6, nullable: false, defaultValue: 0m),
-                    written_at = table.Column<long>(type: "INTEGER", nullable: true),
-                    due_at = table.Column<long>(type: "INTEGER", nullable: true),
-                    locked_until = table.Column<long>(type: "INTEGER", nullable: true),
-                    attempts = table.Column<short>(type: "INTEGER", nullable: false, defaultValue: (short)0),
-                    retries = table.Column<short>(type: "INTEGER", nullable: false, defaultValue: (short)0)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_save_digest_notes", x => x.save_id);
-                    table.ForeignKey(
-                        name: "fk_save_digest_notes_saves_save_id",
-                        column: x => x.save_id,
-                        principalTable: "saves",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "save_texts",
-                columns: table => new
-                {
-                    save_id = table.Column<long>(type: "INTEGER", nullable: false),
-                    text = table.Column<string>(type: "TEXT", nullable: false),
-                    segments = table.Column<string>(type: "TEXT", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("pk_save_texts", x => x.save_id);
-                    table.ForeignKey(
-                        name: "fk_save_texts_saves_save_id",
-                        column: x => x.save_id,
-                        principalTable: "saves",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -746,6 +769,12 @@ namespace Tokama.Shared.Data.Migrations
                 values: new object[] { (short)1, null, null, true, null, null, null, null, null, null });
 
             migrationBuilder.CreateIndex(
+                name: "ix_allowed_home_hosts_host_port",
+                table: "allowed_home_hosts",
+                columns: new[] { "host", "port" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "ix_book_sends_automatic",
                 table: "book_sends",
                 column: "book_id",
@@ -810,6 +839,11 @@ namespace Tokama.Shared.Data.Migrations
                 name: "ix_feedback_events_pick_id",
                 table: "feedback_events",
                 column: "pick_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_feeds_allowed_home_host_id",
+                table: "feeds",
+                column: "allowed_home_host_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_feeds_next_fetch_at",
@@ -1017,6 +1051,9 @@ namespace Tokama.Shared.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "feeds");
+
+            migrationBuilder.DropTable(
+                name: "allowed_home_hosts");
         }
     }
 }

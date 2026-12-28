@@ -43,3 +43,6 @@ public enum SubscribeResult
 }
 
 public sealed record ImportCounts(int Added, int Already, int OverCap);
+
+/// <summary>A host on the own network that the owner allowed, as the page shows it.</summary>
+public sealed record HomeHostRow(long Id, string Host, int Port);

@@ -49,6 +49,39 @@ namespace Tokama.Shared.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.AllowedHomeHost", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("host");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("port");
+
+                    b.HasKey("Id")
+                        .HasName("pk_allowed_home_hosts");
+
+                    b.HasIndex("Host", "Port")
+                        .IsUnique()
+                        .HasDatabaseName("ix_allowed_home_hosts_host_port");
+
+                    b.ToTable("allowed_home_hosts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_allowed_home_hosts_port", "port BETWEEN 1 AND 65535");
+                        });
+                });
+
             modelBuilder.Entity("Tokama.Shared.Data.Entities.ApiKey", b =>
                 {
                     b.Property<short>("Id")
@@ -652,6 +685,10 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<long?>("AllowedHomeHostId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("allowed_home_host_id");
+
                     b.Property<int>("ConsecutiveErrors")
                         .HasColumnType("INTEGER")
                         .HasColumnName("consecutive_errors");
@@ -712,6 +749,9 @@ namespace Tokama.Shared.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_feeds");
+
+                    b.HasIndex("AllowedHomeHostId")
+                        .HasDatabaseName("ix_feeds_allowed_home_host_id");
 
                     b.HasIndex("NextFetchAt")
                         .HasDatabaseName("ix_feeds_next_fetch_at")
@@ -1668,6 +1708,15 @@ namespace Tokama.Shared.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_digest_rejections_digests_digest_id");
+                });
+
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.Feed", b =>
+                {
+                    b.HasOne("Tokama.Shared.Data.Entities.AllowedHomeHost", null)
+                        .WithMany()
+                        .HasForeignKey("AllowedHomeHostId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_feeds_allowed_home_hosts_allowed_home_host_id");
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.FeedIcon", b =>
