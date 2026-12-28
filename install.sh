@@ -62,6 +62,7 @@ To start Tokama again with that data, run these three:
   mkdir -p tokama && cd tokama
   curl -fsSLO $repo/releases/latest/download/compose.yaml
   docker compose up -d
+If you had changed compose.yaml, change it again before the last command.
 Your password is the one you had. For a fresh start instead, see \"Remove Tokama\": $guide"
   fi
 

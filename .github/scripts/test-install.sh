@@ -69,7 +69,7 @@ is "a link in place of the folder: refused" "$refused"' && [ -z "$(ls -A "$box/e
 new; mkdir "$box/home/tokama"; go; is "an empty folder is taken" '[ $code = 0 ] && cmp -s "$COMPOSE" "$box/home/tokama/compose.yaml"'
 for b in compose daemon; do new; BROKEN=$b; go; is "docker broken ($b): stops, makes nothing" "$untouched"; done
 new; OLD=abc; go; is "a Tokama from another folder: stops, makes nothing" "$untouched"
-new; VOLUME=1; go; is "data without a container: stops, shows how to start it" "$untouched"' && grep -qx "  mkdir -p tokama && cd tokama" "$box/out" && grep -qx "  docker compose up -d" "$box/out" && grep -q "see \"Remove Tokama\"" "$box/out"'
+new; VOLUME=1; go; is "data without a container: stops, shows how to start it" "$untouched"' && grep -qx "  mkdir -p tokama && cd tokama" "$box/out" && grep -qx "  docker compose up -d" "$box/out" && grep -qx "If you had changed compose.yaml, change it again before the last command." "$box/out" && grep -q "see \"Remove Tokama\"" "$box/out"'
 new; TAKEN=8080; go; is "port taken, no terminal: stops, makes nothing" "$untouched"
 new; TAKEN=8080; export TAKENCODE=28; go; unset TAKENCODE; is "a port that takes the connection and is silent counts as taken" "$untouched"
 new; CURLFAIL=1; go; is "download fails: no compose.yaml, not started" '[ $code = 1 ] && [ -z "$(ls -A "$box/home/tokama")" ] && ! grep -q "compose up" "$box/calls"'

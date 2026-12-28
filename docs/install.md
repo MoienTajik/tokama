@@ -236,3 +236,10 @@ docker compose down
 ```
 
 With `docker compose down -v`, your data goes too. A folder of your own stays. Delete it yourself.
+
+If the folder with `compose.yaml` is gone already, this removes the data. **It deletes everything: feeds, digests, saved
+pages and settings.**
+
+```sh
+docker volume rm tokama_data
+```
