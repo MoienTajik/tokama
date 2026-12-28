@@ -227,12 +227,16 @@ public sealed partial class MailAccountPagesTests(TestDb db) : IClassFixture<Tes
             {
                 Armed = false;
                 await using var context = db.NewContext();
-                if (await context.MailAccounts.ExecuteUpdateAsync(
-                        set => set.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt.AddSeconds(1)), cancellationToken) == 0)
+                if (await context.MailAccounts.SingleOrDefaultAsync(cancellationToken) is { } other)
+                {
+                    other.UpdatedAt = other.UpdatedAt.AddSeconds(1);
+                }
+                else
                 {
                     context.MailAccounts.Add(TestMail.Account());
-                    await context.SaveChangesAsync(cancellationToken);
                 }
+
+                await context.SaveChangesAsync(cancellationToken);
             }
 
             return result;

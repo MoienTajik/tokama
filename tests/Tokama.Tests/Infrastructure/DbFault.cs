@@ -15,7 +15,7 @@ namespace Tokama.Tests.Infrastructure;
 /// is not async (<c>SaveChanges</c>, <c>ExecuteSql</c>) is not seen. Assert <see cref="Happened"/>, or the error itself.
 /// </para>
 /// <para>
-/// The database knows nothing of the fault: a transaction stays usable after it, while a real error of Postgres ends it.
+/// The database knows nothing of the fault: a transaction stays usable after it, which a real error may not leave it.
 /// </para>
 /// </summary>
 internal sealed class DbFault(string table, Func<Exception> fault, int nth = 1) : DbCommandInterceptor
