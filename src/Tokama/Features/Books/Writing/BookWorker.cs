@@ -22,6 +22,12 @@ internal sealed class BookWorker(WorkClaimer claimer, IServiceScopeFactory scope
     /// <returns>1 when the book was claimed, else 0.</returns>
     internal async Task<int> RunDueAsync(CancellationToken stopping)
     {
+        // First, so that a change of the time zone moves the book before anything asks whether it is due.
+        await using (var scope = _scopes.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BookStore>().FollowZoneAsync(stopping);
+        }
+
         var claims = await claimer.ClaimAsync(_claim, 1, BookRun.Lease, stopping);
         foreach (var claim in claims)
         {

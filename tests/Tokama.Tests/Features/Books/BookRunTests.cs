@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -80,6 +81,138 @@ public sealed class BookRunTests(DatabaseFixture databases) : DigestTestBase(dat
     {
         await using var context = Db.NewContext();
         return [.. (await new BookPieces(context).ListAsync(Now, Ct)).Select(p => p.Title)];
+    }
+
+    // Monday 07:00 in Amsterdam, the reader's zone before the change: 06:00 UTC.
+    private static readonly DateTimeOffset _nextMonday = Now.AddDays(7);
+
+    private static DateTimeOffset Utc(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
+
+    /// <summary>A reader who waits for Monday 28 December and then changes the zone of the schedule.</summary>
+    private async Task<BooksSeed> MovedAsync(string zone, DateTimeOffset? next = null, DateOnly? lastBook = null, bool retrying = false)
+    {
+        var reader = await ReaderAsync();
+        await using var context = Db.NewContext();
+        DateTimeOffset? at = next ?? _nextMonday;
+        DateOnly? last = lastBook ?? new DateOnly(2026, 12, 21);
+        await context.BookSettings.ExecuteUpdateAsync(
+            u => u.SetProperty(s => s.NextAt, at).SetProperty(s => s.LastBookDay, last).SetProperty(s => s.Retrying, retrying), Ct);
+        await reader.Reader.SqlAsync($"UPDATE schedules SET time_zone = {zone}");
+        return reader;
+    }
+
+    private async Task<int> BooksAsync()
+    {
+        await using var context = Db.NewContext();
+        return await context.Books.CountAsync(Ct);
+    }
+
+    // East and west, and in Auckland the new moment is still Sunday in UTC.
+    [Theory]
+    [InlineData("Asia/Kolkata", "2026-12-28T01:30Z")]
+    [InlineData("Pacific/Auckland", "2026-12-27T18:00Z")]
+    [InlineData("America/New_York", "2026-12-28T12:00Z")]
+    [InlineData("Pacific/Honolulu", "2026-12-28T17:00Z")]
+    public async Task After_a_change_of_the_time_zone_the_book_is_written_at_its_time_there(string zone, string at)
+    {
+        var due = Utc(at);
+        var reader = await MovedAsync(zone);
+        var clock = new FakeTimeProvider(Utc("2026-12-24T12:00Z"));
+        using var harness = DigestHarness.Create(Db, Whole(), clock: clock);
+
+        Assert.Equal(0, await RunAsync(harness));
+        Assert.Equal(due, (await reader.SettingsAsync())!.NextAt);
+        clock.SetUtcNow(due.AddMinutes(-1));
+        Assert.Equal(0, await RunAsync(harness));
+        clock.SetUtcNow(due);
+        Assert.Equal(1, await RunAsync(harness));
+
+        var book = await BookAsync(reader);
+        Assert.Equal((BookStatus.Ready, due, new DateOnly(2026, 12, 28)), (book.Status, book.DueAt, book.BookDate));
+        Assert.Equal(due.AddDays(7), (await reader.SettingsAsync())!.NextAt);
+    }
+
+    [Fact]
+    public async Task A_move_east_past_this_weeks_time_writes_the_book_at_once_and_only_once()
+    {
+        // Sunday evening in Amsterdam, and Monday 09:00 in Auckland.
+        var reader = await MovedAsync("Pacific/Auckland");
+        var clock = new FakeTimeProvider(Utc("2026-12-27T20:00Z"));
+        using var harness = DigestHarness.Create(Db, Whole(), clock: clock);
+
+        Assert.Equal(1, await RunAsync(harness));
+
+        var book = await BookAsync(reader);
+        Assert.Equal((Utc("2026-12-27T18:00Z"), new DateOnly(2026, 12, 28)), (book.DueAt, book.BookDate));
+        Assert.Equal(Utc("2027-01-03T18:00Z"), (await reader.SettingsAsync())!.NextAt);
+        clock.SetUtcNow(_nextMonday);
+        Assert.Equal(0, await RunAsync(harness));
+        Assert.Equal(1, await BooksAsync());
+    }
+
+    [Fact]
+    public async Task A_move_west_on_the_day_of_a_book_gives_no_second_one()
+    {
+        // Written on Monday 28 in Amsterdam; in New York it is still Monday before 07:00.
+        var reader = await MovedAsync("America/New_York", _nextMonday.AddDays(7), new DateOnly(2026, 12, 28));
+        var clock = new FakeTimeProvider(_nextMonday.AddHours(2));
+        using var harness = DigestHarness.Create(Db, [], clock: clock);
+
+        Assert.Equal(0, await RunAsync(harness));
+        clock.SetUtcNow(Utc("2026-12-28T12:00Z"));
+        Assert.Equal(0, await RunAsync(harness));
+
+        Assert.Equal(Utc("2027-01-04T12:00Z"), (await reader.SettingsAsync())!.NextAt);
+        Assert.Equal(0, await BooksAsync());
+    }
+
+    [Fact]
+    public async Task A_change_of_the_zone_does_not_try_last_weeks_time_again()
+    {
+        var reader = await MovedAsync("Asia/Kolkata");
+        using var harness = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(Utc("2026-12-22T12:00Z")));
+
+        Assert.Equal(0, await RunAsync(harness));
+
+        Assert.Equal(Utc("2026-12-28T01:30Z"), (await reader.SettingsAsync())!.NextAt);
+        Assert.Equal(0, await BooksAsync());
+    }
+
+    [Fact]
+    public async Task A_due_book_is_written_once_also_after_a_move_east()
+    {
+        var reader = await MovedAsync("Asia/Kolkata", next: Now, lastBook: new DateOnly(2026, 12, 14));
+        using var harness = DigestHarness.Create(Db, Whole());
+
+        Assert.Equal(1, await RunAsync(harness));
+
+        Assert.Equal(1, await BooksAsync());
+        Assert.Equal(Utc("2026-12-28T01:30Z"), (await reader.SettingsAsync())!.NextAt);
+    }
+
+    [Fact]
+    public async Task A_change_of_the_zone_leaves_a_book_that_is_being_written()
+    {
+        var reader = await MovedAsync("America/New_York", next: Now);
+        var lease = Now.AddMinutes(30);
+        await reader.Reader.SqlAsync($"UPDATE book_settings SET locked_until = {lease}");
+        using var harness = DigestHarness.Create(Db, []);
+
+        Assert.Equal(0, await RunAsync(harness));
+
+        var settings = (await reader.SettingsAsync())!;
+        Assert.Equal((Now, lease), (settings.NextAt, settings.LockedUntil));
+    }
+
+    [Fact]
+    public async Task A_change_of_the_zone_leaves_the_next_try_of_a_failed_book()
+    {
+        var reader = await MovedAsync("Asia/Kolkata", retrying: true);
+        using var harness = DigestHarness.Create(Db, [], clock: new FakeTimeProvider(Utc("2026-12-22T12:00Z")));
+
+        Assert.Equal(0, await RunAsync(harness));
+
+        Assert.Equal(_nextMonday, (await reader.SettingsAsync())!.NextAt);
     }
 
     [Fact]
