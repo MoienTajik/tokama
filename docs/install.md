@@ -147,20 +147,19 @@ How to put a copy back, and how to move to a new machine: [Backups and putting a
 
 ## Update
 
+If you put a version number in the image line, change it back to `latest` first: with a number, `docker compose pull`
+never gets a newer version.
+
 ```sh
-docker compose pull
-docker compose up -d
+docker compose pull && docker compose up -d
 ```
 
 Settings, About says whether there is a newer version.
 
 **From a Tokama that you built yourself to the ready image:** in `compose.yaml`, change only the image line to
-`ghcr.io/mojtabatajik/tokama:latest`. Keep your port and your data folder as they are. Then run the two commands above.
+`ghcr.io/mojtabatajik/tokama:latest`. Keep your port and your data folder as they are. Then run the command above.
 
 A Tokama that you built yourself is updated [another way](#update-a-build-of-your-own).
-
-If you put a version number in the image line, change it back to `latest` first: with a number, `docker compose pull`
-never gets a newer version.
 
 ### When an update goes wrong
 

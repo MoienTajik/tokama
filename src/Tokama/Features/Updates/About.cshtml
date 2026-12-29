@@ -23,10 +23,22 @@
       <p class="page__note">Released @Model.Released</p>
       @if (!string.IsNullOrWhiteSpace(Model.State.LatestNotes))
       {
-        <div class="u-stack u-stack--sm">
-          <p class="steps__title">What’s new</p>
-          <p class="updates__notes">@Model.State.LatestNotes</p>
-        </div>
+        var notes = ReleaseNotesHtml.Render(Model.State.LatestNotes);
+        @* A long text is folded, so that the update command stays in sight. *@
+        if (Model.State.LatestNotes.Length <= 800 && Model.State.LatestNotes.AsSpan().TrimEnd().Count('\n') < 15)
+        {
+          <div class="u-stack u-stack--sm">
+            <p class="steps__title">What’s new, from the release on GitHub</p>
+            @notes
+          </div>
+        }
+        else
+        {
+          <details class="disclosure">
+            <summary class="disclosure__summary"><span>What’s new, from the release on GitHub</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+            <div class="disclosure__body">@notes</div>
+          </details>
+        }
       }
       <div><a class="button button--sm" href="@SourceRepo.ReleaseUrl(Model.Newer!)" rel="noopener noreferrer"><tk-icon name="external-link" />Release @Model.Newer on GitHub</a></div>
       break;
@@ -55,23 +67,21 @@
   @if (Model.Card == UpdateCard.Newer)
   {
     <h2>Update</h2>
-    <p>Run these two on the machine where Tokama runs, in the folder with <code>compose.yaml</code>. Your feeds, digests and settings stay.</p>
+    <p>Run this on the machine where Tokama runs, in the folder with <code>compose.yaml</code>. Your feeds, digests and settings stay.</p>
   }
   else
   {
     <h2>How to update</h2>
-    <p>When a new version is out, run these two on the machine where Tokama runs, in the folder with <code>compose.yaml</code>.</p>
+    <p>When a new version is out, run this on the machine where Tokama runs, in the folder with <code>compose.yaml</code>.</p>
   }
-  <div class="u-stack u-stack--sm">
-    <div class="field__row">
-      <input class="field__control field__control--mono" id="update-pull" type="text" readonly aria-label="First command" value="docker compose pull">
-      <button class="button" type="button" data-copy="update-pull" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
-    </div>
-    <div class="field__row">
-      <input class="field__control field__control--mono" id="update-start" type="text" readonly aria-label="Second command" value="docker compose up -d">
-      <button class="button" type="button" data-copy="update-start" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
-    </div>
+  <div class="field__row">
+    <code class="field__control field__control--mono field__control--wrap" id="update-command" tabindex="0" role="textbox" aria-readonly="true" aria-label="The command that updates Tokama"><span class="updates__half">docker compose pull &amp;&amp;</span> <span class="updates__half">docker compose up -d</span></code>
+    <button class="button" type="button" data-copy="update-command" hidden><tk-icon name="copy" /><span data-copy-label>Copy</span></button>
   </div>
+  @if (Model.Card == UpdateCard.Newer)
+  {
+    <p class="page__note">Is there a version number in the image line of <code>compose.yaml</code>? Change it back to <code>latest</code> first.</p>
+  }
   <details class="disclosure">
     <summary class="disclosure__summary"><span>If an update goes wrong</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
     <div class="disclosure__body">
