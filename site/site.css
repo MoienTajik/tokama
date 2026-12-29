@@ -31,7 +31,16 @@
 .site__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
 .site__card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); }
 .site__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-7) var(--space-8); margin: 0; padding: 0; list-style: none; }
-.site__wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-5); padding: var(--space-8); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); }
+.site__needs { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--color-text-secondary); }
+.site__need { display: flex; align-items: flex-start; gap: var(--space-3); }
+.site__need .icon { flex: none; margin-top: var(--space-icon-offset-md); color: var(--color-ok); }
+.site__ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.site__code { padding: var(--space-4) var(--space-5); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--font-size-mono); line-height: var(--line-height-reader); overflow-wrap: anywhere; }
+.site__command { display: block; padding: 0; background: none; font-size: inherit; }
+/* Small enough in the narrow card of the hero that the whole line stays on one line. */
+.site__get .site__code { font-size: var(--font-size-small); }
+/* The prompt is drawn, so a copied command does not carry it. */
+.site__command::before { content: "$ "; color: var(--color-text-muted); }
 .site__footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-7) 0 0; border-top: var(--border-width) solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }
 .site__mascot { position: absolute; right: var(--space-6); bottom: calc(100% - 30px); }
 .site__links { display: flex; flex-wrap: wrap; gap: var(--space-5); }
@@ -44,9 +53,10 @@
   .site__title { font-size: 2.5rem; }
   .site__lead { font-size: var(--font-size-lead); }
   .site__heading, .site__prose-title { font-size: var(--font-size-heading); line-height: var(--line-height-tight); }
-  .site__split, .site__panel, .site__cards, .site__list { grid-template-columns: minmax(0, 1fr); }
+  .site__split, .site__panel, .site__cards, .site__list, .site__ways { grid-template-columns: minmax(0, 1fr); }
   .site__split, .site__panel { gap: var(--space-7); }
-  .site__panel, .site__wait { padding: var(--space-7) var(--space-5); }
+  .site__panel { padding: var(--space-7) var(--space-5); }
+  .site__code { padding: var(--space-4); font-size: var(--font-size-small); }
   .site__mascot { right: var(--space-4); }
   .site__footer { margin-top: var(--space-7); }
   .site__top { grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }

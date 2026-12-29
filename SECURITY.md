@@ -6,7 +6,7 @@ Please report a vulnerability privately: open the **Security** tab of this repos
 Say what you did, what happened and what you expected. A small example that shows the problem helps most. Leave real
 keys, passwords and other people's data out of the report.
 
-There is no release yet, so fixes go to the `main` branch.
+Fixes come in a new release. Only the latest release gets them, so update to it.
 
 ## Known limits
 

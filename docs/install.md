@@ -1,22 +1,21 @@
 # Install Tokama
 
-Tokama runs in Docker: one container, one data folder, for one person.
-
-There is no release and no ready image yet. So you build the image yourself from this source. It takes a few commands.
+Tokama runs in Docker: one container, one data folder, for one person. A ready image is at
+`ghcr.io/mojtabatajik/tokama`. You can also [build it from the source](#build-from-the-source).
 
 ## What you need
 
-- Docker with Compose, on an amd64 or arm64 machine, and Git.
+- Docker with Compose, on an amd64 or arm64 machine.
 - A local disk for your data. Tokama keeps it in `/data`, which must be a Docker volume (the default) or a folder on a
   local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
   there.
+- On Windows, run the commands in WSL.
+- An API key from Anthropic. Tokama asks for it after the first start.
 
 ## Install with one command
 
-For a released Tokama, from 1.0.0 on. Until then, use "Install" below.
-
-**On a server that the internet can reach,** do not run the script: use the steps by hand below, and read "On a server
-that the internet can reach" before `docker compose up -d`.
+**On a server that the internet can reach,** do not run the script: use [the steps by hand](#the-same-by-hand), and read
+[On a server that the internet can reach](#on-a-server-that-the-internet-can-reach) before `docker compose up -d`.
 
 In the folder where you want Tokama to live:
 
@@ -29,6 +28,9 @@ and starts it. It asks for another port when 8080 is taken, and says where to op
 Tokama, never uses `sudo`, and changes nothing that is there already. On a machine that still has Tokama's data, it
 stops and shows the commands that start Tokama with that data.
 
+When it is done, open Tokama at the address it shows and **choose your password at once.** Until you do, anyone who can
+open the page can choose it.
+
 To read it first, run what you have read:
 
 ```sh
@@ -39,7 +41,10 @@ sh install.sh
 
 Each release also has the script.
 
-The same by hand:
+## The same by hand
+
+**On a server that the internet can reach,** [change the port line](#on-a-server-that-the-internet-can-reach) before the
+last command.
 
 ```sh
 mkdir tokama && cd tokama
@@ -47,41 +52,23 @@ curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/comp
 docker compose up -d
 ```
 
-Then open `http://localhost:8080` and **choose your password at once.**
-
-## Install
-
-Get the source and build the image. Give it a version number: without one, Tokama never looks for a new version.
-
-```sh
-git clone https://github.com/MojtabaTajik/tokama.git tokama-source
-cd tokama-source
-docker build -f src/Tokama.Web/Dockerfile --build-arg VERSION=0.9.0 --build-arg REVISION="$(git rev-parse HEAD)" -t ghcr.io/mojtabatajik/tokama:0.9.0 .
-```
-
-Make a folder for your Tokama, beside the source, and copy the compose file into it:
-
-```sh
-mkdir ../tokama
-cp compose.yaml ../tokama/
-cd ../tokama
-```
-
-Open `compose.yaml` there. Change the end of the image line from `:latest` to `:0.9.0`. If other devices must not reach
-Tokama, read "On a server that the internet can reach" first. Then start it:
-
-```sh
-docker compose up -d
-```
-
-Open `http://localhost:8080` and **choose your password at once.** Until you do, anyone who can open the page can
+Then open `http://localhost:8080` and **choose your password at once.** Until you do, anyone who can open the page can
 choose it. From another device on your network, use the machine's name or address in place of `localhost`.
 
-Run all the `docker compose` commands below in this folder.
+Run all the `docker compose` commands below in the folder `tokama`.
 
 ## On a server that the internet can reach
 
-Do this before the first start. In `compose.yaml`, change the port line to:
+Do this before the first start. These are the steps by hand, with the port line changed before the start:
+
+```sh
+mkdir tokama && cd tokama
+curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/compose.yaml
+sed -i 's/"8080:8080"/"127.0.0.1:8080:8080"/' compose.yaml
+docker compose up -d
+```
+
+If you have `compose.yaml` already, leave out the first two lines. The port line then reads:
 
 ```yaml
       - "127.0.0.1:8080:8080"
@@ -100,7 +87,8 @@ After that, put https in front of it.
 
 ## Another port
 
-Change the left number of the port line, for example `"9000:8080"`, and run `docker compose up -d`.
+Change the left number of the port line, for example `"9000:8080"`, and run `docker compose up -d`. On a server, keep
+`127.0.0.1:` in front.
 
 ## https
 
@@ -134,7 +122,8 @@ sudo chown 1654:1654 data
 ```
 
 Then in `compose.yaml`, change `data:/data` to `./data:/data`. Do this before the first start: Tokama does not move
-data from the volume to the folder.
+data from the volume to the folder. The one-line script starts Tokama at once, so for a folder of your own use
+[the steps by hand](#the-same-by-hand) and change `compose.yaml` before the last command.
 
 ## Backups
 
@@ -158,29 +147,34 @@ How to put a copy back, and how to move to a new machine: [Backups and putting a
 
 ## Update
 
-In the source folder, get the new source and build it under a new number:
-
 ```sh
-git pull
-docker build -f src/Tokama.Web/Dockerfile --build-arg VERSION=0.9.1 --build-arg REVISION="$(git rev-parse HEAD)" -t ghcr.io/mojtabatajik/tokama:0.9.1 .
+docker compose pull
+docker compose up -d
 ```
 
-Then change the image line in your `compose.yaml` to `:0.9.1` and run `docker compose up -d`. Until there is a release,
-`docker compose pull` has nothing to get, and Settings, About can't say whether there is a newer version.
+Settings, About says whether there is a newer version.
+
+**From a Tokama that you built yourself to the ready image:** in `compose.yaml`, change only the image line to
+`ghcr.io/mojtabatajik/tokama:latest`. Keep your port and your data folder as they are. Then run the two commands above.
+
+A Tokama that you built yourself is updated [another way](#update-a-build-of-your-own).
+
+If you put a version number in the image line, change it back to `latest` first: with a number, `docker compose pull`
+never gets a newer version.
 
 ### When an update goes wrong
 
 Before an update changes the database, Tokama copies it to `backups` in the data folder.
 
-- **Tokama did not start, and the log says that nothing was changed:** put the version you had back into the image line
-  and run `docker compose up -d`. You need no copy.
+- **Tokama did not start, and the log says that nothing was changed:** in the image line of `compose.yaml`, replace
+  `latest` with the number of the version you had, for example `:1.0.0`, and run `docker compose up -d`. You need no copy.
 - **It started, and the new version is bad:** [put the copy from before the update
   back](backup.md#after-an-update-that-went-wrong).
 
 ## Check where an image comes from
 
-For a released image, from 1.0.0 on. This shows that the release workflow of this repository built the image that you
-run, from the tag of the version that you name. It needs the GitHub CLI, signed in.
+For the ready image. This shows that the release workflow of this repository built the image that you run, from the tag
+of the version that you name. It needs the GitHub CLI, signed in.
 
 First ask Docker for the digest of the image you have. With another tag than `latest` in `compose.yaml`, write that tag
 here:
@@ -195,6 +189,43 @@ of `v1.0.0`:
 ```sh
 gh attestation verify oci://<the line from above> --repo MojtabaTajik/tokama --signer-workflow MojtabaTajik/tokama/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
 ```
+
+## Build from the source
+
+In place of the ready image. You need Git too. Get the source and build the image:
+
+```sh
+git clone https://github.com/MojtabaTajik/tokama.git tokama-source
+cd tokama-source
+docker build -f src/Tokama.Web/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t tokama:source .
+```
+
+Make a folder for your Tokama, beside the source, and copy the compose file into it:
+
+```sh
+mkdir ../tokama
+cp compose.yaml ../tokama/
+cd ../tokama
+```
+
+Open `compose.yaml` there and change the image line to `image: tokama:source`. If other devices must not reach Tokama,
+read [On a server that the internet can reach](#on-a-server-that-the-internet-can-reach) first. Then start it with
+`docker compose up -d` and choose your password, as above.
+
+A build without a version number never looks for a new version.
+
+### Update a build of your own
+
+In the source folder (the image line in your `compose.yaml` must say `tokama:source`):
+
+```sh
+git pull
+docker build -f src/Tokama.Web/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t tokama:source .
+```
+
+Then run `docker compose up -d` in the folder `tokama`. To go back after a bad update, check out the earlier version in
+the source folder and build again. [When an update goes wrong](#when-an-update-goes-wrong) says whether to put a copy
+back too.
 
 ## Forgot your password?
 

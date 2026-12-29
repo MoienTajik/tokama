@@ -1,7 +1,8 @@
 name: Project page
 
-# Puts site/ on GitHub Pages. Only a person with write access starts it, and only main goes online: no push and no pull
-# request deploys. The page's tests run in CI, before the merge.
+# Puts site/ on GitHub Pages, with the install.sh of the latest published release beside it. Only a person with write
+# access starts it, and only main goes online: no push, no pull request and no release deploys. So after a release,
+# start it again: until then /install.sh is the earlier one. The page's tests run in CI, before the merge.
 on:
   workflow_dispatch:
 
@@ -27,6 +28,18 @@ jobs:
 
       - name: Build
         run: bash site/build.sh _site
+
+      # Not a copy from main: the script at /install.sh is the released one. A draft or a pre-release is not taken.
+      - name: Add the install script of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern install.sh --dir _site ||
+            { echo "::error::No published release with an install.sh" >&2; exit 1; }
+          [ -s _site/install.sh ] && [ "$(head -n 1 _site/install.sh)" = '#!/bin/sh' ] &&
+            [ "$(tail -n 1 _site/install.sh)" = main ] ||
+            { echo "::error::The release's install.sh is empty, cut off or no sh script" >&2; exit 1; }
 
       - name: Hand over the page
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
