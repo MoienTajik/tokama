@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>As built · Weekly book: the notices · 2 of 8</title>
+<title>As built · Weekly book: the notices · 2 of 9</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -914,7 +914,7 @@ body{margin:0;background:#05070B}
 </helmet>
 <div class="board" style="width: 4100px">
 <header class="board__head">
-<h1 class="board__title">As built · Weekly book: the notices · 2 of 8</h1>
+<h1 class="board__title">As built · Weekly book: the notices · 2 of 9</h1>
 <p class="board__intro">The notices above the list on /saved/books when a book failed or a book day gave no book.</p>
 <ul class="board__rules"><li>Made from the built app: the page’s own markup and stylesheet, captured from the running review host and brought up to date by hand where the page changed later. The content is sample data; nothing here is a reader’s.</li><li>A failed book is tried again on the next two days and by hand twice in 24 hours. The other reasons have their own sentences in <code>Features/Books/BookNotice.cs</code>; a reason the reader’s API key can mend shows a link to the key in place of “Try again now”.</li><li>With fewer than 3 pieces left for another try the notice has no button and promises no book: “This book no longer has enough pieces to write it.”</li><li>In a thin week Tokama fills the book up with its best picks, so “No book” has three reasons: fewer than 2 pieces of the reader’s own, no piece with enough text, or too few picks. The first sentence gives the reason of that day; the second says what the pieces do now; the last is always “Nothing was written and nothing was charged.”</li><li>“See the 3 pieces” shows whenever there is a piece. “Change the minimum” shows only for too few picks: for the other two reasons a smaller minimum would not have brought a book.</li><li>The review data gives no piece enough text and has one state of the pieces, so for the cases here rows in the review host’s database were changed by hand (longer texts, fewer saves, the minimum, the reason of a skipped day). The pages are the app’s own. The limit is a row added to the review data by hand.</li></ul>
 </header>
@@ -1066,7 +1066,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -1222,7 +1222,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -1377,7 +1377,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -1532,7 +1532,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -1687,7 +1687,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -1845,7 +1845,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -2003,7 +2003,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -2061,7 +2061,7 @@ body{margin:0;background:#05070B}
           
         </div><div class="notice__actions">
               <a class="button button--sm" href="/saved/next-book">See the 7 pieces</a>
-              <a class="button button--quiet button--sm" href="/settings/book">Change the minimum</a>
+              <a class="button button--quiet button--sm" href="/settings/schedule#book">Change the minimum</a>
           </div></div></div>
       <ul class="books__list">
           <li>
@@ -2162,7 +2162,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -2220,7 +2220,7 @@ body{margin:0;background:#05070B}
           
         </div><div class="notice__actions">
               <a class="button button--sm" href="/saved/next-book">See the 7 pieces</a>
-              <a class="button button--quiet button--sm" href="/settings/book">Change the minimum</a>
+              <a class="button button--quiet button--sm" href="/settings/schedule#book">Change the minimum</a>
           </div></div></div>
       <ul class="books__list">
           <li>
@@ -2321,7 +2321,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
@@ -2379,7 +2379,7 @@ body{margin:0;background:#05070B}
           
         </div><div class="notice__actions">
               <a class="button button--sm" href="/saved/next-book">See the 7 pieces</a>
-              <a class="button button--quiet button--sm" href="/settings/book">Change the minimum</a>
+              <a class="button button--quiet button--sm" href="/settings/schedule#book">Change the minimum</a>
           </div></div></div>
       <ul class="books__list">
           <li>
@@ -2480,7 +2480,7 @@ body{margin:0;background:#05070B}
             </article>
           </li>
       </ul>
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
   </div>
 </div>
 
