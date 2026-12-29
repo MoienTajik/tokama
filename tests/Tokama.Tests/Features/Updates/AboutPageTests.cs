@@ -118,7 +118,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     }
 
     [Fact]
-    public async Task The_release_text_is_shown_as_text_and_the_only_link_to_the_release_is_ours()
+    public async Task The_release_text_cannot_bring_markup_or_a_foreign_link()
     {
         const string notes = "<script>alert(1)</script>\n[more](https://evil.example/a)\n<a href=\"https://evil.example/b\">b</a> https://evil.example/c";
         await ChangeRowAsync(row => (row.LatestVersion, row.LatestNotes, row.LatestPublishedAt) = ("1.5.0", notes, _now));
@@ -129,11 +129,32 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         var raw = await response.Content.ReadAsStringAsync(Ct);
 
         var shown = Notes().Match(raw).Groups[1].Value;
-        Assert.DoesNotContain("<", shown, StringComparison.Ordinal);
-        Assert.Equal(notes, WebUtility.HtmlDecode(shown).ReplaceLineEndings("\n"));
+        Assert.Contains("more (https://evil.example/a)", WebUtility.HtmlDecode(shown), StringComparison.Ordinal);
+        Assert.Contains("&lt;script&gt;", shown, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"https://evil", raw, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>", raw, StringComparison.Ordinal);
         Assert.Contains("href=\"https://github.com/MojtabaTajik/tokama/releases/tag/v1.5.0\"", raw, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(800, 1, false)]
+    [InlineData(801, 1, true)]
+    [InlineData(1, 15, false)]
+    [InlineData(1, 16, true)]
+    public async Task A_long_release_text_is_folded(int length, int lines, bool folded)
+    {
+        var notes = string.Join('\n', Enumerable.Repeat(new string('a', length), lines)) + "\n";
+        // The line break at the end counts as a character, so the text of exactly 800 goes without it.
+        await ChangeRowAsync(row => (row.LatestVersion, row.LatestNotes) = ("1.5.0", length > 1 ? notes.TrimEnd() : notes));
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.Contains("<div class=\"updates__notes\"><p class=\"updates__notes-text\">a", card, StringComparison.Ordinal);
+        Assert.Contains("What’s new, from the release on GitHub", card, StringComparison.Ordinal);
+        Assert.Equal(folded, card.Contains("<details class=\"disclosure\">", StringComparison.Ordinal));
+        Assert.DoesNotContain("<details class=\"disclosure\" open", card, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -161,8 +182,27 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         Assert.Contains("value=\"docker compose run --rm tokama restore\"", about, StringComparison.Ordinal);
         // Each Copy button names a field of its own.
         var buttons = CopyButton().Matches(about).Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(5, buttons.Distinct().Count());
+        Assert.Equal(4, buttons.Distinct().Count());
         Assert.All(buttons, id => Assert.Single(Regex.Matches(about, $" id=\"{id}\"")));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1.5.0")]
+    public async Task The_update_is_one_command_shown_once(string? latest)
+    {
+        await ChangeRowAsync(row => row.LatestVersion = latest);
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var about = await GetAsync(client, _page);
+
+        Assert.Single(Regex.Matches(about, "<span class=\"updates__half\">docker compose pull &&</span> <span class=\"updates__half\">docker compose up -d</span></code>"));
+        Assert.Single(Regex.Matches(about, "docker compose pull"));
+        // Only with a newer version out: a number in the image line would keep it away.
+        Assert.Equal(latest is not null, about.Contains(
+            "Is there a version number in the image line of <code>compose.yaml</code>? Change it back to <code>latest</code> first.",
+            StringComparison.Ordinal));
     }
 
     [Fact]
@@ -294,7 +334,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     [GeneratedRegex("<section class=\"card\">.*?</section>", RegexOptions.Singleline, 5000)]
     private static partial Regex Card();
 
-    [GeneratedRegex("<p class=\"updates__notes\">(.*?)</p>", RegexOptions.Singleline, 5000)]
+    [GeneratedRegex("<div class=\"updates__notes\">(.*?)</div>", RegexOptions.Singleline, 5000)]
     private static partial Regex Notes();
 
     [GeneratedRegex("data-copy=\"([^\"]+)\"", RegexOptions.None, 5000)]
