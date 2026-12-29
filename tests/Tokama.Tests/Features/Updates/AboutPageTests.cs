@@ -62,9 +62,8 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         Assert.Equal(state is "failed after an answer" or "never answered", card.Contains("notice--warn", StringComparison.Ordinal));
         foreach (var html in new[] { about, today })
         {
-            Assert.Equal(chip, html.Contains("""<a aria-label="Update: 1.5.0" class="chip chip--ok nav__update" href="/settings/about"><span>Update<span class="nav__update-version">: 1.5.0</span></span></a>""", StringComparison.Ordinal));
-            Assert.Equal(chip, html.Contains("nav__dot", StringComparison.Ordinal));
-            Assert.Equal(chip, html.Contains(", an update is ready", StringComparison.Ordinal));
+            // The button of the wide header and its copy for a phone.
+            Assert.Equal(chip ? 2 : 0, Regex.Count(html, """<a aria-label="Update to 1.5.0" class="chip nav__update( nav__update--bar)?" href="/settings/about">"""));
         }
 
         Assert.Equal(chip, about.Contains("""<span class="chip chip--ok subnav__count">1.5.0</span>""", StringComparison.Ordinal));
