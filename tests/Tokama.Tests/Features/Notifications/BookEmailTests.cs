@@ -66,7 +66,7 @@ public sealed class BookEmailTests(DatabaseFixture databases) : DigestTestBase(d
         Assert.Equal("Your book is ready: Warm houses", message.Subject);
         Assert.Equal(
             "Your book is ready: Warm houses\n\n2 chapters, about 6 minutes.\n\nDownload your book: https://tokama.example/saved/books\n\n"
-            + "Read on a Kindle? Tokama can email each new book to it.\nSet it up: https://tokama.example/settings/book#kindle\n\n"
+            + "Read on a Kindle? Tokama can email each new book to it.\nSet it up: https://tokama.example/settings/book?kindle=open\n\n"
             + "You get an email when a digest or your weekly book is ready.\n" + _settingsLine,
             Text(message));
         Assert.Empty(message.Attachments);

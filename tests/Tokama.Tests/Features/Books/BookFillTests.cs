@@ -346,10 +346,8 @@ public sealed class BookFillTests(DatabaseFixture databases) : DigestTestBase(da
         var next = await TodayPage.GetAsync(client, "/saved/next-book");
         Assert.Equal((_time, note), (next.TextOf(".books__next-when"), next.TextOf(".books__next .page__note")));
         Assert.Equal(own + pointers, next.Count(".row")); // the picks are not listed
-        var settings = await TodayPage.GetAsync(client, "/settings/book");
-        Assert.Equal(
-            ("Next book: " + _time, card + " See what is in it"),
-            (settings.TextOf(".books__next-when"), settings.TextOf(".books__next .page__note")));
+        var settings = await TodayPage.GetAsync(client, "/settings/schedule");
+        Assert.Equal(card + " See what is in it", settings.Texts("#book .page__note")[0]);
     }
 
     [Fact]
@@ -361,11 +359,11 @@ public sealed class BookFillTests(DatabaseFixture databases) : DigestTestBase(da
         using var client = factory.CreateSignedInClient();
 
         var next = await TodayPage.GetAsync(client, "/saved/next-book");
-        var settings = await TodayPage.GetAsync(client, "/settings/book");
+        var settings = await TodayPage.GetAsync(client, "/settings/schedule");
 
         Assert.Equal(1, next.Count(".row"));
         Assert.Equal("No piece stays until that day. A book needs 2 of your own by then: " + _start, next.TextOf(".books__next .page__note"));
-        Assert.StartsWith("No pieces yet. A book needs 2 of your own.", settings.TextOf(".books__next .page__note"), StringComparison.Ordinal);
+        Assert.StartsWith("No pieces yet. A book needs 2 of your own.", settings.Texts("#book .page__note")[0], StringComparison.Ordinal);
     }
 
     private const string _nothing = " Nothing was written and nothing was charged.";

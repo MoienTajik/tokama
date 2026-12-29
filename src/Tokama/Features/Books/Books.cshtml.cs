@@ -84,7 +84,7 @@ public sealed class BooksModel(
         On = settings is { Enabled: true };
         if (!On && !hasReady)
         {
-            return LocalRedirect("/settings/book");
+            return LocalRedirect("/settings/schedule#book");
         }
 
         var now = time.GetUtcNow();

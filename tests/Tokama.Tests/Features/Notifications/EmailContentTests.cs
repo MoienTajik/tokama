@@ -136,7 +136,7 @@ public sealed class EmailContentTests
         Assert.Equal(links, html.Split("<a href=").Length - 1);
         Assert.Equal(button, html.Contains("Download your book</a></td>", StringComparison.Ordinal));
         Assert.Equal(!button, html.Contains(">All your books</a></p>", StringComparison.Ordinal));
-        Assert.Equal(kindle == ReadyBookKindle.Offer, html.Contains("https://tokama.example/settings/book#kindle", StringComparison.Ordinal));
+        Assert.Equal(kindle == ReadyBookKindle.Offer, html.Contains("https://tokama.example/settings/book?kindle=open", StringComparison.Ordinal));
     }
 
     [Fact]

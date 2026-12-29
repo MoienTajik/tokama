@@ -39,7 +39,7 @@
             }
             @if (notice.CanLower)
             {
-              <a class="button button--quiet button--sm" href="/settings/book">Change the minimum</a>
+              <a class="button button--quiet button--sm" href="/settings/schedule#book">Change the minimum</a>
             }
           </tk-notice-actions>
         </tk-notice>
@@ -156,7 +156,7 @@
       </ul>
       @if (Model.OffersKindle)
       {
-        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book#kindle">Set it up</a></p>
+        <p class="page__note">Read on a Kindle? Tokama can email each new book to it. <a href="/settings/book?kindle=open">Set it up</a></p>
       }
     }
     @if (Model.Number > 1 || Model.HasOlder)

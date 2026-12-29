@@ -119,7 +119,7 @@ internal static partial class ScheduleHtml
     public static string? SelectedZone(string html) =>
         Regex.Matches(html, "<option[^>]*\\sselected=[^>]*>").SingleOrDefault() is { } option ? Attr(option.Value, "value") : null;
 
-    /// <summary>The "Next digest" time, or null when the box is not shown.</summary>
+    /// <summary>The saved "Next digest" time in the top card, or null without a schedule.</summary>
     public static string? BoxTime(string html) =>
         BoxTimeRegex().Match(html) is { Success: true } m ? m.Groups[1].Value : null;
 
@@ -132,18 +132,25 @@ internal static partial class ScheduleHtml
         return pressed is null ? null : Attr(pressed, "value");
     }
 
-    /// <summary>The one line about cost.</summary>
-    public static string CostText(string html) =>
-        WebUtility.HtmlDecode(Regex.Matches(html, "<p class=\"page__note\">([^<]*)</p>").Single().Groups[1].Value);
+    /// <summary>What a press that did not save says Save would do, or null.</summary>
+    public static string? Unsaved(string html) =>
+        Regex.Match(html, "<p class=\"field__help\" role=\"status\">([^<]*)</p>") is { Success: true } m ? WebUtility.HtmlDecode(m.Groups[1].Value) : null;
+
+    /// <summary>The one line about the cost of the digests, in their form.</summary>
+    public static string CostText(string html)
+    {
+        var form = Regex.Match(html, "<form id=\"schedules-digest\".*?</form>", RegexOptions.Singleline).Value;
+        return WebUtility.HtmlDecode(Regex.Matches(form, "<p class=\"page__note\">([^<]*)</p>").Single().Groups[1].Value);
+    }
 
     public static int Count(string html, string text) => Regex.Count(html, Regex.Escape(text));
 
     /// <summary>How many elements carry the boolean attribute (it renders as <c>autofocus="autofocus"</c>).</summary>
     public static int Autofocus(string html) => Regex.Count(html, " autofocus=");
 
-    [GeneratedRegex("<span class=\"schedules__next-time\">([^<]*)</span>")]
+    [GeneratedRegex("<span class=\"next__label\">Next digest</span><span class=\"next__time\">([^<]*)</span>")]
     private static partial Regex BoxTimeRegex();
 
-    [GeneratedRegex("<span class=\"schedules__next-in\">([^<]*)</span>")]
+    [GeneratedRegex("Next digest</span><span class=\"next__time\">[^<]*</span><span class=\"next__in\">([^<]*)</span>")]
     private static partial Regex BoxInRegex();
 }

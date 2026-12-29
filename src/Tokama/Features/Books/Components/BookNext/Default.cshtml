@@ -1,0 +1,2 @@
+@model Tokama.Features.Books.Components.BookNext.BookNextModel
+<p class="next"><tk-icon name="book-open" class="next__icon" /><span class="next__label">Next book</span><span class="next__time">@Model.Time</span>@if (Model.In is not null){<span class="next__in">@Model.In</span>}</p>

@@ -1,19 +1,19 @@
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
-@model Tokama.Features.Books.IndexModel
+@model Tokama.Features.Books.Components.BookCard.BookCardModel
 @{
     var card = Model.Kindle!;
 }
-<div id="kindle" class="u-stack u-stack--lg">
-  @if (Model.KindleSaved)
-  {
-    <tk-notice kind="ok" block="true">Saved. Your next book also goes to your Kindle.</tk-notice>
-  }
-  @if (Model.KindleSent)
-  {
-    <tk-notice kind="ok" block="true">@BookWords.Sending</tk-notice>
-  }
-  <section class="card books__kindle" aria-labelledby="kindle-title">
-    <div class="u-cluster"><h2 class="card__title" id="kindle-title">Send to Kindle</h2><span class="chip">Optional</span></div>
+<details class="disclosure" id="kindle" open="@Model.KindleOpen">
+  <summary class="disclosure__summary"><span>Send to Kindle</span><span class="chip">Optional</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+  <div class="disclosure__body">
+    @if (Model.KindleSaved)
+    {
+      <tk-notice kind="ok" block="true">Saved. Your next book also goes to your Kindle.</tk-notice>
+    }
+    @if (Model.KindleSent)
+    {
+      <tk-notice kind="ok" block="true">@BookWords.Sending</tk-notice>
+    }
     @if (card.Sender is null)
     {
       <p>You don’t need a Kindle: every book is under <a href="/saved/books">Saved, Books</a> to download. If you have one, Tokama can also email each book to it, through your own mail account.</p>
@@ -55,13 +55,13 @@
           <p class="page__note">Each book is emailed to</p>
           <p class="books__kindle-to">@card.Address</p>
         </div>
-        <form method="post" asp-page-handler="kindleSend" class="u-cluster">
+        <form method="post" action="/settings/book?handler=kindleSend" asp-antiforgery="true" class="u-cluster">
           @if (card.HasBook)
           {
             <button class="button" type="submit">Send my last book now</button>
           }
-          <a class="button" href="/settings/book?kindle=change#kindle">Change the address</a>
-          <button class="button button--danger" type="submit" asp-page-handler="kindleStop">Stop sending</button>
+          <a class="button" href="/settings/book?kindle=change">Change the address</a>
+          <button class="button button--danger" type="submit" formaction="/settings/book?handler=kindleStop">Stop sending</button>
         </form>
         @if (Model.KindleLimit)
         {
@@ -74,6 +74,6 @@
         <partial name="/Features/Books/_KindleSender.cshtml" model="card" />
       </div>
     }
-  </section>
-</div>
+  </div>
+</details>
 <script src="/_content/Tokama/shared/copy.js" defer></script>

@@ -71,7 +71,7 @@ public sealed class SmallScreenTests(TestDb db, BrowserFixture browser) : IClass
             }
         }
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Save schedule" }).Last.ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save digest" }).Last.ClickAsync();
 
         await Expect(page.Locator("fieldset:has(#schedules-days-error)")).ToBeFocusedAsync();
         Assert.True(await InViewAsync(page, "fieldset:has(#schedules-days-error) legend", ".toggles", "#schedules-days-error"));

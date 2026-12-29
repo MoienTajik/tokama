@@ -57,4 +57,32 @@ public sealed class TimeTextTests
 
     private static DateTimeOffset Utc(string iso) =>
         DateTimeOffset.Parse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+
+    // now is Monday 18:00 in Amsterdam unless a row says otherwise
+    [Theory]
+    [InlineData("2026-12-21T17:00:30Z", "in 1 minute")]       // W1
+    [InlineData("2026-12-21T17:01Z", "in 1 minute")]          // W2
+    [InlineData("2026-12-21T17:40Z", "in 40 minutes")]        // W3
+    [InlineData("2026-12-21T17:59Z", "in 59 minutes")]        // W4
+    [InlineData("2026-12-21T17:59:30Z", "in 1 hour")]         // W5
+    [InlineData("2026-12-21T18:00Z", "in 1 hour")]            // W6
+    [InlineData("2026-12-21T18:29Z", "in 1 hour")]            // W7
+    [InlineData("2026-12-21T18:30Z", "in 2 hours")]           // W8
+    [InlineData("2026-12-22T06:00Z", "in 13 hours")]          // W9
+    [InlineData("2026-12-22T16:59Z", "in 24 hours")]          // W10
+    [InlineData("2026-12-22T17:00Z", "in 1 day")]             // W11
+    [InlineData("2026-12-23T05:00Z", "in 2 days")]            // W12
+    [InlineData("2026-12-27T07:00Z", "in 6 days")]            // W13
+    [InlineData("2026-12-21T17:00Z", null)]                   // W14: at the due time
+    [InlineData("2026-12-21T15:00Z", null)]                   // W15: past
+    public void In_rounds_minutes_up_hours_to_the_nearest_and_counts_calendar_days(string due, string? expected) =>
+        Assert.Equal(expected, TimeText.In(Utc(due), Utc("2026-12-21T17:00Z"), "Europe/Amsterdam"));
+
+    [Theory]
+    [InlineData("2026-03-28T06:00Z", "2026-03-29T05:00Z", "in 23 hours")]   // W16: spring forward
+    [InlineData("2026-10-24T05:00Z", "2026-10-25T06:00Z", "in 1 day")]      // W17: 25 hours, next calendar day
+    [InlineData("2026-12-21T22:30Z", "2026-12-22T23:30Z", "in 2 days")]     // W18: 25 hours over two midnights
+    [InlineData("2026-12-20T08:00Z", "2026-12-27T07:00Z", "in 7 days")]     // P11: a week ahead
+    public void In_follows_the_calendar_across_zone_changes(string now, string due, string expected) =>
+        Assert.Equal(expected, TimeText.In(Utc(due), Utc(now), "Europe/Amsterdam"));
 }

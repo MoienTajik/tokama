@@ -1,0 +1,9 @@
+/* When something comes next: a label, the time, and how long until then. */
+.next { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+.next .next__icon { align-self: center; color: var(--color-text-muted); }
+.next__label { min-width: 6.5rem; color: var(--color-text-secondary); }
+.next__time { font-size: var(--font-size-lead); font-weight: var(--font-weight-strong); color: var(--color-text); }
+.next__in { color: var(--color-text-muted); }
+@media (max-width: 720px) {
+  .next__label { min-width: 0; flex: 1 0 60%; }
+}

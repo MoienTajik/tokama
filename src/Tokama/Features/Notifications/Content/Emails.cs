@@ -68,7 +68,7 @@ internal static class Emails
         {
             IsLink = onItsWay,
             Note = offer ? "Read on a Kindle? Tokama can email each new book to it." : null,
-            NoteLink = offer ? new EmailLink("Set it up", new Uri(site, "/settings/book#kindle")) : null,
+            NoteLink = offer ? new EmailLink("Set it up", new Uri(site, "/settings/book?kindle=open")) : null,
         };
     }
 

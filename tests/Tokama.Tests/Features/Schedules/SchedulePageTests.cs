@@ -11,7 +11,7 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private const string _amsterdam = "Europe/Amsterdam";
-    private const string _saved = "/settings/schedule?saved=1";
+    private const string _saved = "/settings/schedule?saved=1#digest";
 
     [Fact]
     public async Task A_reader_without_a_row_gets_the_form_with_the_morning_default_and_nothing_is_written()
@@ -28,10 +28,28 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Null(BoxTime(html));
         Assert.DoesNotContain("<script", html, StringComparison.Ordinal);
         Assert.Null(BoxIn(html));
-        Assert.Contains("<form method=\"post\" novalidate", html, StringComparison.Ordinal);
+        Assert.Matches("<form id=\"schedules-digest\"[^>]* novalidate", html);
         Assert.DoesNotContain(" required", html, StringComparison.Ordinal);
         Assert.Equal(0, Autofocus(html));
         Assert.Null(await s.RowAsync());
+    }
+
+    [Fact]
+    public async Task Without_a_schedule_the_time_zone_is_open_and_says_what_saves_it()
+    {
+        await using var s = await ScheduleSession.StartAsync(db);
+
+        var html = WebUtility.HtmlDecode(await s.GetHtmlAsync());
+
+        Assert.Matches("<details class=\"disclosure\" open", html);
+        Assert.Contains("Saved with “Save digest”.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Save time zone", html, StringComparison.Ordinal);
+        Assert.Contains("form=\"schedules-digest\"", ZoneSelect(html), StringComparison.Ordinal);
+
+        await s.SaveAsync("1234567", ["07:00"], _amsterdam);
+        var saved = WebUtility.HtmlDecode(await s.GetHtmlAsync());
+        Assert.DoesNotContain("Saved with", saved, StringComparison.Ordinal);
+        Assert.Contains("Save time zone", saved, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -178,9 +196,10 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal("true", Attr(ZoneSelect(html), "aria-invalid"));
         Assert.Null(SelectedZone(html));
         Assert.DoesNotContain("Olympus", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("schedules__next", html, StringComparison.Ordinal);
-        Assert.Equal(1, Autofocus(html)); // on the days, the first error of the page
-        Assert.Matches("<fieldset[^>]*schedules-days-error[^>]* autofocus=", html);
+        Assert.Equal("Tomorrow at 07:00", BoxTime(html));
+        Assert.Null(Unsaved(html));
+        Assert.Equal(1, Autofocus(html)); // on the time zone, the first error of the page
+        Assert.Contains(" autofocus=", ZoneSelect(html), StringComparison.Ordinal);
         var after = await s.RowAsync();
         Assert.Equal(before!.UpdatedAt, after!.UpdatedAt);
         Assert.Equal(before.NextDueAt, after.NextDueAt);
@@ -213,14 +232,14 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal([1, 2, 3, 4, 5], CheckedDays(html));
         Assert.Equal(["07:00", "18:00"], Times(html));
         Assert.Equal("weekdays", PressedPreset(html));
-        Assert.Equal("Today at 18:00, once you save", BoxTime(html));
-        Assert.Null(BoxIn(html));
+        Assert.Equal("Next digest: today at 18:00, once you save.", Unsaved(html));
+        Assert.Null(BoxTime(html));
         Assert.Null(await s.RowAsync());
         Assert.DoesNotContain("Not saved yet", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_quick_pick_that_equals_the_saved_row_shows_the_saved_box()
+    public async Task A_quick_pick_that_equals_the_saved_row_promises_nothing_new()
     {
         await using var s = await ScheduleSession.StartAsync(db);
         await s.SaveAsync("1234567", ["07:00"], _amsterdam);
@@ -229,6 +248,7 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.Equal("Tomorrow at 07:00", BoxTime(html));
         Assert.Equal("in 18 hours", BoxIn(html));
+        Assert.Null(Unsaved(html));
     }
 
     [Fact]
@@ -241,7 +261,7 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(["07:00", ""], Times(added));
         Assert.Equal(1, Autofocus(added));
         Assert.Contains("autofocus", Inputs(added, "times")[1], StringComparison.Ordinal);
-        Assert.Null(BoxTime(added));   // the empty time is invalid, so there is no box
+        Assert.Null(Unsaved(added));   // the empty time is invalid, so nothing is promised
 
         var four = await s.PostHtmlAsync([.. ScheduleSession.Form("1234567", ["07:00", "09:00", "11:00", "13:00"], _amsterdam), ("add", "1")]);
         Assert.Equal(4, Times(four).Count);
@@ -297,7 +317,7 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
         var html = page[page.IndexOf("<main", StringComparison.Ordinal)..];
 
         var firstSubmit = Regex.Match(html, "<button[^>]*type=\"submit\"[^>]*>").Value;
-        Assert.Contains("Save schedule", html[html.IndexOf(firstSubmit, StringComparison.Ordinal)..][..200], StringComparison.Ordinal);
+        Assert.Contains("Save digest", html[html.IndexOf(firstSubmit, StringComparison.Ordinal)..][..200], StringComparison.Ordinal);
         Assert.Null(Attr(firstSubmit, "name"));
     }
 

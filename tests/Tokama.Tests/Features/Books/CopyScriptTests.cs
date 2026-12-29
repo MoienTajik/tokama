@@ -16,7 +16,8 @@ public sealed class CopyScriptTests(TestDb db, BrowserFixture browser) : IClassF
             $"INSERT INTO book_settings (id, enabled, day_of_week, local_time, minimum) VALUES (1, true, 7, '07:00', 5)");
         await using var session = await browser.OpenAsync(db.ConnectionString);
         await session.Page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
-        await session.Page.GotoAsync("/settings/book");
+        await session.Page.GotoAsync("/settings/schedule");
+        await session.Page.Locator("#kindle summary").ClickAsync();
         var copy = session.Page.Locator("[data-copy]");
 
         await copy.ClickAsync();
@@ -37,7 +38,8 @@ public sealed class CopyScriptTests(TestDb db, BrowserFixture browser) : IClassF
         await session.Page.AddInitScriptAsync(
             "Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined });" +
             "document.addEventListener('copy', () => { window.copied = document.activeElement.value; });");
-        await session.Page.GotoAsync("/settings/book");
+        await session.Page.GotoAsync("/settings/schedule");
+        await session.Page.Locator("#kindle summary").ClickAsync();
         var copy = session.Page.Locator("[data-copy]");
 
         await copy.ClickAsync();

@@ -120,14 +120,9 @@ internal static class BookWords
 
     public const string BooksLead = "The books Tokama wrote for you. Each one is an e-book: download it, or have it emailed to your Kindle.";
 
-    public const string SettingsLead =
-        "Once a week Tokama writes a short e-book from the pages you saved and the picks you marked Worth it: new chapters, with links to the originals. "
-        + "In a week with few of those it adds the best other picks from your digests. "
-        + "Download it here, or have it emailed to your Kindle.";
-
+    /// <summary>The book's card while it is off.</summary>
     public const string OffCard =
-        "Up to 30 minutes of reading, shorter in a small week, as an e-book you download or get on your Kindle. "
-        + "You choose the day and the smallest size of a book.";
+        "Once a week, a short e-book from the pages you saved and the picks you marked Worth it. " + OfferEnd;
 
     /// <summary>On the Kindle card and on the list.</summary>
     public const string Sending = "Sending. It can take a few minutes to reach your Kindle.";

@@ -61,7 +61,7 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
         await using var factory = new TokamaWebFactory(db.ConnectionString, clockStart: now);
         using var client = factory.CreateSignedInClient();
 
-        var page = await client.GetStringAsync("/settings/book", Ct);
+        var page = await client.GetStringAsync("/settings/schedule", Ct);
 
         Assert.Equal(sentence is null, page.Contains("A book costs an estimated", StringComparison.Ordinal));
         Assert.Equal(sentence is null, page.Contains("After your first book this page shows what yours cost.", StringComparison.Ordinal));
@@ -81,7 +81,7 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
         await PostAsync(client, ("on", "1"));
 
         Assert.Contains(notice, await PostAsync(client, ("off", "1")), StringComparison.Ordinal);
-        Assert.DoesNotContain(notice, await client.GetStringAsync("/settings/book", Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(notice, await client.GetStringAsync("/settings/schedule", Ct), StringComparison.Ordinal);
 
         // Turned on again, the next run is the next book day, and the stopped book is not taken up.
         await PostAsync(client, ("on", "1"));
@@ -94,7 +94,7 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
 
     private static async Task<string> PostAsync(HttpClient client, (string Name, string Value) field)
     {
-        var html = await client.GetStringAsync("/settings/book", Ct);
+        var html = await client.GetStringAsync("/settings/schedule", Ct);
         using var response = await SignInTestClient.PostFormAsync(client, "/settings/book", html, field);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(Ct);

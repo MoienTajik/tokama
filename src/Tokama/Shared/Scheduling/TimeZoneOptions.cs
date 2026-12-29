@@ -41,11 +41,17 @@ internal static class TimeZoneOptions
 
     private static string Region(string id) => id.IndexOf('/', StringComparison.Ordinal) is var slash and >= 0 ? id[..slash] : "";
 
+    /// <summary>The place an id names: <c>Amsterdam</c>, <c>Knox, Indiana</c>, <c>UTC</c>.</summary>
+    public static string City(string id)
+    {
+        var parts = id.Replace('_', ' ').Split('/');
+        return parts.Length > 2 ? $"{parts[^1]}, {parts[1]}" : parts[^1];
+    }
+
     /// <summary>The city first, so that type-ahead finds it: <c>Knox, Indiana (UTC−6)</c>.</summary>
     private static string Text(string id, DateTimeOffset now)
     {
-        var parts = id.Replace('_', ' ').Split('/');
-        var city = parts.Length > 2 ? $"{parts[^1]}, {parts[1]}" : parts[^1];
+        var city = City(id);
         var offset = ScheduleMath.ToLocal(id, now).Offset;
         var sign = offset < TimeSpan.Zero ? "\u2212" : "+";
         var minutes = offset.Minutes == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $":{Math.Abs(offset.Minutes):00}");

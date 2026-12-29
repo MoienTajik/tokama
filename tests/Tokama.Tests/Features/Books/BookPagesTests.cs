@@ -32,20 +32,20 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
         using var client = factory.CreateSignedInClient();
 
         var page = await TodayPage.GetAsync(client, _settings);
-        Assert.Contains("The weekly book is off", page.Text, StringComparison.Ordinal);
-        Assert.Equal(1, page.Count("a[href='/settings/book']"));
+        Assert.Equal("Off", page.TextOf("#book .chip"));
+        Assert.Equal(0, page.Count("a[href='/settings/book']"));
 
         page = await PostAsync(client, ("on", "1"));
-        Assert.Contains("Next book: Sunday 27 December, about 07:00", page.Text, StringComparison.Ordinal);
+        Assert.Equal(["Tomorrow at 07:00", "Sunday at 07:00"], page.Texts(".next__time").TakeLast(2));
         Assert.Contains("No pieces yet. A book needs 2 of your own.", page.Text, StringComparison.Ordinal);
         Assert.Equal("A book has at least", page.TextOf("#book-minimum"));
         Assert.Equal(
             ["3 pieces A short book", "5 pieces About 15 minutes or more", "10 pieces A full book", "15 pieces A long book"],
             page.Texts(".books__choice"));
         Assert.Contains(
-            "With fewer of your own, Tokama fills the book up with the best picks from your digests, marked “picked by Tokama”. It needs 2 pieces of your own to start.",
+            "With fewer of your own, Tokama fills it up with the best picks from your digests, marked “picked by Tokama”. It needs 2 pieces of your own to start.",
             page.Text, StringComparison.Ordinal);
-        Assert.Contains("Times are in Europe/Amsterdam", page.Text, StringComparison.Ordinal);
+        Assert.Equal("Time zone: Amsterdam", page.TextOf("#next summary"));
         var row = await reader.SettingsAsync();
         Assert.Equal(
             (true, (short)7, new TimeOnly(7, 0), (short)5, (DateTimeOffset?)Utc(12, 27, 6), (DateTimeOffset?)Now),
@@ -53,7 +53,7 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
 
         page = await PostAsync(client, ("day", "3"), ("time", "08:30"), ("minimum", "10"));
         Assert.Contains("Saved.", page.TextOf(".notice"), StringComparison.Ordinal);
-        Assert.Contains("Wednesday 23 December, about 08:30", page.Text, StringComparison.Ordinal);
+        Assert.Equal("Wednesday at 08:30", page.Texts(".next__time")[^1]);
         Assert.Equal("10", page.Document.QuerySelector("input[name=minimum][checked]")!.GetAttribute("value"));
         Assert.Equal(Utc(12, 23, 7, 30), (await reader.SettingsAsync())!.NextAt);
         Assert.Equal(0, (await TodayPage.GetAsync(client, _settings)).Count(".notice"));
@@ -109,7 +109,8 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
         {
             var page = await PostAsync(client, ("day", "2"), ("time", time), ("minimum", "15"));
             var input = page.Document.QuerySelector("#book-time")!;
-            Assert.Equal((time, "true"), (input.GetAttribute("value"), input.GetAttribute("aria-invalid")));
+            // A time field shows nothing but a time, so it comes back empty.
+            Assert.Equal(("", "true"), (input.GetAttribute("value"), input.GetAttribute("aria-invalid")));
             Assert.Contains("Enter a time.", page.Text, StringComparison.Ordinal);
             Assert.Equal("2", page.Document.QuerySelector("#book-day option[selected]")!.GetAttribute("value"));
             Assert.Equal("15", page.Document.QuerySelector("input[name=minimum][checked]")!.GetAttribute("value"));
@@ -152,7 +153,7 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
         using (var sent = await RenderedForm.SubmitAsync(client, page.Response, answer, (answer, "1")))
         {
             Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
-            Assert.Equal(answer == "later" ? "/today" : _settings, sent.RequestMessage!.RequestUri!.AbsolutePath);
+            Assert.Equal(answer == "later" ? "/today" : "/settings/schedule", sent.RequestMessage!.RequestUri!.AbsolutePath);
         }
 
         Assert.Equal(answer == "on", (await reader.SettingsAsync())!.Enabled);
@@ -173,7 +174,7 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
 
         using (var off = await client.GetAsync(_next, Ct))
         {
-            Assert.Equal(_settings, off.RequestMessage!.RequestUri!.AbsolutePath);
+            Assert.Equal("/settings/schedule", off.RequestMessage!.RequestUri!.AbsolutePath);
         }
 
         await PostAsync(client, ("on", "1"));
@@ -217,7 +218,7 @@ public sealed class BookPagesTests(TestDb db) : IClassFixture<TestDb>
         // Turned off, the row stays and the page is gone.
         await PostAsync(client, ("off", "1"));
         using var again = await client.GetAsync(_next, Ct);
-        Assert.Equal(_settings, again.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Equal("/settings/schedule", again.RequestMessage!.RequestUri!.AbsolutePath);
     }
 
     [Fact]

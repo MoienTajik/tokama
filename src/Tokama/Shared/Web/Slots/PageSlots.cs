@@ -71,6 +71,18 @@ public static class PageSlots
     /// </summary>
     public const string ApiKeySpend = "api-key.spend";
 
+    /// <summary>
+    /// Rendered by <c>/settings/schedule</c> in its top card, under the line "Next digest". A component here is one
+    /// <c>p.next</c> line.
+    /// </summary>
+    public const string ScheduleNext = "schedule.next";
+
+    /// <summary>
+    /// Rendered by <c>/settings/schedule</c> under the digest card. A component here is one card with its own forms. With
+    /// one registered, the page's words also speak of a weekly book.
+    /// </summary>
+    public const string ScheduleCards = "schedule.cards";
+
     internal static FrozenSet<string> All { get; } = typeof(PageSlots)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(f => f.IsLiteral && f.FieldType == typeof(string))

@@ -8,7 +8,7 @@ using Tokama.Tests.Infrastructure;
 namespace Tokama.Tests.Features.Books;
 
 /// <summary>
-/// Rows for the visual review of <c>/settings/book</c>, <c>/saved/next-book</c>, <c>/saved/books</c> and the offer (see
+/// Rows for the visual review of <c>/settings/schedule</c>, <c>/saved/next-book</c>, <c>/saved/books</c> and the offer (see
 /// <see cref="ReviewHost"/>). The pieces are the saves of <c>SavesReviewData</c> and one old save, for the "Leaves" chip.
 /// <c>TOKAMA_REVIEW_BOOK</c>: unset or <c>on</c>, the book is on; <c>few</c>, on with a minimum of 15; <c>off</c>, never
 /// turned on and the offer answered; <c>offer</c>, never answered, so <c>/today</c> shows the offer

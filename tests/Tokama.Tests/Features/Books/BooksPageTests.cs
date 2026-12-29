@@ -273,7 +273,7 @@ public sealed class BooksPageTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(["Saved", "Archive"], (await TodayPage.GetAsync(client, "/saved")).Texts(".tabs__link"));
         using (var none = await direct.GetAsync(_route, Ct))
         {
-            Assert.Equal("/settings/book", none.Headers.Location!.OriginalString);
+            Assert.Equal("/settings/schedule#book", none.Headers.Location!.OriginalString);
         }
 
         await BookAsync(reader);
