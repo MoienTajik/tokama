@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Features.DigestPage;
+using Tokama.Tests.Features.Schedules;
 using Tokama.Tests.Infrastructure;
 using static Microsoft.Playwright.Assertions;
 
@@ -90,6 +91,27 @@ public sealed class ScheduleCardTests(TestDb db, BrowserFixture browser) : IClas
         Assert.False(page.Document.QuerySelector("details#kindle")!.HasAttribute("open"));
     }
 
+    // Saturday 19:00 in UTC is Sunday 08:00 in Auckland: this week's time has passed there and not in UTC.
+    [Fact]
+    public async Task The_next_book_line_is_in_the_time_of_the_readers_zone()
+    {
+        await BooksSeed.CreateAsync(db);
+        await using (var context = db.NewContext())
+        {
+            await context.Schedules.ExecuteUpdateAsync(u => u.SetProperty(s => s.TimeZone, "Pacific/Auckland"), Ct);
+        }
+
+        await using var factory = new TokamaWebFactory(
+            db.ConnectionString, clockStart: new DateTimeOffset(2026, 12, 26, 19, 0, 0, TimeSpan.Zero));
+        using var client = factory.CreateSignedInClient();
+        await TurnOnAsync(client);
+
+        var page = await TodayPage.GetAsync(client, _page);
+
+        var line = Assert.Single(page.Document.QuerySelectorAll(".next"), l => l.QuerySelector(".next__label")!.TextContent == "Next book");
+        Assert.Equal("3 January 2027 at 07:00", line.QuerySelector(".next__time")!.TextContent);
+    }
+
     [Fact]
     public async Task The_time_zones_own_save_answers_in_the_top_card()
     {
@@ -100,7 +122,12 @@ public sealed class ScheduleCardTests(TestDb db, BrowserFixture browser) : IClas
         var before = await ScheduleAsync();
 
         using var refused = await SignInTestClient.PostFormAsync(client, _page + "?handler=zone", html, ("timeZone", "Mars/Olympus"));
-        var shown = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(await refused.Content.ReadAsStringAsync(Ct));
+        var answer = await refused.Content.ReadAsStringAsync(Ct);
+        var shown = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(answer);
+
+        // The refused choice does not come back as the saved zone, which would read as saved.
+        Assert.Null(ScheduleHtml.SelectedZone(answer));
+        Assert.NotNull(shown.QuerySelector("#schedules-tz-error"));
 
         Assert.True(shown.QuerySelector("#next details")!.HasAttribute("open"));
         Assert.Equal("schedules-tz", Assert.Single(shown.QuerySelectorAll("[autofocus]")).Id);

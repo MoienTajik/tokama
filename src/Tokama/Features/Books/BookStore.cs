@@ -44,9 +44,32 @@ public sealed class BookStore(TokamaDbContext db, BookPieces pieces, TimeProvide
 
     /// <summary>
     /// The next book time, from the reader's present choices and time zone. The pages show this and never <c>next_at</c>, which
-    /// can be a failed book's next try, or old after the reader changes the zone of the schedule.
+    /// can be a failed book's next try.
     /// </summary>
     public DateTimeOffset NextTime(BookSettings settings, string zone) => BookDay.Next(settings, zone, time.GetUtcNow());
+
+    /// <summary>
+    /// Moves <c>next_at</c> to the reader's time in the present zone: the zone belongs to the schedule, whose save cannot know
+    /// of the book. A due book, a failed book's next try and a book that is being written keep their time. A time that has
+    /// passed in the new zone becomes due at once, unless a book or a skip had its week.
+    /// </summary>
+    public async Task FollowZoneAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        if (await GetAsync(ct) is not { Enabled: true, Retrying: false, NextAt: { } stored } row || stored <= now)
+        {
+            return;
+        }
+
+        var zone = await ZoneAsync(ct);
+        DateTimeOffset? next = BookDay.Slot(row, zone, stored, now) ?? BookDay.Next(row, zone, now);
+        if (next != stored)
+        {
+            // Only over the time that was read: a save or a turn off in between wins.
+            await db.BookSettings.Where(s => s.Enabled && !s.Retrying && s.NextAt == stored)
+                .ExecuteUpdateAsync(update => update.SetProperty(s => s.NextAt, next), ct);
+        }
+    }
 
     /// <summary>Turns the book on with its last choices, or with the defaults. Already on: nothing changes.</summary>
     public async Task TurnOnAsync(CancellationToken ct)
