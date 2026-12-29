@@ -252,5 +252,35 @@ docker compose down
 echo "== Putting a copy back, on a folder of the machine"
 use_folder "$work/restore"
 check_restore empty_folder
+unset COMPOSE_FILE
+
+echo "== install.sh, from a pipe, with the image of this machine"
+# A new machine: no volume of the parts above.
+if docker volume inspect tokama_data > /dev/null 2>&1; then
+  docker volume rm tokama_data > /dev/null
+fi
+# No release has a compose.yaml yet: curl gets this commit's file for that one address, and passes the rest on.
+mkdir "$work/bin" "$work/install"
+cat > "$work/bin/curl" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+  *" https://"*"/releases/latest/download/compose.yaml "*)
+    while [ "\$1" != -o ]; do shift; done
+    cp "$PWD/compose.yaml" "\$2" ;;
+  *) exec "$(command -v curl)" "\$@" ;;
+esac
+EOF
+chmod +x "$work/bin/curl"
+repository=$PWD
+install_tokama() { (cd "$work/install" && PATH="$work/bin:$PATH" sh < "$repository/install.sh"); }
+started() { (cd "$work/install/tokama" && docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(container)"); }
+install_tokama
+expect /health 200 "install.sh started it"
+expect /setup 200 "no password is set yet"
+first=$(started)
+install_tokama
+[ "$(started)" = "$first" ] || fail "A second run of install.sh touched the container"
+cmp compose.yaml "$work/install/tokama/compose.yaml"
+(cd "$work/install/tokama" && docker compose down -v)
 
 echo "The image is fine."

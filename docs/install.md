@@ -11,6 +11,44 @@ There is no release and no ready image yet. So you build the image yourself from
   local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
   there.
 
+## Install with one command
+
+For a released Tokama, from 1.0.0 on. Until then, use "Install" below.
+
+**On a server that the internet can reach,** do not run the script: use the steps by hand below, and read "On a server
+that the internet can reach" before `docker compose up -d`.
+
+In the folder where you want Tokama to live:
+
+```sh
+curl -fsSL https://tokama.ai/install.sh | sh
+```
+
+The script checks that Docker and Docker Compose are there, makes the folder `tokama`, downloads `compose.yaml` into it
+and starts it. It asks for another port when 8080 is taken, and says where to open Tokama. It installs nothing besides
+Tokama, never uses `sudo`, and changes nothing that is there already. On a machine that still has Tokama's data, it
+stops and shows the commands that start Tokama with that data.
+
+To read it first, run what you have read:
+
+```sh
+curl -fsSLO https://tokama.ai/install.sh
+less install.sh
+sh install.sh
+```
+
+Each release also has the script.
+
+The same by hand:
+
+```sh
+mkdir tokama && cd tokama
+curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/compose.yaml
+docker compose up -d
+```
+
+Then open `http://localhost:8080` and **choose your password at once.**
+
 ## Install
 
 Get the source and build the image. Give it a version number: without one, Tokama never looks for a new version.
@@ -139,6 +177,25 @@ Before an update changes the database, Tokama copies it to `backups` in the data
 - **It started, and the new version is bad:** [put the copy from before the update
   back](backup.md#after-an-update-that-went-wrong).
 
+## Check where an image comes from
+
+For a released image, from 1.0.0 on. This shows that the release workflow of this repository built the image that you
+run, from the tag of the version that you name. It needs the GitHub CLI, signed in.
+
+First ask Docker for the digest of the image you have. With another tag than `latest` in `compose.yaml`, write that tag
+here:
+
+```sh
+docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/mojtabatajik/tokama:latest
+```
+
+Then check that digest. Put the line from above after `oci://`, and write the version that you think you have in place
+of `v1.0.0`:
+
+```sh
+gh attestation verify oci://<the line from above> --repo MojtabaTajik/tokama --signer-workflow MojtabaTajik/tokama/.github/workflows/release.yml --source-ref refs/tags/v1.0.0
+```
+
 ## Forgot your password?
 
 ```sh
@@ -179,3 +236,10 @@ docker compose down
 ```
 
 With `docker compose down -v`, your data goes too. A folder of your own stays. Delete it yourself.
+
+If the folder with `compose.yaml` is gone already, this removes the data. **It deletes everything: feeds, digests, saved
+pages and settings.**
+
+```sh
+docker volume rm tokama_data
+```
