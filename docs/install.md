@@ -9,6 +9,7 @@ Tokama runs in Docker: one container, one data folder, for one person. A ready i
 - A local disk for your data. Tokama keeps it in `/data`, which must be a Docker volume (the default) or a folder on a
   local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
   there.
+- On Windows, run the commands in WSL.
 - An API key from Anthropic. Tokama asks for it after the first start.
 
 ## Install with one command
@@ -111,7 +112,8 @@ sudo chown 1654:1654 data
 ```
 
 Then in `compose.yaml`, change `data:/data` to `./data:/data`. Do this before the first start: Tokama does not move
-data from the volume to the folder.
+data from the volume to the folder. The one-line script starts Tokama at once, so for a folder of your own use
+[the steps by hand](#the-same-by-hand) and change `compose.yaml` before the last command.
 
 ## Backups
 
@@ -140,8 +142,12 @@ docker compose pull
 docker compose up -d
 ```
 
-Settings, About says whether there is a newer version. A Tokama that you built yourself is updated
-[another way](#update-a-build-of-your-own).
+Settings, About says whether there is a newer version.
+
+**From a Tokama that you built yourself to the ready image:** in `compose.yaml`, change only the image line to
+`ghcr.io/mojtabatajik/tokama:latest`. Keep your port and your data folder as they are. Then run the two commands above.
+
+A Tokama that you built yourself is updated [another way](#update-a-build-of-your-own).
 
 If you put a version number in the image line, change it back to `latest` first: with a number, `docker compose pull`
 never gets a newer version.
@@ -200,7 +206,7 @@ A build without a version number never looks for a new version.
 
 ### Update a build of your own
 
-In the source folder:
+In the source folder (the image line in your `compose.yaml` must say `tokama:source`):
 
 ```sh
 git pull
