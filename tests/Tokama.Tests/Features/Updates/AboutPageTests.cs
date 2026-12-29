@@ -17,12 +17,17 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync() => await ChangeRowAsync(row =>
+    public async ValueTask InitializeAsync()
     {
-        row.RunningVersion = row.PreviousVersion = row.LatestVersion = row.LatestNotes = null;
-        row.AskedAt = row.AnsweredAt = row.FailedAt = row.LatestPublishedAt = null;
-        row.CheckEnabled = true;
-    });
+        await ChangeRowAsync(row =>
+        {
+            row.RunningVersion = row.PreviousVersion = row.LatestVersion = null;
+            row.AskedAt = row.AnsweredAt = row.FailedAt = null;
+            row.MoreReleases = false;
+            row.CheckEnabled = true;
+        });
+        await db.EmptyAsync("releases");
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -46,7 +51,6 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
                 : state == "running ahead of the newest" ? "1.4.1"
                 : null;
             row.AnsweredAt = row.LatestVersion is null ? null : yesterday;
-            row.LatestPublishedAt = row.AnsweredAt;
             row.FailedAt = state is "newer, and today's check failed" or "failed after an answer" or "never answered" ? _now : null;
             row.CheckEnabled = !state.StartsWith("off", StringComparison.Ordinal);
         });
@@ -88,7 +92,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     [InlineData("1.10.0", "1.10.0", false)] // after the update the chip is gone, with no new answer
     public async Task The_chip_compares_versions_as_numbers(string runs, string latest, bool chip)
     {
-        await ChangeRowAsync(row => (row.LatestVersion, row.AnsweredAt, row.LatestPublishedAt) = (latest, _now, _now));
+        await ChangeRowAsync(row => (row.LatestVersion, row.AnsweredAt) = (latest, _now));
         await using var factory = App(runs);
         using var client = await ClientAsync(factory);
 
@@ -100,10 +104,9 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     [InlineData("Europe/Berlin", "24 December 2026", "today at 07:30")]
     public async Task Days_and_times_are_in_the_zone_of_the_schedule(string? zone, string released, string answered)
     {
+        await ReleasedAsync(("1.5.0", ""));
         await ChangeRowAsync(row =>
         {
-            row.LatestVersion = "1.5.0";
-            row.LatestPublishedAt = new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero);
             row.AnsweredAt = new DateTimeOffset(2026, 12, 21, 6, 30, 0, TimeSpan.Zero);
         });
         await using var factory = App();
@@ -121,14 +124,16 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     public async Task The_release_text_cannot_bring_markup_or_a_foreign_link()
     {
         const string notes = "<script>alert(1)</script>\n[more](https://evil.example/a)\n<a href=\"https://evil.example/b\">b</a> https://evil.example/c";
-        await ChangeRowAsync(row => (row.LatestVersion, row.LatestNotes, row.LatestPublishedAt) = ("1.5.0", notes, _now));
+        await ReleasedAsync(("1.4.3", notes), ("1.5.0", notes));
         await using var factory = App();
         using var client = await ClientAsync(factory);
 
         using var response = await client.GetAsync(new Uri(_page, UriKind.Relative), Ct);
         var raw = await response.Content.ReadAsStringAsync(Ct);
 
-        var shown = Notes().Match(raw).Groups[1].Value;
+        // The older one is just as untrusted.
+        Assert.Equal(2, Notes().Count(raw));
+        var shown = Notes().Matches(raw)[1].Groups[1].Value;
         Assert.Contains("more (https://evil.example/a)", WebUtility.HtmlDecode(shown), StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;", shown, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"https://evil", raw, StringComparison.Ordinal);
@@ -145,7 +150,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     {
         var notes = string.Join('\n', Enumerable.Repeat(new string('a', length), lines)) + "\n";
         // The line break at the end counts as a character, so the text of exactly 800 goes without it.
-        await ChangeRowAsync(row => (row.LatestVersion, row.LatestNotes) = ("1.5.0", length > 1 ? notes.TrimEnd() : notes));
+        await ReleasedAsync(("1.5.0", length > 1 ? notes.TrimEnd() : notes));
         await using var factory = App();
         using var client = await ClientAsync(factory);
 
@@ -155,6 +160,86 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         Assert.Contains("What’s new, from the release on GitHub", card, StringComparison.Ordinal);
         Assert.Equal(folded, card.Contains("<details class=\"disclosure\">", StringComparison.Ordinal));
         Assert.DoesNotContain("<details class=\"disclosure\" open", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Each_newer_version_has_its_text_the_newest_open_and_first()
+    {
+        // In the wrong order, with the version that runs and an older one; 1.4.10 is newer than 1.4.9.
+        await ReleasedAsync(("1.4.3", "three"), ("1.4.1", "older"), ("1.4.10", "ten"), ("1.4.2", "running"), ("1.4.9", ""));
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.Contains("Tokama 1.4.10 is out", card, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(card, "What’s new, from the release on GitHub"));
+        Assert.Equal(["1.4.10", "1.4.9", "1.4.3"], Regex.Matches(card, "<span>Tokama ([0-9.]+)</span>").Select(m => m.Groups[1].Value));
+        Assert.Contains("<span class=\"updates__release-date\">21 December 2026</span>", card, StringComparison.Ordinal);
+        // The newest is open, the older one folded; the one without a text has nothing to open.
+        Assert.Equal(["<details class=\"disclosure\" open=\"open\">", "<details class=\"disclosure\">"], Regex.Matches(card, "<details[^>]*>").Select(m => m.Value));
+        Assert.Contains("<p class=\"updates__release-line\"><span>Tokama 1.4.9</span>", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("older", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("running", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("every release", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_long_newest_text_stays_folded_among_several()
+    {
+        await ReleasedAsync(("1.4.3", "short"), ("1.5.0", new string('a', 801)));
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.DoesNotContain(" open=", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_newer_version_is_shown_as_before_whatever_older_ones_are_kept()
+    {
+        await ReleasedAsync(("1.4.2", "running"), ("1.5.0", "Short."));
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.Contains("Released 21 December 2026", card, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"steps__title\">What’s new, from the release on GitHub</p>", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("<details", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("<span>Tokama", card, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)] // the one that runs is in the list, so nothing is missing
+    [InlineData(false, false, false)]
+    public async Task Releases_that_did_not_fit_in_the_answer_are_pointed_to(bool full, bool withRunning, bool said)
+    {
+        await ReleasedAsync(withRunning ? [("1.4.2", ""), ("1.4.3", ""), ("1.5.0", "")] : [("1.4.3", ""), ("1.5.0", "")]);
+        await ChangeRowAsync(row => row.MoreReleases = full);
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.Equal(said, card.Contains(
+            "<a href=\"https://github.com/MojtabaTajik/tokama/releases\" rel=\"noopener noreferrer\">See every release on GitHub</a>",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_newer_version_known_from_before_the_releases_were_kept_has_no_date()
+    {
+        await ChangeRowAsync(row => (row.LatestVersion, row.AnsweredAt) = ("1.5.0", _now));
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        Assert.Contains("Tokama 1.5.0 is out", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("Released", card, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -322,6 +407,26 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     {
         await using var context = db.NewContext();
         return await context.UpdateStates.SingleAsync(Ct);
+    }
+
+    /// <summary>The releases as a check keeps them, and the highest of them as the newest.</summary>
+    private async Task ReleasedAsync(params (string Version, string Notes)[] releases)
+    {
+        await using (var context = db.NewContext())
+        {
+            var published = new DateTimeOffset(2026, 12, 21, 6, 0, 0, TimeSpan.Zero);
+            if (releases is [("1.5.0", "")])
+            {
+                // Late in the evening in UTC: the day depends on the reader's zone.
+                published = new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero);
+            }
+
+            context.Releases.AddRange(releases.Select(r => new Release { Version = r.Version, PublishedAt = published, Notes = r.Notes }));
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var newest = releases.Select(r => AppVersion.Parse(r.Version)!).Max(AppVersion.Order)!.ToString();
+        await ChangeRowAsync(row => row.LatestVersion = newest);
     }
 
     private async Task ChangeRowAsync(Action<UpdateState> change)

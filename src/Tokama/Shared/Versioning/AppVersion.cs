@@ -26,6 +26,9 @@ public sealed partial record AppVersion
     public static AppVersion? Parse(string? text) =>
         text is not null && ThreeNumbers().IsMatch(text) ? new AppVersion(Version.Parse(text)) : null;
 
+    /// <summary>From the oldest to the newest, by the numbers: 1.0.9 is before 1.0.10.</summary>
+    public static IComparer<AppVersion> Order { get; } = Comparer<AppVersion>.Create((a, b) => a._numbers.CompareTo(b._numbers));
+
     public bool IsNewerThan(AppVersion other) => _numbers > other._numbers;
 
     public override string ToString() => _numbers.ToString();

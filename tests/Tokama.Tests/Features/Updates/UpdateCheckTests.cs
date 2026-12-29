@@ -21,13 +21,13 @@ namespace Tokama.Tests.Features.Updates;
 /// </summary>
 public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncLifetime
 {
-    private const string _latestPath = "/repos/MojtabaTajik/tokama/releases/latest";
+    private const string _listPath = "/repos/MojtabaTajik/tokama/releases";
 
     private static readonly DateTimeOffset _start = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
 
     private readonly List<Dictionary<string, string>> _headers = [];
     private readonly List<(HttpMethod Method, Uri Uri)> _asked = [];
-    private Func<HttpContext, Task> _respond = context => Json(context, Release());
+    private Func<HttpContext, Task> _respond = context => Json(context, List(Entry()));
     private LocalHttpServer _server = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -41,14 +41,16 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
                 _headers.Add(context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase));
             }
 
-            return context.Request.Path == _latestPath ? _respond(context) : Json(context, Release("v9.9.9"));
+            return context.Request.Path == _listPath ? _respond(context) : Json(context, List(Entry("v9.9.9")));
         }));
         await ChangeRowAsync(row =>
         {
-            row.RunningVersion = row.PreviousVersion = row.LatestVersion = row.LatestNotes = null;
-            row.AskedAt = row.AnsweredAt = row.FailedAt = row.LatestPublishedAt = null;
+            row.RunningVersion = row.PreviousVersion = row.LatestVersion = null;
+            row.AskedAt = row.AnsweredAt = row.FailedAt = null;
+            row.MoreReleases = false;
             row.CheckEnabled = true;
         });
+        await db.EmptyAsync("releases");
     }
 
     public async ValueTask DisposeAsync() => await _server.DisposeAsync();
@@ -59,7 +61,8 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
         _respond = context =>
         {
             context.Response.Headers.SetCookie = "seen=1; Path=/";
-            return Json(context, Release());
+            context.Response.Headers.Link = "<https://api.github.com/repositories/1/releases?per_page=20&page=2>; rel=\"next\"";
+            return Json(context, List(Entry()));
         };
         await using var factory = App();
         using var activity = new Activity("a-request-of-the-app").Start();
@@ -70,7 +73,7 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
 
         Assert.Equal(2, _asked.Count);
         Assert.All(_asked, asked => Assert.Equal(
-            (HttpMethod.Get, "https://api.github.com/repos/MojtabaTajik/tokama/releases/latest"),
+            (HttpMethod.Get, "https://api.github.com/repos/MojtabaTajik/tokama/releases?per_page=20"),
             (asked.Method, asked.Uri.AbsoluteUri)));
         // Exactly these, the second time too: no cookie, no trace header, no version and no id.
         Assert.All(_headers, headers =>
@@ -83,22 +86,23 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
             Assert.Equal("2022-11-28", headers["X-GitHub-Api-Version"]);
         });
         using var client = factory.Services.GetRequiredService<IHttpClientFactory>().CreateClient(GitHubReleases.HttpClientName);
-        Assert.Equal(TimeSpan.FromSeconds(10), client.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(30), client.Timeout);
     }
 
     [Fact]
     public async Task A_good_answer_is_stored_and_clears_the_last_failure()
     {
         await ChangeRowAsync(row => row.FailedAt = _start.AddDays(-1));
-        _respond = context => Json(context, Release(published: "2026-12-20T10:30:00+02:00", notes: "Faster."));
+        _respond = context => Json(context, List(Entry(published: "2026-12-20T10:30:00+02:00", notes: "Faster.")));
         await using var factory = App();
 
         await RunAsync(factory);
 
         var row = await RowAsync();
         Assert.Equal("1.5.0", row.LatestVersion);
-        Assert.Equal(new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero), row.LatestPublishedAt);
-        Assert.Equal("Faster.", row.LatestNotes);
+        Assert.False(row.MoreReleases);
+        var release = Assert.Single(await ReleasesAsync());
+        Assert.Equal(("1.5.0", new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero), "Faster."), (release.Version, release.PublishedAt, release.Notes));
         Assert.Equal(_start, row.AnsweredAt);
         Assert.Null(row.FailedAt);
     }
@@ -119,12 +123,83 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
     [MemberData(nameof(Notes), DisableDiscoveryEnumeration = true)]
     public async Task The_notes_are_stored_as_short_plain_text(string? sent, string stored)
     {
-        _respond = context => Json(context, Release(notes: sent));
+        _respond = context => Json(context, List(Entry(notes: sent)));
         await using var factory = App();
 
         await RunAsync(factory);
 
-        Assert.Equal(stored, (await RowAsync()).LatestNotes);
+        Assert.Equal(stored, Assert.Single(await ReleasesAsync()).Notes);
+    }
+
+    [Fact]
+    public async Task One_bad_entry_does_not_lose_the_others_and_the_highest_version_is_the_newest()
+    {
+        var good = Entry("v1.4.3", notes: "x");
+        _respond = context => Json(context, List(
+            Entry("v1.0.9", notes: "nine"),
+            Entry("v9.0.0").Replace("\"draft\":false", "\"draft\":true", StringComparison.Ordinal),
+            Entry("v9.0.1").Replace("\"prerelease\":false", "\"prerelease\":true", StringComparison.Ordinal),
+            "5",
+            "null",
+            "{}",
+            "[]",
+            Entry("v9.1"),
+            Entry("v9.0.2", published: null),
+            Entry("v9.0.3", notes: "half").Replace("half", "\\ud800", StringComparison.Ordinal),
+            good.Replace("\"x\"", "5", StringComparison.Ordinal),
+            Entry("v1.0.10", notes: "ten"),
+            Entry("v1.0.10", notes: "ten again")));
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        Assert.Equal("1.0.10", (await RowAsync()).LatestVersion);
+        Assert.Equal([("1.0.10", "ten"), ("1.0.9", "nine")], (await ReleasesAsync()).Select(r => (r.Version, r.Notes)).Order());
+    }
+
+    [Theory]
+    [InlineData(19, false)]
+    [InlineData(20, true)]
+    [InlineData(21, true)]
+    public async Task A_full_list_is_read_up_to_20_and_no_further_page_is_asked_for(int count, bool more)
+    {
+        // As large as a real one: five files with their uploader, and a long text.
+        var file = new { name = new string('n', 40), browser_download_url = new string('u', 150), uploader = new string('o', 1500) };
+        _respond = context =>
+        {
+            context.Response.Headers.Link = "</repos/MojtabaTajik/tokama/releases?per_page=20&page=2>; rel=\"next\"";
+            return Json(context, List([.. Enumerable.Range(1, count).Select(i => JsonSerializer.Serialize(new
+            {
+                tag_name = $"v2.0.{i}",
+                draft = false,
+                prerelease = false,
+                published_at = "2026-12-20T08:30:00Z",
+                body = new string('b', 20_000),
+                assets = Enumerable.Repeat(file, 5),
+            }))]));
+        };
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        var row = await RowAsync();
+        Assert.Equal((more, $"2.0.{Math.Min(count, 20)}"), (row.MoreReleases, row.LatestVersion));
+        Assert.Equal(Math.Min(count, 20), (await ReleasesAsync()).Count);
+        Assert.Equal(1, _server.Requests);
+    }
+
+    [Fact]
+    public async Task Each_answer_replaces_the_releases_of_the_one_before()
+    {
+        await using var factory = App();
+        _respond = context => Json(context, List(Entry("v1.4.3"), Entry("v1.5.0")));
+        await RunAsync(factory);
+        _respond = context => Json(context, List(Entry("v1.5.0", notes: "Changed."), Entry("v1.6.0")));
+        factory.Clock.Advance(TimeSpan.FromDays(1));
+
+        await RunAsync(factory);
+
+        Assert.Equal([("1.5.0", "Changed."), ("1.6.0", "")], (await ReleasesAsync()).Select(r => (r.Version, r.Notes)).Order());
     }
 
     [Theory]
@@ -140,7 +215,8 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
     [InlineData("notes that are no text")]
     [InlineData("half a character")]
     [InlineData("not JSON")]
-    [InlineData("a list")]
+    [InlineData("an object, not a list")]
+    [InlineData("an empty list")]
     [InlineData("201")]
     [InlineData("301")]
     [InlineData("302")]
@@ -148,7 +224,7 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
     [InlineData("404")]
     [InlineData("429")]
     [InlineData("500")]
-    [InlineData("over 64 KB")]
+    [InlineData("over 4 MB")]
     [InlineData("too slow")]
     [InlineData("cut off")]
     public async Task Any_other_answer_is_dropped_whole(string answer)
@@ -158,38 +234,44 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
         await ChangeRowAsync(row =>
         {
             row.LatestVersion = "1.4.9";
-            row.LatestNotes = "old";
-            row.LatestPublishedAt = answeredAt;
             row.AnsweredAt = answeredAt;
         });
-        var good = Release(notes: marker);
+        await using (var context = db.NewContext())
+        {
+            context.Releases.Add(new Release { Version = "1.4.9", PublishedAt = answeredAt, Notes = "old" });
+            await context.SaveChangesAsync(Ct);
+        }
+        var good = Entry(notes: marker);
+        var list = List(good);
         _respond = context => answer switch
         {
-            "tag v1.5" => Json(context, Release("v1.5", notes: marker)),
-            "tag 1.5.0" => Json(context, Release("1.5.0", notes: marker)),
-            "tag v1.5.0-rc1" => Json(context, Release("v1.5.0-rc1", notes: marker)),
-            "tag v01.5.0" => Json(context, Release("v01.5.0", notes: marker)),
-            "draft" => Json(context, good.Replace("\"draft\":false", "\"draft\":true", StringComparison.Ordinal)),
-            "prerelease" => Json(context, good.Replace("\"prerelease\":false", "\"prerelease\":true", StringComparison.Ordinal)),
-            "no draft field" => Json(context, good.Replace("\"draft\":false,", "", StringComparison.Ordinal)),
-            "no date" => Json(context, Release(published: null, notes: marker)),
-            "a date that is none" => Json(context, Release(published: marker, notes: marker)),
-            "notes that are no text" => Json(context, good.Replace($"\"{marker}\"", "5", StringComparison.Ordinal)),
-            "half a character" => Json(context, good.Replace(marker, marker + "\\ud800", StringComparison.Ordinal)),
+            "tag v1.5" => Json(context, List(Entry("v1.5", notes: marker))),
+            "tag 1.5.0" => Json(context, List(Entry("1.5.0", notes: marker))),
+            "tag v1.5.0-rc1" => Json(context, List(Entry("v1.5.0-rc1", notes: marker))),
+            "tag v01.5.0" => Json(context, List(Entry("v01.5.0", notes: marker))),
+            "draft" => Json(context, list.Replace("\"draft\":false", "\"draft\":true", StringComparison.Ordinal)),
+            "prerelease" => Json(context, list.Replace("\"prerelease\":false", "\"prerelease\":true", StringComparison.Ordinal)),
+            "no draft field" => Json(context, list.Replace("\"draft\":false,", "", StringComparison.Ordinal)),
+            "no date" => Json(context, List(Entry(published: null, notes: marker))),
+            "a date that is none" => Json(context, List(Entry(published: marker, notes: marker))),
+            "notes that are no text" => Json(context, list.Replace($"\"{marker}\"", "5", StringComparison.Ordinal)),
+            "half a character" => Json(context, list.Replace(marker, marker + "\\ud800", StringComparison.Ordinal)),
             "not JSON" => Json(context, marker),
-            "a list" => Json(context, $"[{good}]"),
-            "over 64 KB" => Json(context, good + new string(' ', 64 * 1024)),
+            "an object, not a list" => Json(context, good),
+            "an empty list" => Json(context, "[]"),
+            "over 4 MB" => Json(context, list + new string(' ', 4 * 1024 * 1024)),
             "too slow" => Task.Delay(TimeSpan.FromSeconds(5), context.RequestAborted),
-            "cut off" => CutOff(context, good),
-            "301" or "302" => Redirect(context, int.Parse(answer, CultureInfo.InvariantCulture), good),
-            _ => Json(context, good, int.Parse(answer, CultureInfo.InvariantCulture)),
+            "cut off" => CutOff(context, list),
+            "301" or "302" => Redirect(context, int.Parse(answer, CultureInfo.InvariantCulture), list),
+            _ => Json(context, list, int.Parse(answer, CultureInfo.InvariantCulture)),
         };
         await using var factory = App(answer == "too slow" ? TimeSpan.FromMilliseconds(500) : null);
 
         await RunAsync(factory);
 
         var row = await RowAsync();
-        Assert.Equal(("1.4.9", "old", answeredAt, answeredAt), (row.LatestVersion, row.LatestNotes, row.LatestPublishedAt, row.AnsweredAt));
+        Assert.Equal(("1.4.9", answeredAt), (row.LatestVersion, row.AnsweredAt));
+        Assert.Equal("old", Assert.Single(await ReleasesAsync()).Notes);
         Assert.Equal(_start, row.FailedAt);
         // One request: a redirect is not followed.
         Assert.Equal(1, _server.Requests);
@@ -274,14 +356,15 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
         _respond = async context =>
         {
             await ChangeRowAsync(row => row.CheckEnabled = false);
-            await Json(context, Release(), status);
+            await Json(context, List(Entry()), status);
         };
         await using var factory = App();
 
         await RunAsync(factory);
 
         var row = await RowAsync();
-        Assert.Equal((null, null, null, null), (row.LatestVersion, row.LatestNotes, row.AnsweredAt, row.FailedAt));
+        Assert.Equal((null, null, null), (row.LatestVersion, row.AnsweredAt, row.FailedAt));
+        Assert.Empty(await ReleasesAsync());
     }
 
     [Fact]
@@ -336,8 +419,16 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
         Assert.Equal("1.5.0", (await RowAsync()).LatestVersion);
     }
 
-    private static string Release(string tag = "v1.5.0", string? published = "2026-12-20T08:30:00Z", string? notes = "") =>
+    private static string Entry(string tag = "v1.5.0", string? published = "2026-12-20T08:30:00Z", string? notes = "") =>
         JsonSerializer.Serialize(new { tag_name = tag, draft = false, prerelease = false, published_at = published, body = notes });
+
+    private static string List(params string[] releases) => $"[{string.Join(',', releases)}]";
+
+    private async Task<List<Release>> ReleasesAsync()
+    {
+        await using var context = db.NewContext();
+        return await context.Releases.ToListAsync(Ct);
+    }
 
     private static Task Json(HttpContext context, string body, int status = 200)
     {

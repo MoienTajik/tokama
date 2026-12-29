@@ -1342,6 +1342,27 @@ namespace Tokama.Shared.Data.Migrations
                     b.ToTable("pick_states", (string)null);
                 });
 
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.Release", b =>
+                {
+                    b.Property<string>("Version")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("PublishedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("published_at");
+
+                    b.HasKey("Version")
+                        .HasName("pk_releases");
+
+                    b.ToTable("releases", (string)null);
+                });
+
             modelBuilder.Entity("Tokama.Shared.Data.Entities.Save", b =>
                 {
                     b.Property<long>("Id")
@@ -1628,17 +1649,13 @@ namespace Tokama.Shared.Data.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("failed_at");
 
-                    b.Property<string>("LatestNotes")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("latest_notes");
-
-                    b.Property<long?>("LatestPublishedAt")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("latest_published_at");
-
                     b.Property<string>("LatestVersion")
                         .HasColumnType("TEXT")
                         .HasColumnName("latest_version");
+
+                    b.Property<bool>("MoreReleases")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("more_releases");
 
                     b.Property<string>("PreviousVersion")
                         .HasColumnType("TEXT")
@@ -1660,7 +1677,8 @@ namespace Tokama.Shared.Data.Migrations
                         new
                         {
                             Id = (short)1,
-                            CheckEnabled = true
+                            CheckEnabled = true,
+                            MoreReleases = false
                         });
                 });
 
