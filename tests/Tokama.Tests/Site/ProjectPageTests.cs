@@ -105,11 +105,18 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
             {
                 if (link.StartsWith(SourceRepo.Url, StringComparison.Ordinal))
                 {
-                    var file = link[SourceRepo.Url.Length..];
+                    var parts = link[SourceRepo.Url.Length..].Split('#', 2);
+                    var file = parts[0];
                     Assert.True(
                         file is "" or "/issues" or "/releases"
                         || (file.StartsWith("/blob/main/", StringComparison.Ordinal) && File.Exists(Path.Combine(_root, file["/blob/main/".Length..]))),
                         link);
+                    if (parts.Length == 2)
+                    {
+                        var headings = Heading().Matches(await File.ReadAllTextAsync(Path.Combine(_root, file["/blob/main/".Length..]), Ct))
+                            .Select(m => m.Groups[1].Value.Trim().ToLowerInvariant().Replace(' ', '-'));
+                        Assert.Contains(parts[1], headings);
+                    }
                 }
                 else
                 {
@@ -187,6 +194,9 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
 
     [GeneratedRegex(@"^```sh\r?\n(.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline)]
     private static partial Regex ShellBlock();
+
+    [GeneratedRegex(@"^#+ (.+)$", RegexOptions.Multiline)]
+    private static partial Regex Heading();
 
     [GeneratedRegex("class=\"([^\"]*)\"")]
     private static partial Regex ClassList();

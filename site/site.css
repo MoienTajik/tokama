@@ -37,6 +37,8 @@
 .site__ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
 .site__code { padding: var(--space-4) var(--space-5); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--font-size-mono); line-height: var(--line-height-reader); overflow-wrap: anywhere; }
 .site__command { display: block; padding: 0; background: none; font-size: inherit; }
+/* Small enough in the narrow card of the hero that the whole line stays on one line. */
+.site__get .site__code { font-size: var(--font-size-small); }
 /* The prompt is drawn, so a copied command does not carry it. */
 .site__command::before { content: "$ "; color: var(--color-text-muted); }
 .site__footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-7) 0 0; border-top: var(--border-width) solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }

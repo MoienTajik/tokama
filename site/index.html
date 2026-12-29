@@ -36,7 +36,7 @@
 <h2 class="site__subheading">Install it with one line</h2>
 <div class="site__code"><code class="site__command">curl -fsSL https://tokama.ai/install.sh | sh</code></div>
 <div class="site__row"><a class="button button--primary button--cta" href="#install">How to install</a><a class="button" href="https://github.com/MojtabaTajik/tokama"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>Code on GitHub</a></div>
-<p class="site__note">Needs Docker. The line gets one file and starts Tokama; <a href="#by-hand">the same steps by hand</a> are below.</p></div></div>
+<p class="site__note">Needs Docker. Not on a server that the internet can reach: <a href="https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md#on-a-server-that-the-internet-can-reach">read this first</a>.</p></div></div>
 <figure>
 <div class="site__frame site__only-wide">
 <picture><source srcset="img/today-dark.png" media="(prefers-color-scheme: dark)"><img class="site__shot" src="img/today-light.png" width="1440" height="860" alt="Tokama’s Today page: a headline, tabs by topic, and ranked picks, each with a reason and a quote." loading="lazy"></picture></div>
@@ -110,8 +110,9 @@
 <div class="site__card">
 <h3 class="site__subheading">One line</h3>
 <div class="site__code"><code class="site__command">curl -fsSL https://tokama.ai/install.sh | sh</code></div>
-<p class="site__note">It makes a folder “tokama”, gets one file, <code>compose.yaml</code>, and starts Tokama. It asks before it uses another port. <a href="https://github.com/MojtabaTajik/tokama/blob/main/install.sh">Read the script first</a>.</p></div>
-<div class="site__card" id="by-hand">
+<p class="site__note">It makes a folder “tokama”, gets one file, <code>compose.yaml</code>, and starts Tokama. It asks before it uses another port. <a href="https://github.com/MojtabaTajik/tokama/blob/main/install.sh">Read the script first</a>.</p>
+<p class="site__note">Don’t run it on a server that the internet can reach: until you choose your password, anyone who finds the page can choose it. Follow <a href="https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md#on-a-server-that-the-internet-can-reach">the guide for servers</a>.</p></div>
+<div class="site__card">
 <h3 class="site__subheading">The same by hand</h3>
 <div class="site__code"><code class="site__command">mkdir tokama &amp;&amp; cd tokama</code><code class="site__command">curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/compose.yaml</code><code class="site__command">docker compose up -d</code></div>
 <p class="site__note">Three commands, and <code>compose.yaml</code> is short enough to read.</p></div></div>
