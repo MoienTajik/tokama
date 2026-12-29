@@ -8,6 +8,9 @@ name: Release
 # publish the two images under one name, after a person approved the environment "release", with a signed statement
 #         of where the image comes from
 # draft   a draft release with the files; a person writes its text and publishes it
+#
+# To take back a bad release, mark it as a prerelease or delete it: Tokama takes the highest version in the list of
+# releases, not the one marked "Latest".
 on:
   push:
     tags: ["v*"]

@@ -157,6 +157,27 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
         Assert.Equal([("1.0.10", "ten"), ("1.0.9", "nine")], (await ReleasesAsync()).Select(r => (r.Version, r.Notes)).Order());
     }
 
+    [Fact]
+    public async Task A_list_that_cannot_be_stored_leaves_the_one_before()
+    {
+        await using var factory = App();
+        _respond = context => Json(context, List(Entry("v1.4.9", notes: "old")));
+        await RunAsync(factory);
+        await using (var context = db.NewContext())
+        {
+            await context.Database.ExecuteSqlRawAsync(
+                "CREATE TRIGGER refuse BEFORE INSERT ON releases BEGIN SELECT RAISE(ABORT, 'refused'); END", Ct);
+        }
+
+        _respond = context => Json(context, List(Entry("v1.5.0")));
+        factory.Clock.Advance(TimeSpan.FromDays(1));
+        await Assert.ThrowsAsync<DbUpdateException>(() => RunAsync(factory));
+
+        var row = await RowAsync();
+        Assert.Equal(("1.4.9", _start), (row.LatestVersion, row.AnsweredAt));
+        Assert.Equal(("1.4.9", "old"), Assert.Single((await ReleasesAsync()).Select(r => (r.Version, r.Notes))));
+    }
+
     [Theory]
     [InlineData("0001-01-01T00:00:00+14:00", false)]
     [InlineData("0001-01-01T00:00:00Z", false)]

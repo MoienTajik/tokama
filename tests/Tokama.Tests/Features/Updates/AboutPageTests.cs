@@ -104,7 +104,8 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     [InlineData("Europe/Berlin", "24 December 2026", "today at 07:30")]
     public async Task Days_and_times_are_in_the_zone_of_the_schedule(string? zone, string released, string answered)
     {
-        await ReleasedAsync(("1.5.0", ""));
+        // Late in the evening in UTC: the day depends on the reader's zone.
+        await ReleasedAsync(new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero), ("1.5.0", ""));
         await ChangeRowAsync(row =>
         {
             row.AnsweredAt = new DateTimeOffset(2026, 12, 21, 6, 30, 0, TimeSpan.Zero);
@@ -443,17 +444,13 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
     }
 
     /// <summary>The releases as a check keeps them, and the highest of them as the newest.</summary>
-    private async Task ReleasedAsync(params (string Version, string Notes)[] releases)
+    private Task ReleasedAsync(params (string Version, string Notes)[] releases) =>
+        ReleasedAsync(new DateTimeOffset(2026, 12, 21, 6, 0, 0, TimeSpan.Zero), releases);
+
+    private async Task ReleasedAsync(DateTimeOffset published, params (string Version, string Notes)[] releases)
     {
         await using (var context = db.NewContext())
         {
-            var published = new DateTimeOffset(2026, 12, 21, 6, 0, 0, TimeSpan.Zero);
-            if (releases is [("1.5.0", "")])
-            {
-                // Late in the evening in UTC: the day depends on the reader's zone.
-                published = new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero);
-            }
-
             context.Releases.AddRange(releases.Select(r => new Release { Version = r.Version, PublishedAt = published, Notes = r.Notes }));
             await context.SaveChangesAsync(Ct);
         }
