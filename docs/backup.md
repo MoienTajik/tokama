@@ -10,6 +10,79 @@ If that disk dies, they die with it, so take them somewhere else now and then.
 The newest seven nightly copies stay, and the newest three from before an update. What a restore replaced stays for
 7 days. No nightly copy is made while no password is set.
 
+## When the nightly copy fails
+
+When no nightly copy has worked for more than 3 days, Today says so. Your Tokama still runs, but if the database gets
+damaged, the newest copy you can go back to is an old one, or there is none. While there is no copy at all, the line
+waits until your oldest feed or save is 3 days old. It goes away by itself when a copy works again.
+
+The line names the reason when Tokama knows it. For every other reason, look at the log:
+
+```sh
+docker compose logs --since 1h tokama
+```
+
+You should see a line that contains `The nightly copy failed:`, followed by what went wrong. Tokama tries again every
+few minutes.
+
+### The disk is full
+
+A copy needs as much free space as the database is large, and 64 MB more. Free some space on the disk that holds
+Tokama's data. Each version you built is still there as an image. This shows the name of the image you run:
+
+```sh
+docker compose config --images
+```
+
+This lists every image with its number:
+
+```sh
+docker image ls
+```
+
+This removes a version of Tokama that you no longer run, here 0.9.0. In place of `<image>`, write the name before the
+colon. Going back to that version then needs you to build it again.
+
+```sh
+docker image rm <image>:0.9.0
+```
+
+You should see lines that start with `Untagged:` or `Deleted:`.
+
+### Tokama can't write to its backups folder
+
+The folder belongs to another user, often after files were copied into it as `root`. This gives it back to Tokama's
+user, 1654:
+
+```sh
+docker run --rm --network none -v tokama_data:/data busybox sh -c 'chown -R 1654:1654 /data/backups && chmod -R u+rwX,go-rwx /data/backups'
+```
+
+You should see no output. With a folder of your own in place of the volume, say `data`, run
+`sudo chown -R 1654:1654 data/backups` and `sudo chmod -R u+rwX,go-rwx data/backups`.
+
+### Tokama can't open its backups folder
+
+Tokama can't even look into the folder, so it can't tell whether there is a copy. Give the folder back to Tokama's user
+with the command above. If you made `backups` a link or a mount of your own, check that it is there and that user 1654
+may open it.
+
+The log may say nothing about it yet, when the day's copy was made before the folder changed. Don't count on a restart
+to show more: with such a folder Tokama doesn't start, and the log says `Tokama can't use the files of its database.`
+Give the folder back first.
+
+### See that it works again
+
+Tokama makes the copy at its next try. This starts it again, so that it tries at once:
+
+```sh
+docker compose restart
+```
+
+Then look at the log as above. You should see a line that contains `Nightly copy written:` and the copy's name, and the
+line on Today is gone. The date in the name is that of the last 03:00 UTC, so early in the night it is yesterday's. A
+copy that is there already for that date is not made again.
+
 ## Take the copies somewhere else
 
 This takes the copies to the folder you are in. It works while Tokama runs.

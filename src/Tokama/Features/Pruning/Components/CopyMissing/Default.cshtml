@@ -1,0 +1,16 @@
+@using Tokama.Features.Pruning
+@using Tokama.Shared.Versioning
+@model CopyGap
+@{
+    // Since when, why if Tokama knows it, and one thing to do. A fix that takes commands gets the link to the guide.
+    var since = Model.Since is null ? "Tokama hasn’t made a nightly copy of your data yet" : $"No nightly copy of your data since {Model.Since}";
+    var says = Model.Reason switch
+    {
+        CopyReason.DiskFull => $"{since}: the disk is full. Free some space.",
+        CopyReason.NotWritable => $"{since}: {(Model.Since is null ? "it" : "Tokama")} can’t write to its backups folder.",
+        CopyReason.FolderUnreadable => "Tokama can’t open its backups folder, so it can’t tell whether your data has a nightly copy.",
+        _ => $"{since}.",
+    };
+}
+<tk-notice kind="warn">@says@if (Model.Reason != CopyReason.DiskFull)
+{<text> <a href="@SourceRepo.Url/blob/main/docs/backup.md#when-the-nightly-copy-fails" rel="noopener noreferrer">What you can do</a></text>}</tk-notice>

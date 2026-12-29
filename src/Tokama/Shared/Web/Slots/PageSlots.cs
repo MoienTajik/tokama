@@ -43,8 +43,8 @@ public static class PageSlots
     public const string TodaySaved = "today.saved";
 
     /// <summary>
-    /// Rendered by <c>/today</c> above the head of a digest, where a run's notice stands. A component here is one inline
-    /// notice without spacing of its own.
+    /// Rendered by <c>/today</c> on every state: above the head of a digest, under a run's notice, and above the text of
+    /// a state without a digest. A component here is one inline notice without spacing of its own.
     /// </summary>
     public const string TodayNotice = "today.notice";
 
