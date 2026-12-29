@@ -107,13 +107,18 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
                 {
                     var file = link[SourceRepo.Url.Length..];
                     Assert.True(
-                        file is "" or "/issues"
+                        file is "" or "/issues" or "/releases"
                         || (file.StartsWith("/blob/main/", StringComparison.Ordinal) && File.Exists(Path.Combine(_root, file["/blob/main/".Length..]))),
                         link);
                 }
                 else
                 {
-                    Assert.Contains(link, new[] { Url("").AbsoluteUri, Url("privacy/").AbsoluteUri });
+                    var parts = link.Split('#', 2);
+                    Assert.Contains(parts[0], new[] { Url("").AbsoluteUri, Url("privacy/").AbsoluteUri });
+                    if (parts.Length == 2)
+                    {
+                        Assert.Equal(1, await page.Locator($"[id='{parts[1]}']").CountAsync());
+                    }
                 }
             }
         }
@@ -139,15 +144,21 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
         Assert.Empty(unstyled.Distinct());
     }
 
-    // It goes when 1.0.0 is out and the page gets its install line.
     [Fact]
-    public async Task Before_the_first_release_the_page_gives_no_command()
+    public async Task Each_command_on_the_page_is_also_in_the_install_guide()
     {
-        var html = await File.ReadAllTextAsync(Path.Combine(Out, "index.html"), Ct);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await OpenAsync(page, "", ColorScheme.Light, 1280);
+        var commands = await page.Locator("code.site__command").AllTextContentsAsync();
+        var guide = await File.ReadAllTextAsync(Path.Combine(_root, "docs", "install.md"), Ct);
+        var lines = ShellBlock().Matches(guide)
+            .SelectMany(m => m.Groups[1].Value.Split('\n', StringSplitOptions.TrimEntries))
+            .ToHashSet();
 
-        Assert.Contains("Not out yet", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("install.sh", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("curl", html, StringComparison.Ordinal);
+        // The line twice and the three steps by hand.
+        Assert.Equal(5, commands.Count);
+        Assert.All(commands, command => Assert.Contains(command, lines));
     }
 
     private Uri Url(string path) => _server!.Url("tokama/" + path);
@@ -173,6 +184,9 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
 
     [GeneratedRegex(@"var\(\s*(--[\w-]+)")]
     private static partial Regex Use();
+
+    [GeneratedRegex(@"^```sh\r?\n(.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex ShellBlock();
 
     [GeneratedRegex("class=\"([^\"]*)\"")]
     private static partial Regex ClassList();

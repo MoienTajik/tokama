@@ -21,7 +21,7 @@ mkdir -p "$out/privacy" "$out/img" "$out/fonts"
   echo "}"
   sed 's#/_content/Tokama/shared/fonts/#fonts/#' "$styles/Base/fonts.css"
   cat "$styles/Base/reset.css" "$styles/Base/elements.css"
-  for part in Button/button Chip/chip Icon/icon Logo/logo Mascot/mascot Shell/shell; do cat "$styles/Components/$part.css"; done
+  for part in Button/button Icon/icon Logo/logo Mascot/mascot Shell/shell; do cat "$styles/Components/$part.css"; done
   cat site/site.css
 } > "$out/site.css"
 
