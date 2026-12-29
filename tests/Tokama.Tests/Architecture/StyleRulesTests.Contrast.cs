@@ -14,6 +14,7 @@ public sealed partial class StyleRulesTests
     [global::Xunit.InlineData("dark", "--color-text-muted", "--color-bg", 4.5)]
     [global::Xunit.InlineData("dark", "--color-text-muted", "--color-surface", 4.5)]
     [global::Xunit.InlineData("dark", "--color-on-brand", "--color-brand", 4.5)]
+    [global::Xunit.InlineData("dark", "--color-bg", "--color-ok", 4.5)] // the update button in the header
     [global::Xunit.InlineData("dark", "--color-border-control", "--color-bg", 3)]
     [global::Xunit.InlineData("dark", "--color-border-control", "--color-surface", 3)]
     [global::Xunit.InlineData("dark", "--color-flame-text", "--color-bg", 4.5)]
@@ -24,6 +25,7 @@ public sealed partial class StyleRulesTests
     [global::Xunit.InlineData("light", "--color-text-muted", "--color-bg", 4.5)]
     [global::Xunit.InlineData("light", "--color-text-muted", "--color-surface", 4.5)]
     [global::Xunit.InlineData("light", "--color-on-brand", "--color-brand", 4.5)]
+    [global::Xunit.InlineData("light", "--color-bg", "--color-ok", 4.5)] // the update button in the header
     [global::Xunit.InlineData("light", "--color-border-control", "--color-bg", 3)]
     [global::Xunit.InlineData("light", "--color-border-control", "--color-surface", 3)]
     [global::Xunit.InlineData("light", "--color-flame-text", "--color-bg", 4.5)]
