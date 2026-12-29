@@ -1,13 +1,24 @@
 # Tokama
 
-**You can't install Tokama yet.** There is no release and no ready image. The code here is being turned into an app
-you run yourself. To try it, [build it from this source](docs/install.md).
-
 Tokama reads your feeds and ranks what is new against a plain-text list of what you care about. On your schedule it
 puts the picks on one page. Every pick says why it was chosen and quotes the item, and code checks that the quote is
 really there.
 
-## What is built
+## Install
+
+With Docker and Docker Compose, in the folder where you want Tokama to live:
+
+```sh
+curl -fsSL https://tokama.ai/install.sh | sh
+```
+
+**Don't run this on a server that the internet can reach:** use the
+[steps by hand](docs/install.md#the-same-by-hand) there.
+
+The ready image is `ghcr.io/mojtabatajik/tokama`. The [install guide](docs/install.md) also covers https, updates
+and backups.
+
+## What it does
 
 - Feeds: add them one by one, or import and export OPML. A set of starter topics comes with the app.
 - Your interests as plain text that you can edit.
@@ -26,10 +37,11 @@ You bring your own AI API key. Tokama sends this to the AI provider:
 The app also asks GitHub once a day for a newer version. It sends nothing about you, though GitHub sees your network
 address, as any website does. You can switch this off under Settings, About.
 
-The code for saving a page from your browser is there, both the app's side and the extension in `extension/`. The
-extension connects to your own installation. It isn't in a browser store yet.
+A browser extension saves the page you are on to your own Tokama. It isn't in the Chrome Web Store yet: take
+`save-to-tokama.zip` from the [latest release](https://github.com/MojtabaTajik/tokama/releases/latest) and follow the
+steps that Tokama shows you. Its source is in `extension/`.
 
-## Where it is going
+## How it is built
 
 One person, one container, one data folder, with SQLite. The [decision log](docs/DECISIONS.md) has what is settled.
 

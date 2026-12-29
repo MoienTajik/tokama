@@ -259,7 +259,7 @@ echo "== install.sh, from a pipe, with the image of this machine"
 if docker volume inspect tokama_data > /dev/null 2>&1; then
   docker volume rm tokama_data > /dev/null
 fi
-# No release has a compose.yaml yet: curl gets this commit's file for that one address, and passes the rest on.
+# It is this commit's compose.yaml that is tested, not the released one: curl gets it for that one address.
 mkdir "$work/bin" "$work/install"
 cat > "$work/bin/curl" <<EOF
 #!/usr/bin/env bash
