@@ -158,6 +158,26 @@ public sealed class UpdateCheckTests(TestDb db) : IClassFixture<TestDb>, IAsyncL
     }
 
     [Theory]
+    [InlineData("0001-01-01T00:00:00+14:00", false)]
+    [InlineData("0001-01-01T00:00:00Z", false)]
+    [InlineData("2019-12-31T23:59:59Z", false)]
+    [InlineData("2020-01-01T00:00:00Z", true)]
+    [InlineData("2100-12-31T23:59:59Z", true)]
+    [InlineData("2101-01-01T00:00:00Z", false)]
+    [InlineData("9999-12-31T23:59:59-14:00", false)]
+    [InlineData("9999-12-31T23:59:59Z", false)]
+    public async Task A_release_of_a_date_that_cannot_be_right_is_left_out(string published, bool kept)
+    {
+        _respond = context => Json(context, List(Entry("v1.5.0"), Entry("v1.6.0", published: published)));
+        await using var factory = App();
+
+        await RunAsync(factory);
+
+        Assert.Equal(kept ? "1.6.0" : "1.5.0", (await RowAsync()).LatestVersion);
+        Assert.Equal(kept ? 2 : 1, (await ReleasesAsync()).Count);
+    }
+
+    [Theory]
     [InlineData(19, false)]
     [InlineData(20, true)]
     [InlineData(21, true)]

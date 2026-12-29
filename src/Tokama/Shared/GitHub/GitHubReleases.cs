@@ -88,7 +88,9 @@ public sealed partial class GitHubReleases(IHttpClientFactory clients, ILogger<G
                 || entry.GetProperty("prerelease").ValueKind != JsonValueKind.False
                 || entry.GetProperty("tag_name").GetString() is not ['v', .. var number]
                 || AppVersion.Parse(number) is not { } version
-                || !entry.GetProperty("published_at").TryGetDateTimeOffset(out var published))
+                || !entry.GetProperty("published_at").TryGetDateTimeOffset(out var published)
+                // A date at the end of the calendar can't be shown in every time zone.
+                || published.UtcDateTime.Year is < 2020 or > 2100)
             {
                 return null;
             }

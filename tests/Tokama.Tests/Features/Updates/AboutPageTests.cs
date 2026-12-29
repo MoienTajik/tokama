@@ -173,7 +173,10 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         var card = Card().Match(await GetAsync(client, _page)).Value;
 
         Assert.Contains("Tokama 1.4.10 is out", card, StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(card, "What’s new, from the release on GitHub"));
+        Assert.Single(Regex.Matches(card, "What’s new, from the releases on GitHub"));
+        // Each row says its date, so the card does not say the newest one a second time.
+        Assert.DoesNotContain("Released", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("older version", card, StringComparison.Ordinal);
         Assert.Equal(["1.4.10", "1.4.9", "1.4.3"], Regex.Matches(card, "<span>Tokama ([0-9.]+)</span>").Select(m => m.Groups[1].Value));
         Assert.Contains("<span class=\"updates__release-date\">21 December 2026</span>", card, StringComparison.Ordinal);
         // The newest is open, the older one folded; the one without a text has nothing to open.
@@ -182,6 +185,36 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         Assert.DoesNotContain("older", card, StringComparison.Ordinal);
         Assert.DoesNotContain("running", card, StringComparison.Ordinal);
         Assert.DoesNotContain("every release", card, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3, null)]
+    [InlineData(4, "1 older version")]
+    [InlineData(20, "17 older versions")]
+    public async Task From_the_fourth_on_the_versions_are_behind_one_fold(int count, string? fold)
+    {
+        await ReleasedAsync([.. Enumerable.Range(1, count).Select(i => ($"2.0.{i}", i == 1 ? "" : "text"))]);
+        await ChangeRowAsync(row => row.MoreReleases = count == 20);
+        await using var factory = App();
+        using var client = await ClientAsync(factory);
+
+        var card = Card().Match(await GetAsync(client, _page)).Value;
+
+        var all = Enumerable.Range(1, count).Reverse().Select(i => $"2.0.{i}").ToList();
+        Assert.Equal(all, Regex.Matches(card, "<span>Tokama ([0-9.]+)</span>").Select(m => m.Groups[1].Value));
+        Assert.Single(Regex.Matches(card, "<details class=\"disclosure\" open=\"open\">"));
+        var older = Regex.Match(card, "<span>([0-9]+ older versions?)</span>");
+        Assert.Equal(fold, older.Success ? older.Groups[1].Value : null);
+        if (older.Success)
+        {
+            // Three rows before the fold, the rest inside it, the oldest without a text as it is outside.
+            Assert.Equal(3, Regex.Count(card[..older.Index], "<span>Tokama "));
+            Assert.Contains("<p class=\"updates__release-line\"><span>Tokama 2.0.1</span>", card[older.Index..], StringComparison.Ordinal);
+        }
+
+        Assert.Equal(count == 20, card.Contains(
+            "Only the newest versions are listed here. <a href=\"https://github.com/MojtabaTajik/tokama/releases\"",
+            StringComparison.Ordinal));
     }
 
     [Fact]
