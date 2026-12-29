@@ -7,11 +7,18 @@ using Tokama.Shared.Versioning;
 namespace Tokama.Shared.GitHub;
 
 /// <summary>A published release. <see cref="Notes"/> is still untrusted text: plain, never markup.</summary>
-public sealed record LatestRelease(AppVersion Version, DateTimeOffset PublishedAt, string Notes);
+public sealed record PublishedRelease(AppVersion Version, DateTimeOffset PublishedAt, string Notes);
 
 /// <summary>
-/// Asks GitHub for the latest release of <see cref="SourceRepo"/>. The request goes to one fixed address and says
-/// nothing about the person or the installation. The answer is untrusted: it is taken whole or not at all.
+/// The releases of one answer, the newest version first; never empty. <see cref="More"/>: the answer was full, so there
+/// may be releases that are not in it.
+/// </summary>
+public sealed record ReleaseList(IReadOnlyList<PublishedRelease> Releases, bool More);
+
+/// <summary>
+/// Asks GitHub for the releases of <see cref="SourceRepo"/>. The request goes to one fixed address and says nothing
+/// about the person or the installation; no link to a further page is followed. The answer is untrusted: an entry that
+/// is not a release as expected is left out.
 /// </summary>
 public sealed partial class GitHubReleases(IHttpClientFactory clients, ILogger<GitHubReleases> logger)
 {
@@ -20,18 +27,18 @@ public sealed partial class GitHubReleases(IHttpClientFactory clients, ILogger<G
     private const int _maxNotes = 4000;
 
     /// <returns>null for every kind of failure.</returns>
-    public async Task<LatestRelease?> LatestAsync(CancellationToken ct)
+    public async Task<ReleaseList?> ListAsync(CancellationToken ct)
     {
         try
         {
             using var client = clients.CreateClient(HttpClientName);
-            using var response = await client.GetAsync(new Uri(SourceRepo.LatestReleaseApiUrl), ct);
+            using var response = await client.GetAsync(new Uri(SourceRepo.ReleasesApiUrl), ct);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
-                if (Read(json.RootElement) is { } release)
+                if (Read(json.RootElement) is { } list)
                 {
-                    return release;
+                    return list;
                 }
             }
 
@@ -48,19 +55,54 @@ public sealed partial class GitHubReleases(IHttpClientFactory clients, ILogger<G
         }
     }
 
-    private static LatestRelease? Read(JsonElement root)
+    /// <returns>null when the answer is no list, or holds no release that can be used.</returns>
+    private static ReleaseList? Read(JsonElement root)
     {
-        if (root.GetProperty("draft").ValueKind != JsonValueKind.False
-            || root.GetProperty("prerelease").ValueKind != JsonValueKind.False
-            || root.GetProperty("tag_name").GetString() is not ['v', .. var number]
-            || AppVersion.Parse(number) is not { } version
-            || !root.GetProperty("published_at").TryGetDateTimeOffset(out var published))
+        if (root.ValueKind != JsonValueKind.Array)
         {
             return null;
         }
 
-        var notes = root.TryGetProperty("body", out var body) ? body.GetString() : null;
-        return new LatestRelease(version, published.ToUniversalTime(), Plain(notes ?? ""));
+        var found = new Dictionary<string, PublishedRelease>(StringComparer.Ordinal);
+        foreach (var entry in root.EnumerateArray().Take(SourceRepo.ReleasesAsked))
+        {
+            if (Entry(entry) is { } release)
+            {
+                found.TryAdd(release.Version.ToString(), release);
+            }
+        }
+
+        return found.Count == 0
+            ? null
+            : new ReleaseList(
+                [.. found.Values.OrderByDescending(r => r.Version, AppVersion.Order)],
+                root.GetArrayLength() >= SourceRepo.ReleasesAsked);
+    }
+
+    /// <returns>null for a draft, a prerelease, another kind of tag and anything that is not as expected.</returns>
+    private static PublishedRelease? Entry(JsonElement entry)
+    {
+        try
+        {
+            if (entry.GetProperty("draft").ValueKind != JsonValueKind.False
+                || entry.GetProperty("prerelease").ValueKind != JsonValueKind.False
+                || entry.GetProperty("tag_name").GetString() is not ['v', .. var number]
+                || AppVersion.Parse(number) is not { } version
+                || !entry.GetProperty("published_at").TryGetDateTimeOffset(out var published)
+                // A date at the end of the calendar can't be shown in every time zone.
+                || published.UtcDateTime.Year is < 2020 or > 2100)
+            {
+                return null;
+            }
+
+            var notes = entry.TryGetProperty("body", out var body) ? body.GetString() : null;
+            return new PublishedRelease(version, published.ToUniversalTime(), Plain(notes ?? ""));
+        }
+        // A missing field, a value of another kind, or half a character in a text.
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -89,7 +131,7 @@ public sealed partial class GitHubReleases(IHttpClientFactory clients, ILogger<G
         return plain.ToString();
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Check for a new version failed: the answer (status {Status}) is not a release")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Check for a new version failed: the answer (status {Status}) is not a list of releases")]
     private static partial void LogRefused(ILogger logger, int status);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Check for a new version failed: {Error}")]

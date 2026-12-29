@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
+using Tokama.Shared.Data.Entities;
 using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests.Features.Updates;
@@ -12,10 +13,13 @@ public static class UpdatesReviewData
         await using var db = new TokamaDbContext(TestDb.Options(connectionString));
         var state = await db.UpdateStates.SingleAsync();
         state.LatestVersion = "1.5.0";
-        state.LatestPublishedAt = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
-        state.LatestNotes =
-            "Books can now be filled up in a thin week.\nFeeds on your own network, after you allow each address.\n"
-            + "Fixed: a digest could start twice after a restart.";
+        db.Releases.Add(new Release
+        {
+            Version = "1.5.0",
+            PublishedAt = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero),
+            Notes = "Books can now be filled up in a thin week.\nFeeds on your own network, after you allow each address.\n"
+                + "Fixed: a digest could start twice after a restart.",
+        });
         state.AnsweredAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
     }

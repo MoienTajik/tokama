@@ -24,6 +24,13 @@ public enum UpdateCard
     NotAskedYet,
 }
 
+/// <summary>A release newer than the version that runs, with its day in the reader's zone.</summary>
+public sealed record NewRelease(string Version, string Released, string Notes)
+{
+    /// <summary>A long text is folded, so that the update command stays in sight.</summary>
+    public bool IsLong => Notes.Length > 800 || Notes.AsSpan().TrimEnd().Count('\n') >= 15;
+}
+
 public sealed class AboutModel(TokamaDbContext db, AppVersion running, TimeProvider time) : PageModel
 {
     internal const string Route = "/settings/about";
@@ -41,8 +48,14 @@ public sealed class AboutModel(TokamaDbContext db, AppVersion running, TimeProvi
     /// <summary>The newer version, on <see cref="UpdateCard.Newer"/> only.</summary>
     public AppVersion? Newer { get; private set; }
 
-    /// <summary>The day of its release, in the reader's zone.</summary>
-    public string? Released { get; private set; }
+    /// <summary>
+    /// On <see cref="UpdateCard.Newer"/>, the releases since the version that runs, the newest first. Empty while the
+    /// newer version is known from before the releases were kept.
+    /// </summary>
+    public IReadOnlyList<NewRelease> Releases { get; private set; } = [];
+
+    /// <summary>There may be newer releases than <see cref="Releases"/>: a full answer held only newer ones.</summary>
+    public bool MoreOnGitHub { get; private set; }
 
     /// <summary>When the last good answer came: "today at 06:12", "on 22 December at 06:12".</summary>
     public string? Answered { get; private set; }
@@ -80,10 +93,22 @@ public sealed class AboutModel(TokamaDbContext db, AppVersion running, TimeProvi
             Answered = TimeText.When(answered, time.GetUtcNow(), zone);
         }
 
-        if (State.LatestPublishedAt is { } published)
+        if (Card == UpdateCard.Newer)
         {
-            var local = ScheduleMath.ToLocal(ScheduleMath.IsValidTimeZone(zone) ? zone! : "UTC", published);
-            Released = local.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+            var stored = await db.Releases.AsNoTracking().ToListAsync(ct);
+            var local = ScheduleMath.IsValidTimeZone(zone) ? zone! : "UTC";
+            Releases =
+            [
+                .. stored
+                    .Select(r => (Version: AppVersion.Parse(r.Version), Release: r))
+                    .Where(r => r.Version?.IsNewerThan(running) == true)
+                    .OrderByDescending(r => r.Version!, AppVersion.Order)
+                    .Select(r => new NewRelease(
+                        r.Release.Version,
+                        ScheduleMath.ToLocal(local, r.Release.PublishedAt).ToString("d MMMM yyyy", CultureInfo.InvariantCulture),
+                        r.Release.Notes)),
+            ];
+            MoreOnGitHub = State.MoreReleases && Releases.Count > 0 && Releases.Count == stored.Count;
         }
     }
 

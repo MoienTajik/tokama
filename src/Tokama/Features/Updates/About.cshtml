@@ -4,6 +4,22 @@
 @{
     Layout = "/Shared/Web/_SettingsLayout.cshtml";
     ViewData["Title"] = "About";
+
+    // One of several newer releases.
+    async Task Row(NewRelease release, bool open)
+    {
+        if (string.IsNullOrWhiteSpace(release.Notes))
+        {
+            <p class="updates__release-line"><span>Tokama @release.Version</span><span class="updates__release-date">@release.Released</span></p>
+        }
+        else
+        {
+            <details class="disclosure" open="@open">
+              <summary class="disclosure__summary"><span>Tokama @release.Version</span><span class="updates__release-date">@release.Released</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+              <div class="disclosure__body">@ReleaseNotesHtml.Render(release.Notes)</div>
+            </details>
+        }
+    }
 }
 <div class="page__head">
   <h1>About</h1>
@@ -20,12 +36,15 @@
         <h2 class="card__title">Tokama @Model.Newer is out</h2>
         <span class="chip chip--ok">New</span>
       </div>
-      <p class="page__note">Released @Model.Released</p>
-      @if (!string.IsNullOrWhiteSpace(Model.State.LatestNotes))
+      @* With several, each row has its date. *@
+      if (Model.Releases is [var newest])
       {
-        var notes = ReleaseNotesHtml.Render(Model.State.LatestNotes);
-        @* A long text is folded, so that the update command stays in sight. *@
-        if (Model.State.LatestNotes.Length <= 800 && Model.State.LatestNotes.AsSpan().TrimEnd().Count('\n') < 15)
+        <p class="page__note">Released @newest.Released</p>
+      }
+      if (Model.Releases is [var only] && !string.IsNullOrWhiteSpace(only.Notes))
+      {
+        var notes = ReleaseNotesHtml.Render(only.Notes);
+        if (!only.IsLong)
         {
           <div class="u-stack u-stack--sm">
             <p class="steps__title">What’s new, from the release on GitHub</p>
@@ -39,6 +58,33 @@
             <div class="disclosure__body">@notes</div>
           </details>
         }
+      }
+      else if (Model.Releases.Count > 1)
+      {
+        <div class="u-stack u-stack--sm">
+          <p class="steps__title">What’s new, from the releases on GitHub</p>
+          @for (var i = 0; i < Math.Min(Model.Releases.Count, 3); i++)
+          {
+            await Row(Model.Releases[i], i == 0 && !Model.Releases[i].IsLong);
+          }
+          @if (Model.Releases.Count > 3)
+          {
+            var older = Model.Releases.Count - 3;
+            <details class="disclosure">
+              <summary class="disclosure__summary"><span>@older older @(older == 1 ? "version" : "versions")</span><tk-icon name="chevron-down" class="disclosure__icon" /></summary>
+              <div class="disclosure__body">
+                @foreach (var release in Model.Releases.Skip(3))
+                {
+                  await Row(release, false);
+                }
+              </div>
+            </details>
+          }
+        </div>
+      }
+      if (Model.MoreOnGitHub)
+      {
+        <p class="page__note">Only the newest versions are listed here. <a href="@SourceRepo.ReleasesUrl" rel="noopener noreferrer">See every release on GitHub</a>.</p>
       }
       <div><a class="button button--sm" href="@SourceRepo.ReleaseUrl(Model.Newer!)" rel="noopener noreferrer"><tk-icon name="external-link" />Release @Model.Newer on GitHub</a></div>
       break;
@@ -138,7 +184,7 @@
     <input class="check__input" type="checkbox" name="check" value="true" checked="@Model.State.CheckEnabled">
     <span class="check__text">
       <span>Check for new versions</span>
-      <span class="check__help">Once a day Tokama asks GitHub for the newest release. It sends nothing about you; GitHub sees this machine’s network address, as any website does.</span>
+      <span class="check__help">Once a day Tokama asks GitHub for the newest releases. It sends nothing about you; GitHub sees this machine’s network address, as any website does.</span>
     </span>
   </label>
   <div class="u-cluster">

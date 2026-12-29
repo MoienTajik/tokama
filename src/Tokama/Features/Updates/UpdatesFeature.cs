@@ -7,7 +7,7 @@ namespace Tokama.Features.Updates;
 
 /// <summary>
 /// Remembers the version that runs and the one before it, asks GitHub once a day for a newer one, and says so in the
-/// navigation and on <c>/settings/about</c>. It writes the <c>updates</c> table and no other.
+/// navigation and on <c>/settings/about</c>. It writes the <c>updates</c> and <c>releases</c> tables and no other.
 /// </summary>
 public sealed class UpdatesFeature : IFeature
 {

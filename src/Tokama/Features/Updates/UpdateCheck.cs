@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Tokama.Shared.Data;
+using Tokama.Shared.Data.Entities;
 using Tokama.Shared.GitHub;
 using Tokama.Shared.Versioning;
 
@@ -42,24 +43,35 @@ internal sealed class UpdateCheck(TokamaDbContext db, GitHubReleases github, App
             return;
         }
 
-        var latest = await github.LatestAsync(ct);
+        var list = await github.ListAsync(ct);
 
         // Switched off while GitHub answered: the answer is dropped.
         var enabled = db.UpdateStates.Where(u => u.CheckEnabled);
         var at = time.GetDbNow();
-        if (latest is null)
+        if (list is null)
         {
             await enabled.ExecuteUpdateAsync(row => row.SetProperty(u => u.FailedAt, at), ct);
             return;
         }
 
-        var number = latest.Version.ToString();
-        await enabled.ExecuteUpdateAsync(
+        // The row and the releases change together, or not at all.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var number = list.Releases[0].Version.ToString();
+        var written = await enabled.ExecuteUpdateAsync(
             row => row.SetProperty(u => u.LatestVersion, number)
-                .SetProperty(u => u.LatestPublishedAt, latest.PublishedAt)
-                .SetProperty(u => u.LatestNotes, latest.Notes)
+                .SetProperty(u => u.MoreReleases, list.More)
                 .SetProperty(u => u.AnsweredAt, at)
                 .SetProperty(u => u.FailedAt, (DateTimeOffset?)null),
             ct);
+        if (written == 0)
+        {
+            return;
+        }
+
+        await db.Releases.ExecuteDeleteAsync(ct);
+        db.Releases.AddRange(list.Releases.Select(
+            r => new Release { Version = r.Version.ToString(), PublishedAt = r.PublishedAt, Notes = r.Notes }));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }

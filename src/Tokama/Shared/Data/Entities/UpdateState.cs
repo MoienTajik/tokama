@@ -25,12 +25,11 @@ public sealed class UpdateState
 
     public DateTimeOffset? FailedAt { get; set; }
 
+    /// <summary>The highest version in <c>releases</c>, written with them.</summary>
     public string? LatestVersion { get; set; }
 
-    public DateTimeOffset? LatestPublishedAt { get; set; }
-
-    /// <summary>Untrusted plain text, at most 4,000 characters.</summary>
-    public string? LatestNotes { get; set; }
+    /// <summary>The last answer was full: there may be releases that are not in <c>releases</c>.</summary>
+    public bool MoreReleases { get; set; }
 }
 
 internal sealed class UpdateStateConfiguration : IEntityTypeConfiguration<UpdateState>
