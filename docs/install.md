@@ -59,7 +59,16 @@ Run all the `docker compose` commands below in the folder `tokama`.
 
 ## On a server that the internet can reach
 
-Do this before the first start. In `compose.yaml`, change the port line to:
+Do this before the first start. These are the steps by hand, with the port line changed before the start:
+
+```sh
+mkdir tokama && cd tokama
+curl -fsSLO https://github.com/MojtabaTajik/tokama/releases/latest/download/compose.yaml
+sed -i 's/"8080:8080"/"127.0.0.1:8080:8080"/' compose.yaml
+docker compose up -d
+```
+
+If you have `compose.yaml` already, leave out the first two lines. The port line then reads:
 
 ```yaml
       - "127.0.0.1:8080:8080"
@@ -78,7 +87,8 @@ After that, put https in front of it.
 
 ## Another port
 
-Change the left number of the port line, for example `"9000:8080"`, and run `docker compose up -d`.
+Change the left number of the port line, for example `"9000:8080"`, and run `docker compose up -d`. On a server, keep
+`127.0.0.1:` in front.
 
 ## https
 
