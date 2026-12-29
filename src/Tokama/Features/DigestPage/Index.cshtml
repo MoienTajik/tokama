@@ -9,6 +9,7 @@
 }
 @if (view.State is TodayState.NoDigest or TodayState.Running)
 {
+  <div class="digest-page__notices"><tk-slot name="today.notice" /></div>
   <partial name="/Features/DigestPage/_State.cshtml" model="view" />
 }
 else

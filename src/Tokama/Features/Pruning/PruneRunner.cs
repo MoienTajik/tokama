@@ -43,7 +43,7 @@ internal sealed class PruneRunner(
     /// </summary>
     public async Task RunIfDueAsync(CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime - options.Value.RunAtUtc.ToTimeSpan());
+        var today = options.Value.DayOfWork(time.GetUtcNow());
         if (_doneDay == today)
         {
             return;

@@ -9,6 +9,18 @@ namespace Tokama.Shared.Data;
 /// <param name="OldCopiesStay">The kind of failure when the oldest copies could not be removed; null otherwise.</param>
 internal sealed record DatabaseCopy(string Name, long Bytes, string? OldCopiesStay = null);
 
+/// <summary>Why the newest try to write a nightly copy failed, as far as a person can act on it.</summary>
+internal enum CopyTrouble
+{
+    /// <summary>It did not fail, or there was none since the start.</summary>
+    None,
+    DiskFull,
+    NotAllowed,
+
+    /// <summary>For a reason that only the log can tell.</summary>
+    Other,
+}
+
 internal enum CopyKind
 {
     Nightly,
@@ -43,7 +55,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     // The files that SQLite keeps beside a database and reads back into it, whatever file then has that name.
     private static readonly string[] _sides = ["-wal", "-shm", "-journal"];
 
-    private volatile bool _diskWasFull;
+    private volatile CopyTrouble _lastTrouble;
 
     private string Live => Path.Combine(root, "tokama.db");
 
@@ -52,8 +64,10 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
     // The name under which DatabaseFile builds a database too: a start removes what is left of either.
     private string Next => Live + ".new";
 
-    /// <summary>True when the newest try to write a nightly copy, since the start, failed for lack of disk space.</summary>
-    public bool LastTryFoundTheDiskFull => _diskWasFull;
+    /// <summary>Of the newest try to write a nightly copy since the start.</summary>
+    public CopyTrouble LastTrouble => _lastTrouble;
+
+    public bool LastTryFoundTheDiskFull => _lastTrouble == CopyTrouble.DiskFull;
 
     /// <summary>
     /// The day of the newest nightly copy that is there; null when there is none. By the name: the time of the file is
@@ -83,7 +97,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         var copy = Path.Combine(Folder, name);
         if (File.Exists(copy))
         {
-            _diskWasFull = false;
+            _lastTrouble = CopyTrouble.None;
             return null;
         }
 
@@ -98,7 +112,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             {
                 if (Scalar(live, "SELECT count(*) FROM account WHERE password_hash IS NOT NULL") == 0)
                 {
-                    _diskWasFull = false;
+                    _lastTrouble = CopyTrouble.None;
                     return null;
                 }
 
@@ -134,7 +148,10 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
         }
         catch (Exception e)
         {
-            _diskWasFull = noRoom || DatabaseFile.IsDiskFull(e);
+            // Only the backups folder is opened through .NET here: SQLite says its own errors for the database.
+            _lastTrouble = noRoom || DatabaseFile.IsDiskFull(e) ? CopyTrouble.DiskFull
+                : e is UnauthorizedAccessException ? CopyTrouble.NotAllowed
+                : CopyTrouble.Other;
             if (File.Exists(part))
             {
                 File.Delete(part);
@@ -143,7 +160,7 @@ internal sealed partial class DatabaseCopies(string root, Func<string, long>? fr
             throw;
         }
 
-        _diskWasFull = false;
+        _lastTrouble = CopyTrouble.None;
         var written = new DatabaseCopy(name, new FileInfo(copy).Length);
         try
         {

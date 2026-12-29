@@ -72,13 +72,13 @@ public sealed class Program
             new SchedulesFeature(),
             new ApiKeysFeature(),
             new DigestsFeature(),
+            new PruningFeature(), // before Notifications: its line on Today comes first
             new NotificationsFeature(),
             new OnboardingFeature(),
             new SavesFeature(),
             new BooksFeature(),
             new IconsFeature(),
             new FetchingFeature(),
-            new PruningFeature(),
             new UpdatesFeature());
         return builder;
     }
