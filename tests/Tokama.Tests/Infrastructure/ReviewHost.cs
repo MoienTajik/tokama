@@ -31,7 +31,7 @@ namespace Tokama.Tests.Infrastructure;
 /// to <see cref="SeedAsync"/>. There is no sign-in bypass in <c>src/</c>, and no assertion or screenshot here.</item>
 /// </list>
 /// </summary>
-public sealed class ReviewHost(TestDb db, PostgresFixture postgres) : IClassFixture<TestDb>
+public sealed class ReviewHost(TestDb db, DatabaseFixture databases) : IClassFixture<TestDb>
 {
     private const int _defaultPort = 5180;
 
@@ -53,7 +53,7 @@ public sealed class ReviewHost(TestDb db, PostgresFixture postgres) : IClassFixt
 
         await using var signedOut = Start(db.ConnectionString, port, signedIn: false);
         await using var signedIn = Start(db.ConnectionString, port + 1, signedIn: true);
-        var empty = new TestDb(postgres);
+        var empty = new TestDb(databases);
         await empty.InitializeAsync();
         await using (var context = empty.NewContext())
         {

@@ -8,7 +8,7 @@ using static Tokama.Tests.Features.Feeds.FeedsHarness;
 
 namespace Tokama.Tests.Features.Feeds;
 
-/// <summary>An address a user types goes through SafeHttp, so none of these reaches a private address.</summary>
+/// <summary>An address a user types goes through SafeHttp, so none of these reaches a private address without being asked about.</summary>
 public sealed class FeedsSsrfTests(TestDb db) : IClassFixture<TestDb>
 {
     private const string _refused = "Tokama can’t read that address.";
@@ -36,21 +36,49 @@ public sealed class FeedsSsrfTests(TestDb db) : IClassFixture<TestDb>
         await using var factory = Factory(db, allowLoopback: false);
         using var client = factory.CreateSignedInClient();
 
-        await AssertRefusedAsync(client, server.BaseUrl.AbsoluteUri);
+        var page = Text(await BodyAsync(await PostFormAsync(client, "/feeds", ("url", server.BaseUrl.AbsoluteUri))));
 
+        Assert.Contains("Tokama never reads from this address. It belongs to the machine Tokama runs on.", page, StringComparison.Ordinal);
         Assert.Equal(0, server.Requests);
     }
 
     [Theory]
-    [InlineData("http://10.0.0.1/")]
+    [InlineData("http://10.0.0.1/", "10.0.0.1:80")]
+    [InlineData("http://[fd00::1]/", "[fd00::1]:80")]
+    [InlineData("http://[::ffff:10.0.0.1]/", "10.0.0.1:80")]
+    public async Task A_private_address_is_asked_about_without_a_lookup(string address, string host)
+    {
+        var dns = new FakeDnsResolver(FakeDnsResolver.Ips("93.184.216.34"));
+        await using var factory = Factory(db, allowLoopback: false, dns: dns);
+        using var client = factory.CreateSignedInClient();
+
+        var page = Text(await BodyAsync(await PostFormAsync(client, "/feeds", ("url", address))));
+
+        Assert.Contains($"Allow Tokama to read from {host}?", page, StringComparison.Ordinal);
+        Assert.Equal(0, dns.Calls);
+    }
+
+    [Theory]
     [InlineData("http://169.254.169.254/latest/meta-data/")]
-    [InlineData("http://[fd00::1]/")]
-    [InlineData("http://[::ffff:10.0.0.1]/")]
     [InlineData("http://localhost/")]
-    [InlineData("http://postgres/")]
-    [InlineData("https://example.com:8443/")]
-    [InlineData("http://user:pw@example.com/")]
-    public async Task A_private_or_blocked_address_is_refused_without_a_lookup(string address)
+    public async Task An_address_that_is_never_read_is_refused_without_a_lookup(string address)
+    {
+        var dns = new FakeDnsResolver(FakeDnsResolver.Ips("93.184.216.34"));
+        await using var factory = Factory(db, allowLoopback: false, dns: dns);
+        using var client = factory.CreateSignedInClient();
+
+        var page = Text(await BodyAsync(await PostFormAsync(client, "/feeds", ("url", address))));
+
+        Assert.Contains("Tokama never reads from this address.", page, StringComparison.Ordinal);
+        Assert.Equal(0, dns.Calls);
+    }
+
+    // With a public answer. A name can also be at home, so it is looked up once.
+    [Theory]
+    [InlineData("http://postgres/", 1)]
+    [InlineData("https://example.com:8443/", 1)]
+    [InlineData("http://user:pw@example.com/", 0)]
+    public async Task A_blocked_address_is_refused(string address, int lookups)
     {
         var dns = new FakeDnsResolver(FakeDnsResolver.Ips("93.184.216.34"));
         await using var factory = Factory(db, allowLoopback: false, dns: dns);
@@ -58,7 +86,7 @@ public sealed class FeedsSsrfTests(TestDb db) : IClassFixture<TestDb>
 
         await AssertRefusedAsync(client, address);
 
-        Assert.Equal(0, dns.Calls);
+        Assert.Equal(lookups, dns.Calls);
     }
 
     [Fact]
@@ -81,15 +109,16 @@ public sealed class FeedsSsrfTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task A_name_that_resolves_to_a_private_address_is_refused()
+    public async Task A_name_that_resolves_to_a_private_address_is_asked_about()
     {
         var dns = new FakeDnsResolver(FakeDnsResolver.Ips("10.0.0.7"));
         await using var factory = Factory(db, dns: dns);
         using var client = factory.CreateSignedInClient();
 
-        await AssertRefusedAsync(client, "http://intranet-feed.example/");
+        var page = Text(await BodyAsync(await PostFormAsync(client, "/feeds", ("url", "http://intranet-feed.example/"))));
 
-        Assert.True(dns.Calls >= 1);
+        Assert.Contains("Allow Tokama to read from intranet-feed.example:80?", page, StringComparison.Ordinal);
+        Assert.Equal(1, dns.Calls);
     }
 
     // Uri.TryCreate accepts these hosts, and they cannot be written back.

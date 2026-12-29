@@ -11,7 +11,7 @@ using static Tokama.Tests.Features.Digests.DigestHarness;
 namespace Tokama.Tests.Features.Digests;
 
 /// <summary>Which items and which history reach the model.</summary>
-public sealed class DigestWindowTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class DigestWindowTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private static readonly DateTimeOffset _now = DigestHarness.Now;
 

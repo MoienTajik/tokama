@@ -9,7 +9,7 @@ using static Tokama.Tests.Features.Notifications.NotificationHarness;
 namespace Tokama.Tests.Features.Notifications;
 
 /// <summary>Which emails are sent, once, and what happens when the mail server does not take one.</summary>
-public sealed class NotificationSendingTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class NotificationSendingTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private static readonly DateTimeOffset _finished = NotificationHarness.Now.AddMinutes(-5);
 

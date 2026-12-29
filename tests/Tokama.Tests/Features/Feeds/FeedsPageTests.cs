@@ -145,6 +145,18 @@ public sealed class FeedsPageTests(TestDb db) : IClassFixture<TestDb>
         return await context.Feeds.Where(f => f.Id == feedId).Select(f => f.Url).SingleAsync(TestContext.Current.CancellationToken);
     }
 
+    // The cap holds only when the count and the insert are in one transaction, which is the caller's to open.
+    [Fact]
+    public async Task Following_without_a_transaction_of_the_caller_is_refused()
+    {
+        await using var factory = Factory(db);
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<FeedStore>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.FollowAsync(["https://alone.example/feed"], TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Two_adds_at_199_feeds_cannot_both_pass_the_cap()
     {

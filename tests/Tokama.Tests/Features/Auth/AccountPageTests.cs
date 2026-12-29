@@ -17,7 +17,7 @@ using Account = Tokama.Shared.Data.Entities.Account;
 namespace Tokama.Tests.Features.Auth;
 
 /// <summary>The account page through its form. A test that changes the password or counts tries has a database of its own.</summary>
-public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : IClassFixture<TestDb>
+public sealed class AccountPageTests(TestDb db, DatabaseFixture databases) : IClassFixture<TestDb>
 {
     private const string _new = "another long password 7K";
     private const string _wrong = "not the password at all";
@@ -26,7 +26,7 @@ public sealed class AccountPageTests(TestDb db, PostgresFixture postgres) : ICla
 
     private async Task<TestDb> NewDbAsync()
     {
-        var own = new TestDb(postgres);
+        var own = new TestDb(databases);
         await own.InitializeAsync();
         return own;
     }

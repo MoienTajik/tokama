@@ -26,6 +26,7 @@
     <tk-slot name="feeds.top" />
     <div class="feeds__first">
       <partial name="/Features/Feeds/_Add.cshtml" model="Model" />
+      <partial name="/Features/Feeds/_HomeNetwork.cshtml" model="Model" />
       <p class="divider">or</p>
       <div class="card">
         <h2 class="card__title">Coming from another reader?</h2>
@@ -59,6 +60,7 @@ else
         }
         <div class="feeds__side">
           <partial name="/Features/Feeds/_Add.cshtml" model="Model" />
+          <partial name="/Features/Feeds/_HomeNetwork.cshtml" model="Model" />
           <tk-slot name="feeds.top" />
         </div>
         <section class="page__section feeds__list">

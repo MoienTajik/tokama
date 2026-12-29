@@ -10,7 +10,7 @@ using static Tokama.Tests.Features.Notifications.NotificationHarness;
 namespace Tokama.Tests.Features.Notifications;
 
 /// <summary>The "your book is ready" email: who gets it, once, and in which form.</summary>
-public sealed class BookEmailTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class BookEmailTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private static readonly DateTimeOffset _ready = NotificationHarness.Now.AddMinutes(-5);
 

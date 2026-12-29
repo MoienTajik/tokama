@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tokama: your feeds, ranked</title>
+<meta name="description" content="Tokama reads what’s new in your RSS feeds, ranks it against a plain list of what you care about, and puts the picks on one page. Open source, on your own machine.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="shell shell--moment">
+<header class="shell__header">
+<div class="shell__bar"><a class="logo" href="./" aria-label="Tokama">
+  <svg class="logo__mark" viewBox="9.5 6.5 49 49.5" aria-hidden="true" focusable="false">
+    <path class="logo__body" d="M57.6 36.6 C57.6 33.4 55.4 31 52 29 C49.6 27.6 47.4 26.4 45 25 C40 21.5 34 14 25 9.5 C21.5 8 16.5 9 15.5 12.5 C14 18 13.5 26 12.5 32 C12 38 11.5 42.5 12.5 46.5 C14 52 19 55 24.5 54.6 C26.5 54.5 28.3 53.7 30 53 C38 51.2 46 48.4 53 45.6 C56.4 44.2 57.6 40.4 57.6 36.6 Z"></path>
+    <ellipse class="logo__eye" cx="33" cy="28.6" rx="9.2" ry="9.2"></ellipse>
+    <ellipse class="logo__pupil" cx="33.8" cy="28.6" rx="2.7" ry="2.7"></ellipse>
+    <path class="logo__line" d="M57 39.8 C50 42.2 42 43.2 34 42.8 C29.5 42.6 25.5 41.2 22.5 38.8" fill="none" stroke-width="1.9" stroke-linecap="round"></path>
+  </svg>
+  <svg class="logo__word" viewBox="27 -700 3430 714" aria-hidden="true" focusable="false"><path fill="currentColor" d="M261 0Q216 0 189.5 -27Q163 -54 163 -99V-406H27V-493H163V-656H266V-493H413V-406H266V-117Q266 -87 294 -87H397V0Z M722 14Q648 14 590.5 -16.5Q533 -47 500 -104Q467 -161 467 -239V-254Q467 -332 500 -388.5Q533 -445 590.5 -476Q648 -507 722 -507Q796 -507 854 -476Q912 -445 945 -388.5Q978 -332 978 -254V-239Q978 -161 945 -104Q912 -47 854 -16.5Q796 14 722 14ZM722 -78Q790 -78 832.5 -121.5Q875 -165 875 -242V-251Q875 -328 833 -371.5Q791 -415 722 -415Q655 -415 612.5 -371.5Q570 -328 570 -251V-242Q570 -165 612.5 -121.5Q655 -78 722 -78Z M1081 0V-700H1184V-301H1200L1394 -493H1531L1282 -254L1539 0H1403L1200 -205H1184V0Z M1749 14Q1696 14 1654.5 -4Q1613 -22 1588.5 -57Q1564 -92 1564 -142Q1564 -193 1588.5 -226.5Q1613 -260 1655.5 -277Q1698 -294 1752 -294H1902V-326Q1902 -369 1876 -395Q1850 -421 1796 -421Q1743 -421 1715 -396Q1687 -371 1678 -331L1582 -362Q1594 -402 1620.5 -434.5Q1647 -467 1691 -487Q1735 -507 1797 -507Q1893 -507 1948 -458Q2003 -409 2003 -319V-116Q2003 -86 2031 -86H2073V0H1996Q1961 0 1939 -18Q1917 -36 1917 -67V-70H1902Q1894 -55 1878 -35Q1862 -15 1831 -0.5Q1800 14 1749 14ZM1764 -71Q1826 -71 1864 -106.5Q1902 -142 1902 -204V-214H1758Q1717 -214 1692 -196.5Q1667 -179 1667 -145Q1667 -111 1693 -91Q1719 -71 1764 -71Z M2148 0V-493H2249V-435H2265Q2279 -461 2310 -481Q2341 -501 2394 -501Q2449 -501 2482.5 -478.5Q2516 -456 2533 -421H2549Q2566 -455 2598.5 -478Q2631 -501 2691 -501Q2739 -501 2776 -481.5Q2813 -462 2835 -423.5Q2857 -385 2857 -328V0H2754V-320Q2754 -365 2729.5 -389.5Q2705 -414 2660 -414Q2612 -414 2583 -383Q2554 -352 2554 -294V0H2451V-320Q2451 -365 2426.5 -389.5Q2402 -414 2357 -414Q2309 -414 2280 -383Q2251 -352 2251 -294V0Z M3133 14Q3080 14 3038.5 -4Q2997 -22 2972.5 -57Q2948 -92 2948 -142Q2948 -193 2972.5 -226.5Q2997 -260 3039.5 -277Q3082 -294 3136 -294H3286V-326Q3286 -369 3260 -395Q3234 -421 3180 -421Q3127 -421 3099 -396Q3071 -371 3062 -331L2966 -362Q2978 -402 3004.5 -434.5Q3031 -467 3075 -487Q3119 -507 3181 -507Q3277 -507 3332 -458Q3387 -409 3387 -319V-116Q3387 -86 3415 -86H3457V0H3380Q3345 0 3323 -18Q3301 -36 3301 -67V-70H3286Q3278 -55 3262 -35Q3246 -15 3215 -0.5Q3184 14 3133 14ZM3148 -71Q3210 -71 3248 -106.5Q3286 -142 3286 -204V-214H3142Q3101 -214 3076 -196.5Q3051 -179 3051 -145Q3051 -111 3077 -91Q3103 -71 3148 -71Z"></path></svg>
+</a>
+<div class="shell__end"><a class="button" href="https://github.com/MojtabaTajik/tokama"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>GitHub</a></div></div>
+</header>
+<main class="shell__main">
+<div class="site">
+<section class="site__hero">
+<div class="site__top">
+<div class="site__intro">
+<p class="site__tagline">Your feeds, ranked.</p>
+<h1 class="site__title">Stop choosing what to read by the <span class="site__mark">title.</span></h1>
+<p class="site__lead">Tokama reads what’s new in your RSS feeds, ranks it against a plain list of what you care about, and puts the picks on one page. Every pick says why it matters to you and quotes its source, and the quote is checked word for word.</p>
+<p class="site__facts"><span class="site__fact"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></svg>Open source</span><span class="site__fact"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></svg>Runs on your own machine</span><span class="site__fact"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></svg>For one person: you</span></p></div>
+<div class="site__get">
+<div class="site__row"><span class="chip chip--warn">Not out yet</span></div>
+<h2 class="site__subheading">The first release is being finished</h2>
+<p class="site__text">Until 1.0.0 is out there is nothing to install. To try it, <a href="https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md">build it from the source</a>.</p>
+<div class="site__row"><a class="button button--primary button--cta" href="https://github.com/MojtabaTajik/tokama"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>Code on GitHub</a></div>
+<p class="site__note">The code is open already. Watch the repository there to hear when 1.0.0 is out.</p></div></div>
+<figure>
+<div class="site__frame site__only-wide">
+<picture><source srcset="img/today-dark.png" media="(prefers-color-scheme: dark)"><img class="site__shot" src="img/today-light.png" width="1440" height="860" alt="Tokama’s Today page: a headline, tabs by topic, and ranked picks, each with a reason and a quote." loading="lazy"></picture></div>
+<div class="site__frame site__only-phone">
+<picture><source srcset="img/phone-dark.png" media="(prefers-color-scheme: dark)"><img class="site__shot" src="img/phone-light.png" width="390" height="760" alt="Tokama’s Today page on a phone." loading="lazy"></picture></div>
+<figcaption class="site__caption">The Today page. The reader and the articles are made up.</figcaption></figure>
+</section>
+<section class="site__section">
+<h2 class="site__heading">You pick the sources and write the list. Tokama does the reading.</h2>
+<div class="site__split">
+<ol class="site__steps">
+<li class="site__step"><span class="site__number">01</span>
+<h3 class="site__subheading">Your feeds</h3>
+<p class="site__text">Follow a tag and get its feeds, bring an OPML file from the reader you use now, or paste a site’s address.</p></li>
+<li class="site__step"><span class="site__number">02</span>
+<h3 class="site__subheading">Your interests, in plain words</h3>
+<p class="site__text">A short list of topics, each marked high, medium or low. Change a line and the next digest uses it.</p></li>
+<li class="site__step"><span class="site__number">03</span>
+<h3 class="site__subheading">One page, on your schedule</h3>
+<p class="site__text">Choose the days and up to four times a day. Each digest covers what’s new since the last one.</p></li>
+</ol>
+<figure>
+<div class="site__frame site__frame--interests">
+<picture><source srcset="img/interests-dark.png" media="(prefers-color-scheme: dark)"><img class="site__shot" src="img/interests-light.png" width="1110" height="830" alt="The Interests page: tabs named Home, Running and Cooking, each with topics and a priority." loading="lazy"></picture></div>
+<figcaption class="site__caption">The Interests page.</figcaption></figure></div>
+</section>
+<section class="site__panel">
+<div class="site__stack">
+<h2 class="site__heading">AI ranks. Code checks.</h2>
+<p class="site__text">A language model is good at judging what’s relevant. It shouldn’t be taken on trust, so Tokama gives it one job and checks the result.</p>
+<p class="site__text"><strong>Every pick has to quote its source.</strong> Code looks for the quote in the source, word for word. A pick that fails goes back.</p>
+<p class="site__text"><strong>The model has no tools.</strong> It gets text and returns a ranking. It can’t browse, run anything or write the page.</p>
+<p class="site__text"><strong>What the checks don’t prove:</strong> that the pick is a good one. That part is your call, and “Not interested” teaches the next digest.</p></div>
+<figure class="site__phone site__frame site__only-wide">
+<picture><source srcset="img/phone-dark.png" media="(prefers-color-scheme: dark)"><img class="site__shot" src="img/phone-light.png" width="390" height="760" alt="The Today page on a phone." loading="lazy"></picture></figure>
+</section>
+<section class="site__section">
+<h2 class="site__heading">Yours, all of it.</h2>
+<div class="site__cards">
+<div class="site__card">
+<h3 class="site__subheading">One person, one install</h3>
+<p class="site__text">There is no hosted Tokama and no Tokama account. It runs in Docker on a machine you choose: a home server, a mini PC, a laptop.</p></div>
+<div class="site__card">
+<h3 class="site__subheading">Your own AI key</h3>
+<p class="site__text">The ranking runs on your own API key. You see what it costs, and you can stop it at any time.</p></div>
+<div class="site__card">
+<h3 class="site__subheading">Your data stays with you</h3>
+<p class="site__text">Feeds, digests and settings live in one file on your machine. Tokama copies it every night. Only what the AI needs goes to your AI provider.</p></div></div>
+</section>
+<section class="site__section">
+<h2 class="site__heading">Also in it.</h2>
+<ul class="site__list">
+<li class="site__step">
+<h3 class="site__subheading">Save to Tokama</h3>
+<p class="site__text">An extension for Chrome. One click saves the page you’re on, and your next digest summarizes it.</p></li>
+<li class="site__step">
+<h3 class="site__subheading">A weekly book</h3>
+<p class="site__text">The pieces you marked “Worth it”, as one e-book. To your Kindle, if you like.</p></li>
+<li class="site__step">
+<h3 class="site__subheading">An email when it’s ready</h3>
+<p class="site__text">A digest’s headline and top three picks, sent through your own mail account.</p></li>
+</ul>
+</section>
+<section class="site__section" id="install">
+<h2 class="site__heading">Install</h2>
+<div class="site__wait"><span class="chip chip--warn">Not out yet</span>
+<h3 class="site__subheading">Tokama can’t be installed yet.</h3>
+<p class="site__text">The first release, 1.0.0, is being finished. When it is out, this is where the install line stands, with the same steps by hand beside it.</p>
+<p class="site__text">It will need Docker with Compose, and an API key from Anthropic.</p>
+<div class="site__row"><a class="button" href="https://github.com/MojtabaTajik/tokama"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>Code on GitHub</a></div></div>
+</section>
+<footer class="site__footer"><img class="mascot site__mascot" src="mascot.svg" alt=""><span>Tokama is open source, under the MIT license. This page sets no cookies and runs no script.</span>
+<nav class="site__links" aria-label="More"><a href="https://github.com/MojtabaTajik/tokama">GitHub</a><a href="https://github.com/MojtabaTajik/tokama/blob/main/docs/install.md">Install guide</a><a href="privacy/">Privacy</a></nav>
+</footer></div>
+</main>
+</body>
+</html>

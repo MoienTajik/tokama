@@ -7,7 +7,7 @@ using Tokama.Tests.Infrastructure;
 namespace Tokama.Tests.Features.Digests;
 
 /// <summary>The settings of digests that the app refuses to start with.</summary>
-public sealed class DigestsHostTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class DigestsHostTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     [Fact]
     public void A_live_run_cannot_lose_its_lease()

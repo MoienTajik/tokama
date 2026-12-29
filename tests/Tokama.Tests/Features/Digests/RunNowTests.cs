@@ -14,7 +14,7 @@ namespace Tokama.Tests.Features.Digests;
 /// <c>POST /digests/run-now</c> on the real web host. Every outcome is a 303 to a page that can show it, but a press
 /// that comes too soon is a 204: the page stays.
 /// </summary>
-public sealed class RunNowTests(PostgresFixture postgres) : DigestTestBase(postgres)
+public sealed class RunNowTests(DatabaseFixture databases) : DigestTestBase(databases)
 {
     private static readonly DateTimeOffset _now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
 

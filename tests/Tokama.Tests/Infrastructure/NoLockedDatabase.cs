@@ -9,7 +9,7 @@ namespace Tokama.Tests.Infrastructure;
 /// <summary>
 /// Fails the run when SQLite answers a test with "database is locked". The app waits for the one writer, so that answer
 /// means a wait that never ends well: two connections of one piece of work, or a read that becomes a write. It is seen
-/// where it is thrown, also when the app catches it. <see cref="PostgresFixture"/> holds one for the run.
+/// where it is thrown, also when the app catches it. <see cref="DatabaseFixture"/> holds one for the run.
 /// </summary>
 internal sealed class NoLockedDatabase : IDisposable
 {

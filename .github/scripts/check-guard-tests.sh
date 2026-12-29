@@ -68,7 +68,7 @@ fi
 # An attribute for the whole assembly can put a test framework of one's own in place of xUnit's, which then reports
 # tests as passed without running them. Only the database fixture needs one. git grep exits 1 when it finds nothing.
 whole=$(git grep -nE '\[[[:space:]]*(assembly|module)[[:space:]]*:' -- 'src/**/*.cs' 'tests/**/*.cs' \
-  ':!tests/Tokama.Tests/Infrastructure/PostgresFixture.cs') || [ "$?" -eq 1 ]
+  ':!tests/Tokama.Tests/Infrastructure/DatabaseFixture.cs') || [ "$?" -eq 1 ]
 if [ -n "$whole" ]; then
   echo "::error::An attribute for a whole assembly or module can switch the guard tests off"
   printf '%s\n' "$whole"

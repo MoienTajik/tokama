@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
+using Tokama.Shared.SafeHttp;
 
 namespace Tokama.Features.Fetching;
 
@@ -17,10 +18,21 @@ internal sealed class FeedStore(IDbContextFactory<TokamaDbContext> contexts, IOp
     public async Task<IReadOnlyList<FeedRow>> LoadAsync(IReadOnlyCollection<long> ids, CancellationToken ct)
     {
         await using var db = await contexts.CreateDbContextAsync(ct);
-        return await db.Feeds.Where(f => ids.Contains(f.Id))
-            .OrderBy(f => f.NextFetchAt).ThenBy(f => f.Id)
-            .Select(f => new FeedRow(f.Id, f.Url, f.Etag, f.LastModified))
+        var rows = await (
+            from f in db.Feeds
+            where ids.Contains(f.Id)
+            join h in db.AllowedHomeHosts on f.AllowedHomeHostId equals (long?)h.Id into allowed
+            from h in allowed.DefaultIfEmpty()
+            orderby f.NextFetchAt, f.Id
+            select new { f.Id, f.Url, f.Etag, f.LastModified, Host = (string?)h.Host, Port = (int?)h.Port })
             .ToListAsync(ct);
+        return
+        [
+            .. rows.Select(r => new FeedRow(r.Id, r.Url, r.Etag, r.LastModified)
+            {
+                Home = r.Host is { } host && r.Port is { } port ? new HomeHost(host, port) : null,
+            }),
+        ];
     }
 
     /// <summary>
@@ -111,8 +123,11 @@ internal sealed class FeedStore(IDbContextFactory<TokamaDbContext> contexts, IOp
         if (FetchSchedule.PermanentTarget(row.Url, result.PermanentUrl) is { } target)
         {
             var existing = await db.Feeds.Where(f => f.Url == target && f.Id != row.Id)
-                .Select(f => new { f.Id, f.Status }).SingleOrDefaultAsync(ct);
-            if (existing is { Status: not FeedStatus.Gone })
+                .Select(f => new { f.Id, f.Status, f.AllowedHomeHostId }).SingleOrDefaultAsync(ct);
+            // Never into a feed with another permission: the address was read with this row's, and the other row could
+            // not be read with its own.
+            if (existing is { Status: not FeedStatus.Gone }
+                && existing.AllowedHomeHostId == await mine.Select(f => f.AllowedHomeHostId).SingleAsync(ct))
             {
                 // The new address is a feed already: its followers are enough. Neither feed gets items from this fetch.
                 await MoveSubscriptionsAsync(db, row.Id, existing.Id, ct);

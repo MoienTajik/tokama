@@ -6,9 +6,9 @@ namespace Tokama.Tests.Features.Digests;
 /// A database per test, not per class: one poll of the worker claims every due schedule of the database, so tests must
 /// not see each other's rows.
 /// </summary>
-public abstract class DigestTestBase(PostgresFixture postgres) : IAsyncLifetime
+public abstract class DigestTestBase(DatabaseFixture databases) : IAsyncLifetime
 {
-    protected TestDb Db { get; } = new(postgres);
+    protected TestDb Db { get; } = new(databases);
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
