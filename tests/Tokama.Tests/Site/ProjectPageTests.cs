@@ -119,6 +119,26 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
         }
     }
 
+    // The page takes the app's styles at each build: a token or a class renamed there must not pass unseen.
+    [Fact]
+    public async Task Every_token_and_class_the_pages_use_is_in_the_built_stylesheet()
+    {
+        var css = Comment().Replace(await File.ReadAllTextAsync(Path.Combine(Out, "site.css"), Ct), "");
+        var defined = Definition().Matches(css).Select(m => m.Groups[1].Value).ToHashSet();
+        Assert.Empty(Use().Matches(css).Select(m => m.Groups[1].Value).Where(token => !defined.Contains(token)).Distinct());
+
+        List<string> unstyled = [];
+        foreach (var path in Pages)
+        {
+            var html = await File.ReadAllTextAsync(Path.Combine(Out, path, "index.html"), Ct);
+            unstyled.AddRange(ClassList().Matches(html)
+                .SelectMany(m => m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Where(name => !Regex.IsMatch(css, $@"\.{Regex.Escape(name)}(?![\w-])")));
+        }
+
+        Assert.Empty(unstyled.Distinct());
+    }
+
     // It goes when 1.0.0 is out and the page gets its install line.
     [Fact]
     public async Task Before_the_first_release_the_page_gives_no_command()
@@ -144,4 +164,16 @@ public sealed partial class ProjectPageTests(BrowserFixture browser) : IClassFix
 
     [GeneratedRegex(@"--color-bg:\s*([^;]+);")]
     private static partial Regex Background();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex Comment();
+
+    [GeneratedRegex(@"(?<![\w-])(--[\w-]+)\s*:")]
+    private static partial Regex Definition();
+
+    [GeneratedRegex(@"var\(\s*(--[\w-]+)")]
+    private static partial Regex Use();
+
+    [GeneratedRegex("class=\"([^\"]*)\"")]
+    private static partial Regex ClassList();
 }
