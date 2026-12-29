@@ -35,6 +35,24 @@ public sealed class SchedulePageTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Without_a_schedule_the_time_zone_is_open_and_says_what_saves_it()
+    {
+        await using var s = await ScheduleSession.StartAsync(db);
+
+        var html = WebUtility.HtmlDecode(await s.GetHtmlAsync());
+
+        Assert.Matches("<details class=\"disclosure\" open", html);
+        Assert.Contains("Saved with “Save digest”.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Save time zone", html, StringComparison.Ordinal);
+        Assert.Contains("form=\"schedules-digest\"", ZoneSelect(html), StringComparison.Ordinal);
+
+        await s.SaveAsync("1234567", ["07:00"], _amsterdam);
+        var saved = WebUtility.HtmlDecode(await s.GetHtmlAsync());
+        Assert.DoesNotContain("Saved with", saved, StringComparison.Ordinal);
+        Assert.Contains("Save time zone", saved, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_cost_comes_from_the_newest_ten_ok_digests_of_the_reader_and_the_saved_schedule()
     {
         await using var s = await ScheduleSession.StartAsync(db);

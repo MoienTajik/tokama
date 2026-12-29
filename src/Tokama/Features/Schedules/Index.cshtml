@@ -11,7 +11,8 @@
     var zones = Model.Zones;
     // A feature with a card here is the weekly book.
     var hasBook = Slots.ComponentsFor(PageSlots.ScheduleCards).Count > 0;
-    var zoneHelp = (hasBook ? "For your digests and your weekly book. " : "") + "Choose a city in your time zone. Summer time is handled for you.";
+    var zoneHelp = (hasBook ? "For your digests and your weekly book. " : "") + "Choose a city in your time zone. Summer time is handled for you."
+        + (Model.HasSchedule ? "" : " Saved with “Save digest”.");
     var zoneDescribedBy = Model.ZoneError is null ? "schedules-tz-help" : "schedules-tz-error";
 }
 <div class="page__head">
