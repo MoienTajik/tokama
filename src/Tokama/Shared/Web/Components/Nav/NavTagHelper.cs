@@ -14,8 +14,9 @@ namespace Tokama.Shared.Web.Components.Nav;
 /// <item><c>Settings</c>: <c>&lt;nav class="subnav"&gt;</c>, the settings menu. A link with an <see cref="INavFlag"/> shows
 /// the amber dot (<c>subnav__flag</c>) when the flag is raised; only a signed-in request asks.</item>
 /// </list>
-/// With an <see cref="INavNotice"/> for the signed-in user, <c>Main</c> shows a chip before the Settings link and a dot
-/// on it, and <c>Settings</c> the version beside the link to the notice's page.
+/// With an <see cref="INavNotice"/> for the signed-in user, <c>Main</c> shows the update button before the Settings link
+/// (a phone shows the copy of <see cref="NavNoticeTagHelper"/>), and <c>Settings</c> the version beside the link to the
+/// notice's page.
 /// Renders nothing when there is nothing to show.
 /// </summary>
 [HtmlTargetElement("tk-nav", Attributes = "area", TagStructure = TagStructure.WithoutEndTag)]
@@ -49,7 +50,7 @@ public sealed class NavTagHelper(NavLinks links, IEnumerable<INavNotice> notices
         var services = ViewContext.HttpContext.RequestServices;
         var ct = ViewContext.HttpContext.RequestAborted;
         var signedIn = ViewContext.HttpContext.User.Identity?.IsAuthenticated == true;
-        var notice = signedIn ? await NoticeAsync(ct) : null;
+        var notice = signedIn ? await NavNoticeTagHelper.FirstAsync(notices, ct) : null;
         foreach (var link in shown)
         {
             var raised = false;
@@ -75,38 +76,11 @@ public sealed class NavTagHelper(NavLinks links, IEnumerable<INavNotice> notices
             var end = Anchor(entry, path, block, end: true, current: current);
             if (notice is not null)
             {
-                var chip = new TagBuilder("a");
-                chip.AddCssClass("chip chip--ok nav__update");
-                chip.Attributes["href"] = notice.Href;
-                // Just above the phone width only "Update" fits (nav.css); the label keeps the version for a screen reader.
-                chip.Attributes["aria-label"] = $"Update: {notice.Version}";
-                // One element around both parts: the chip is a flex box and would put its gap before the colon.
-                var words = new TagBuilder("span");
-                words.InnerHtml.Append("Update").AppendHtml(Span("nav__update-version", $": {notice.Version}"));
-                chip.InnerHtml.AppendHtml(words);
-                output.Content.AppendHtml(chip);
-
-                var dot = Span("nav__dot", "");
-                dot.Attributes["aria-hidden"] = "true";
-                end.InnerHtml.AppendHtml(dot);
-                end.InnerHtml.AppendHtml(Span("u-visually-hidden", ", an update is ready"));
+                output.Content.AppendHtml(NavNoticeTagHelper.Button(notice));
             }
 
             output.Content.AppendHtml(end);
         }
-    }
-
-    private async Task<NavNotice?> NoticeAsync(CancellationToken ct)
-    {
-        foreach (var source in notices)
-        {
-            if (await source.CurrentAsync(ct) is { } notice)
-            {
-                return notice;
-            }
-        }
-
-        return null;
     }
 
     private static TagBuilder Span(string cssClass, string text)

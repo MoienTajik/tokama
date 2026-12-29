@@ -18,7 +18,7 @@
 .shell__end--nav { margin-left: calc(var(--space-3) - var(--space-7)); }
 .shell__main { flex: 1 0 auto; width: 100%; max-width: var(--width-page); margin: 0 auto; padding: var(--space-6) var(--space-6) var(--space-9); }
 @media (max-width: 720px) {
-  .shell__bar { min-height: var(--size-header-phone); padding: 0 var(--space-5); }
+  .shell__bar { min-height: var(--size-header-phone); gap: var(--space-2); padding: 0 var(--space-5); }
   .shell__end--nav { margin-left: auto; }
   .shell__main { padding: var(--space-5) var(--space-5) var(--space-8); }
   .shell--tabbar .shell__main { padding-bottom: var(--space-tabbar); }

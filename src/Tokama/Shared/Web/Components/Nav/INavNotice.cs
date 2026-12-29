@@ -4,7 +4,7 @@ namespace Tokama.Shared.Web.Components.Nav;
 public sealed record NavNotice(string Href, string Version);
 
 /// <summary>
-/// What <c>tk-nav</c> asks for a signed-in reader: the chip beside Settings, the dot on the Settings tab of a phone and
+/// What <c>tk-nav</c> and <c>tk-nav-notice</c> ask for a signed-in reader: the update button in the header and
 /// the number in the settings menu. The feature that has something to tell registers it. An implementation never throws:
 /// the menu is on every page, error pages too.
 /// </summary>
