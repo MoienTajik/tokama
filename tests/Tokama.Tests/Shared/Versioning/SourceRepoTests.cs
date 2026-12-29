@@ -11,7 +11,8 @@ public sealed class SourceRepoTests
         var version = AppVersion.Parse("1.4.2")!;
 
         Assert.Equal("https://github.com/MojtabaTajik/tokama", SourceRepo.Url);
-        Assert.Equal("https://api.github.com/repos/MojtabaTajik/tokama/releases/latest", SourceRepo.LatestReleaseApiUrl);
+        Assert.Equal("https://api.github.com/repos/MojtabaTajik/tokama/releases?per_page=20", SourceRepo.ReleasesApiUrl);
+        Assert.Equal("https://github.com/MojtabaTajik/tokama/releases", SourceRepo.ReleasesUrl);
         Assert.Equal("https://github.com/MojtabaTajik/tokama/releases/tag/v1.4.2", SourceRepo.ReleaseUrl(version));
         Assert.Equal(
             "https://github.com/MojtabaTajik/tokama/releases/download/v1.4.2/save-to-tokama.zip",

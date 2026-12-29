@@ -49,6 +49,8 @@ public sealed class TokamaDbContext(DbContextOptions<TokamaDbContext> options)
 
     public DbSet<UpdateState> UpdateStates => Set<UpdateState>();
 
+    public DbSet<Release> Releases => Set<Release>();
+
     public DbSet<Notification> Notifications => Set<Notification>();
 
     public DbSet<NotificationSetting> NotificationSettings => Set<NotificationSetting>();
