@@ -416,7 +416,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         async Task<HttpResponseMessage> PostAsync(string path, string handler, params (string, string)[] fields) =>
             await SignInTestClient.PostFormAsync(client, $"{path}?handler={handler}", await client.GetStringAsync(path, Ct), fields);
 
-        var page = await TodayPage.GetAsync(client, "/settings/book");
+        var page = await TodayPage.GetAsync(client, "/settings/schedule");
         Assert.Contains("Two steps, and the first is at Amazon.", page.TextOf("#kindle"), StringComparison.Ordinal);
         Assert.Equal(TestMail.From, page.Document.QuerySelector("#kindle-sender")!.GetAttribute("value"));
         Assert.Contains("Read on a Kindle?", (await TodayPage.GetAsync(client, "/saved/books")).Text, StringComparison.Ordinal);
@@ -435,13 +435,13 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         }
 
         Assert.Empty(await RowsAsync(reader));
-        page = await TodayPage.GetAsync(client, "/settings/book");
+        page = await TodayPage.GetAsync(client, "/settings/schedule");
         Assert.Equal(["ada_47@kindle.com"], page.Texts(".books__kindle-to"));
         page = await TodayPage.GetAsync(client, "/settings/book?kindle=change");
         Assert.Equal("ada_47@kindle.com", page.Document.QuerySelector("#kindle-address")!.GetAttribute("value"));
         Assert.Equal(0, page.Count(".books__kindle-to"));
         Assert.Equal(["Save"], page.Texts("#kindle form .button--primary"));
-        Assert.Equal("/settings/book#kindle", page.Document.QuerySelector("#kindle form a.button")!.GetAttribute("href"));
+        Assert.Equal("/settings/book?kindle=open", page.Document.QuerySelector("#kindle form a.button")!.GetAttribute("href"));
         Assert.Contains("A book didn’t arrive?", page.TextOf("#kindle"), StringComparison.Ordinal);
 
         using (var sent = await PostAsync("/settings/book", "kindleSend"))
@@ -502,7 +502,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(0, (await TodayPage.GetAsync(client, "/saved/books")).Count(".field__error"));
 
         await reader.Reader.SqlAsync($"DELETE FROM mail_account");
-        AssertOnlyTheWayToEmail(await TodayPage.GetAsync(client, "/settings/book"));
+        AssertOnlyTheWayToEmail(await TodayPage.GetAsync(client, "/settings/schedule"));
         Assert.DoesNotContain("Read on a Kindle?", (await TodayPage.GetAsync(client, "/saved/books")).Text, StringComparison.Ordinal);
     }
 
@@ -523,7 +523,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
 
             await using var factory = new TokamaWebFactory(db.ConnectionString);
             using var client = factory.CreateSignedInClient();
-            var page = await TodayPage.GetAsync(client, "/settings/book");
+            var page = await TodayPage.GetAsync(client, "/settings/schedule");
             Assert.Contains(line, page.Text, StringComparison.Ordinal);
             Assert.Contains("Remove it", page.Text, StringComparison.Ordinal);
 
@@ -545,7 +545,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
         await using var factory = new TokamaWebFactory(db.ConnectionString);
         using var client = factory.CreateSignedInClient();
 
-        var page = await TodayPage.GetAsync(client, "/settings/book");
+        var page = await TodayPage.GetAsync(client, "/settings/schedule");
         Assert.Contains(
             "Your Kindle address, name_1@kindle.com, is still saved. Books go to it again when email is set up.",
             page.TextOf("#kindle"), StringComparison.Ordinal);
@@ -555,7 +555,7 @@ public sealed class KindleTests(TestDb db) : IClassFixture<TestDb>
 
         Assert.DoesNotContain("is still saved", await removed.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         Assert.Null((await reader.SettingsAsync())!.KindleAddress);
-        AssertOnlyTheWayToEmail(await TodayPage.GetAsync(client, "/settings/book"));
+        AssertOnlyTheWayToEmail(await TodayPage.GetAsync(client, "/settings/schedule"));
     }
 
     private static void AssertOnlyTheWayToEmail(TodayPage page)

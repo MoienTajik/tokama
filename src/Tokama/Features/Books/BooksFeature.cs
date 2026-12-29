@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Tokama.Features.Books.Components.BookCard;
+using Tokama.Features.Books.Components.BookNext;
 using Tokama.Features.Books.Components.BookOffer;
 using Tokama.Features.Books.Components.BookSpend;
 using Tokama.Features.Books.Components.BookTab;
@@ -11,7 +13,6 @@ using Tokama.Shared.Ai;
 using Tokama.Shared.Books;
 using Tokama.Shared.Email;
 using Tokama.Shared.Hosting;
-using Tokama.Shared.Web.Components.Nav;
 using Tokama.Shared.Web.Slots;
 
 namespace Tokama.Features.Books;
@@ -38,13 +39,15 @@ public sealed class BooksFeature : IFeature
         context.Services.AddScoped<KindleRunner>();
         context.AddWorker<KindleWorker>();
 
-        context.AddNavLink("Book", "/settings/book", 15, NavArea.Settings, "book-open");
         context.Services.AddScoped<BookRetry>();
         context.Services.AddScoped<INextBook>(services => services.GetRequiredService<BookStore>());
         context.Services.AddScoped<BookCost>();
         context.AddSlot<BookTabViewComponent>(PageSlots.SavedTabs);
         context.AddSlot<BookOfferViewComponent>(PageSlots.TodayOffer);
         context.AddSlot<BookSpendViewComponent>(PageSlots.ApiKeySpend);
+        context.Services.AddSingleton<RefusedKindleAddress>();
+        context.AddSlot<BookNextViewComponent>(PageSlots.ScheduleNext);
+        context.AddSlot<BookCardViewComponent>(PageSlots.ScheduleCards);
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

@@ -26,7 +26,7 @@ public sealed class NextBookModel(BookStore store, BookPieces pieces, TimeProvid
         var row = await store.GetAsync(ct);
         if (row is not { Enabled: true })
         {
-            return LocalRedirect("/settings/book");
+            return LocalRedirect("/settings/schedule#book");
         }
 
         var now = time.GetUtcNow();

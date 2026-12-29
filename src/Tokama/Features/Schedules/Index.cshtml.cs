@@ -7,8 +7,9 @@ using Tokama.Shared.Scheduling;
 namespace Tokama.Features.Schedules;
 
 /// <summary>
-/// The schedule form. Every button is a post: a quick pick, Add and Remove return the form unsaved; Save writes it.
-/// The server is the only validator (the form has <c>novalidate</c>), so each message is the board's.
+/// The schedule page: the digest's form, and the time zone's own. Every button is a post: a quick pick, Add and Remove
+/// return the form unsaved; Save writes it. The server is the only validator (the digest form has <c>novalidate</c>), so
+/// each message is the board's. Other features add their line and their card through page slots.
 /// </summary>
 public sealed class IndexModel(
     ScheduleStore store, TimeProvider time, ILogger<IndexModel> logger) : PageModel
@@ -64,12 +65,24 @@ public sealed class IndexModel(
 
     public string? NoticeText { get; private set; }
 
-    /// <summary>The "Next digest" box: null when it is not shown. <see cref="BoxIn"/> only in the saved state.</summary>
-    public string? BoxTime { get; private set; }
+    /// <summary>The saved schedule's next digest, in the top card. Null without a schedule.</summary>
+    public string? NextTime { get; private set; }
 
-    public string? BoxIn { get; private set; }
+    public string? NextIn { get; private set; }
 
-    /// <summary>What the digests cost, under the box.</summary>
+    /// <summary>What Save would do, after a press that did not save. Null when the form is the saved one or invalid.</summary>
+    public string? UnsavedText { get; private set; }
+
+    /// <summary>Whether there is a saved schedule. Without one, the time zone is saved with the digest's form.</summary>
+    public bool HasSchedule { get; private set; }
+
+    /// <summary>The saved time zone, or the one the form would start with.</summary>
+    public string SavedZone { get; private set; } = "UTC";
+
+    /// <summary>True for the notice of the time zone's own save: it stands in the top card.</summary>
+    public bool ZoneNotice { get; private set; }
+
+    /// <summary>What the digests cost.</summary>
     public string CostText { get; private set; } = "";
 
     /// <summary>
@@ -80,10 +93,7 @@ public sealed class IndexModel(
 
     public async Task OnGetAsync(string? saved, CancellationToken ct)
     {
-        var now = time.GetUtcNow();
-        var row = await store.GetAsync(ct);
-        await ShowCostAsync(row, ct);
-
+        var row = await LoadAsync(ct);
         if (row is null)
         {
             SetForm(SchedulePresets.Morning.Days, SchedulePresets.Morning.Times.Select(ScheduleRules.Format), "UTC");
@@ -91,12 +101,37 @@ public sealed class IndexModel(
         }
 
         SetForm(row.Days, row.Times.Select(ScheduleRules.Format), row.TimeZone);
-        ShowSavedBox(row, now);
-        if (saved == "1" && now - row.UpdatedAt <= _savedNoticeLife)
+        var now = time.GetUtcNow();
+        if (saved is "1" or "zone" && now - row.UpdatedAt <= _savedNoticeLife)
         {
+            ZoneNotice = saved == "zone";
             NoticeKind = "ok";
             NoticeText = $"Saved. Your next digest is {NextDigestText.Sentence(row.NextDueAt, now, row.TimeZone)}.";
         }
+    }
+
+    /// <summary>"Save time zone": the saved days and times in the posted zone.</summary>
+    public async Task<IActionResult> OnPostZoneAsync(CancellationToken ct)
+    {
+        var row = await LoadAsync(ct);
+        if (row is null)
+        {
+            return LocalRedirect(_route);
+        }
+
+        var times = row.Times.Select(ScheduleRules.Format).ToList();
+        var check = ScheduleRules.Check(row.Days, times, TimeZone ?? "");
+        if (!check.Ok)
+        {
+            SetForm(row.Days, times, TimeZone ?? "");
+            ZoneError = check.TimeZoneError;
+            Focus = "zone";
+            return Page();
+        }
+
+        var due = await store.SaveAsync(check.Values!, ct);
+        SchedulesLog.Saved(logger, due);
+        return LocalRedirect($"{_route}?saved=zone#next");
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
@@ -107,11 +142,12 @@ public sealed class IndexModel(
         }
 
         // The saved schedule, never the one in the form.
-        await ShowCostAsync(await store.GetAsync(ct), ct);
+        var row = await LoadAsync(ct);
 
         var days = (Days ?? []).Distinct().Order().ToList();
         var times = (Times ?? []).Select(t => t ?? "").ToList();
-        var zone = TimeZone ?? "";
+        // The digest's form has no time zone once one is saved: the time zone's own form changes it.
+        var zone = TimeZone ?? SavedZone;
 
         if (Preset is not null)
         {
@@ -123,7 +159,7 @@ public sealed class IndexModel(
 
             SetForm(preset.Days, preset.Times.Select(ScheduleRules.Format), zone);
             Focus = $"preset-{preset.Key}";
-            await ShowUnsavedAsync(ct);
+            ShowUnsaved(row);
             return Page();
         }
 
@@ -136,7 +172,7 @@ public sealed class IndexModel(
             }
 
             SetForm(days, times, zone);
-            await ShowUnsavedAsync(ct);
+            ShowUnsaved(row);
             return Page();
         }
 
@@ -150,7 +186,7 @@ public sealed class IndexModel(
             times.RemoveAt(index);
             SetForm(days, times, zone);
             Focus = "add";
-            await ShowUnsavedAsync(ct);
+            ShowUnsaved(row);
             return Page();
         }
 
@@ -164,13 +200,26 @@ public sealed class IndexModel(
 
         var due = await store.SaveAsync(check.Values!, ct);
         SchedulesLog.Saved(logger, due);
-        return LocalRedirect($"{_route}?saved=1");
+        return LocalRedirect($"{_route}?saved=1#digest");
     }
 
-    private async Task ShowCostAsync(Schedule? saved, CancellationToken ct) =>
+    /// <summary>What every answer shows of the saved schedule: its next digest, its zone and what it costs.</summary>
+    private async Task<Schedule?> LoadAsync(CancellationToken ct)
+    {
+        var row = await store.GetAsync(ct);
         CostText = ScheduleCost.Text(
             await store.RecentCostsAsync(ct),
-            saved is null ? null : ScheduleCost.RunsAMonth(saved.Days.Length, saved.Times.Length));
+            row is null ? null : ScheduleCost.RunsAMonth(row.Days.Length, row.Times.Length));
+        if (row is not null)
+        {
+            var now = time.GetUtcNow();
+            (HasSchedule, SavedZone) = (true, row.TimeZone);
+            NextTime = NextDigestText.Box(row.NextDueAt, now, row.TimeZone);
+            NextIn = TimeText.In(row.NextDueAt, now, row.TimeZone);
+        }
+
+        return row;
+    }
 
     private void SetForm(IEnumerable<int> days, IEnumerable<string> times, string zone)
     {
@@ -191,36 +240,24 @@ public sealed class IndexModel(
         InvalidTimes = invalidTimes;
         NoticeKind = "danger";
         NoticeText = "Not saved yet. Fix the marked fields.";
-        // The first error in the order of the page: the days, the times, the time zone.
-        Focus = daysError is not null ? "days"
+        // The first error in the order of the page: the time zone, the days, the times.
+        Focus = zoneError is not null ? "zone"
+            : daysError is not null ? "days"
             : invalidTimes.Count > 0 ? $"time-{invalidTimes.Min()}"
-            : timesError is not null ? "times"
-            : "zone";
+            : "times";
     }
 
-    /// <summary>The box for a form that was not saved: the saved line when the form equals the row, else what Save would do. None while the form is invalid.</summary>
-    private async Task ShowUnsavedAsync(CancellationToken ct)
+    /// <summary>For a form that was not saved: what Save would do. Nothing while it equals the row or is invalid.</summary>
+    private void ShowUnsaved(Schedule? row)
     {
         var check = ScheduleRules.Check(_days, [.. _times], ShownZone);
-        if (check.Values is not { } values)
+        if (check.Values is not { } values
+            || (row is not null && row.TimeZone == values.TimeZone && row.Days.SequenceEqual(values.Days) && row.Times.SequenceEqual(values.Times)))
         {
             return;
         }
 
         var now = time.GetUtcNow();
-        var row = await store.GetAsync(ct);
-        if (row is not null && row.TimeZone == values.TimeZone && row.Days.SequenceEqual(values.Days) && row.Times.SequenceEqual(values.Times))
-        {
-            ShowSavedBox(row, now);
-            return;
-        }
-
-        BoxTime = NextDigestText.Unsaved(ScheduleMath.NextDue(values.TimeZone, values.Days, values.Times, now), now, values.TimeZone);
-    }
-
-    private void ShowSavedBox(Schedule row, DateTimeOffset now)
-    {
-        BoxTime = NextDigestText.Box(row.NextDueAt, now, row.TimeZone);
-        BoxIn = NextDigestText.In(row.NextDueAt, now, row.TimeZone);
+        UnsavedText = NextDigestText.Unsaved(ScheduleMath.NextDue(values.TimeZone, values.Days, values.Times, now), now, values.TimeZone);
     }
 }

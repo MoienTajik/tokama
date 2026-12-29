@@ -3,8 +3,8 @@ using Tokama.Shared.Scheduling;
 namespace Tokama.Features.Schedules;
 
 /// <summary>
-/// The words of the "Next digest" box that are this page's own. The day wording is <see cref="TimeText"/>, shared
-/// with the other pages. No zone name appears: the zone field is right above.
+/// The words about the next digest that are this page's own. The day wording is <see cref="TimeText"/>, shared
+/// with the other pages. No zone name appears: the page's top card names it.
 /// </summary>
 internal static class NextDigestText
 {
@@ -20,36 +20,5 @@ internal static class NextDigestText
 
     /// <summary>The line for a schedule that is not saved yet.</summary>
     public static string Unsaved(DateTimeOffset due, DateTimeOffset now, string timeZone) =>
-        TimeText.When(due, now, timeZone, standalone: true) + ", once you save";
-
-    /// <summary>
-    /// How long until <paramref name="due"/>: <c>in 40 minutes</c> (rounded up), <c>in 13 hours</c> (to the nearest
-    /// hour, while under 24 hours or on the same local date), then calendar days in the zone (<c>in 3 days</c>), so the
-    /// number agrees with the day word beside it. Null at or after the due time.
-    /// </summary>
-    public static string? In(DateTimeOffset due, DateTimeOffset now, string timeZone)
-    {
-        var span = due - now;
-        if (span <= TimeSpan.Zero)
-        {
-            return null;
-        }
-
-        var minutes = (int)Math.Ceiling(span.TotalMinutes);
-        if (minutes < 60)
-        {
-            return minutes == 1 ? "in 1 minute" : $"in {minutes} minutes";
-        }
-
-        var dueDay = DateOnly.FromDateTime(ScheduleMath.ToLocal(timeZone, due).DateTime);
-        var nowDay = DateOnly.FromDateTime(ScheduleMath.ToLocal(timeZone, now).DateTime);
-        if (span < TimeSpan.FromHours(24) || dueDay == nowDay)
-        {
-            var hours = (int)Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero);
-            return hours == 1 ? "in 1 hour" : $"in {hours} hours";
-        }
-
-        var days = dueDay.DayNumber - nowDay.DayNumber;
-        return days == 1 ? "in 1 day" : $"in {days} days";
-    }
+        $"Next digest: {TimeText.When(due, now, timeZone)}, once you save.";
 }

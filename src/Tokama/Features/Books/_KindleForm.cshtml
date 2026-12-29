@@ -1,5 +1,5 @@
 @model Tokama.Features.Books.Kindle.KindleCard
-<form method="post" asp-page-handler="kindle" novalidate class="u-stack">
+<form method="post" action="/settings/book?handler=kindle" asp-antiforgery="true" novalidate class="u-stack">
   <div class="field">
     <label class="field__label" for="kindle-address">Kindle email address</label>
     <input id="kindle-address" class="field__control" type="email" name="address" value="@Model.Typed" placeholder="name_123@@kindle.com" autocomplete="off" spellcheck="false" aria-describedby="@(Model.Refused ? "kindle-address-error" : "kindle-address-help")" aria-invalid="@(Model.Refused ? "true" : null)" autofocus="@(Model.Refused || Model.Changing)">
@@ -11,7 +11,7 @@
   </div>
   @if (Model.Changing)
   {
-    <div class="u-cluster"><button class="button button--primary" type="submit">Save</button><a class="button button--quiet" href="/settings/book#kindle">Cancel</a></div>
+    <div class="u-cluster"><button class="button button--primary" type="submit">Save</button><a class="button button--quiet" href="/settings/book?kindle=open">Cancel</a></div>
   }
   else
   {

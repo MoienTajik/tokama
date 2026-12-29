@@ -190,7 +190,7 @@ public sealed partial class ApiKeysPageTests(TestDb db) : IClassFixture<TestDb>
 
         var menu = SettingsMenuRegex().Match(html).Value;
         Assert.Equal(
-            ["/settings/schedule", "/settings/book", _page, "/settings/notifications", "/settings/extension", "/settings/account", "/settings/about"],
+            ["/settings/schedule", _page, "/settings/notifications", "/settings/extension", "/settings/account", "/settings/about"],
             HrefRegex().Matches(menu).Select(m => m.Groups[1].Value));
         Assert.Contains("subnav__flag", menu, StringComparison.Ordinal);
         Assert.Contains("Get a key in three steps", html, StringComparison.Ordinal);

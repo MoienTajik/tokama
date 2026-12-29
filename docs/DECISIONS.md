@@ -49,3 +49,8 @@ it to.
 
 Code from others is welcome with a `Signed-off-by` line on each commit. There is no contributor agreement, so
 contributors keep their rights and a later license change would need their agreement.
+
+## One Schedule page for the digest and the weekly book
+
+When something arrives is set on one page, with one time zone for both. Rejected: a page each, because two pages for the
+same question confused.
