@@ -138,6 +138,25 @@ public sealed class DigestPageTests(TestDb db) : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task The_way_to_the_topics_is_a_link_beside_the_tabs_and_not_one_of_them()
+    {
+        var reader = await DigestPageSeed.CreateAsync(db);
+        var older = await reader.DigestAsync(started: Now.AddDays(-1));
+        await reader.PickAsync(older, 1, "Earlier one");
+        await reader.DigestAsync(tabs: []);
+
+        var page = await reader.GetAsync();
+
+        var link = Assert.Single(page.Document.QuerySelectorAll(".digest-page__edit"));
+        Assert.Equal("a", link.LocalName);
+        Assert.Equal("/interests", link.GetAttribute("href"));
+        Assert.Equal("Edit topics", link.TextContent.Trim());
+        Assert.Null(link.GetAttribute("role"));
+        Assert.Null(link.GetAttribute("data-tab"));
+        Assert.Null(link.Closest("[role=tablist]"));
+    }
+
+    [Fact]
     public async Task A_renamed_heading_changes_only_later_digests()
     {
         var reader = await DigestPageSeed.CreateAsync(db);

@@ -101,6 +101,7 @@ body{margin:0;background:#05070B}
   --space-tabbar: calc(var(--size-tabbar) + var(--space-safe-bottom) + var(--space-7));   
   --space-action-bar: 7rem;         
   --space-action-bar-phone: calc(9rem + var(--size-tabbar) + var(--space-safe-bottom));   
+  --space-below-caret: 6rem;        
   --space-mascot-overlap: calc(var(--size-mascot) * 0.62);     
 
   --radius-sm: 6px;                 
@@ -254,6 +255,14 @@ body{margin:0;background:#05070B}
 .tk:has(.u-action-bar) { scroll-padding-block: var(--space-5) var(--space-action-bar); }
 @container frame (max-width: 720px) {
 .tk:has(.u-action-bar) { scroll-padding-bottom: var(--space-action-bar-phone); }
+}
+/* A focused text area is scrolled only as far as its caret, on its first line: the lines below it need room too, or
+   they stay under the bar. */
+@container frame (min-height: 561px) {
+.tk:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar) + var(--space-below-caret)); }
+}
+@container frame (min-height: 561px) and (max-width: 720px) {
+.tk:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar-phone) + var(--space-below-caret)); }
 }
 @media (max-height: 560px) {
 .tk:has(.u-action-bar) { scroll-padding-bottom: auto; }
@@ -1115,11 +1124,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -1129,11 +1138,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -1334,11 +1343,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -1348,11 +1357,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -1553,11 +1562,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -1567,11 +1576,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -1772,11 +1781,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -1786,11 +1795,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -1996,11 +2005,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -2010,11 +2019,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -2220,11 +2229,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style=""></textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style=""></textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style=""></textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style=""></textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -2234,11 +2243,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>
@@ -2440,11 +2449,11 @@ body{margin:0;background:#05070B}
 
   <div class="interests__pair">
     <div class="field"><label class="field__label" for="about">About you</label>
-    <textarea id="about" class="field__control" name="about" rows="2" aria-describedby="about-help" style="">I live in an old house in a cold city, run three times a week and cook most nights.</textarea>
+    <textarea id="about" class="field__control" name="about" rows="4" aria-describedby="about-help" style="">I live in an old house in a cold city, run three times a week and cook most nights.</textarea>
 <p class="field__help" id="about-help">A sentence or two about your life or work. For example: I live in an old house in a cold city, run three times a week and cook most nights.</p></div>
 
     <div class="field"><label class="field__label" for="skip">Skip these</label>
-    <textarea id="skip" class="field__control" name="skip" rows="2" aria-describedby="skip-help" style="">Gift guides, sale round-ups, anything sponsored.</textarea>
+    <textarea id="skip" class="field__control" name="skip" rows="4" aria-describedby="skip-help" style="">Gift guides, sale round-ups, anything sponsored.</textarea>
 <p class="field__help" id="skip-help">What you never want in a digest. For example: gift guides, sale round-ups, anything sponsored.</p></div>
 
   </div>
@@ -2454,11 +2463,11 @@ body{margin:0;background:#05070B}
     <div class="disclosure__body">
       <div class="interests__pair">
         <div class="field"><label class="field__label" for="worth-reading">What makes an article worth reading</label>
-    <textarea id="worth-reading" class="field__control" name="worthReading" rows="2" aria-describedby="worth-reading-help" style=""></textarea>
+    <textarea id="worth-reading" class="field__control" name="worthReading" rows="4" aria-describedby="worth-reading-help" style=""></textarea>
 <p class="field__help" id="worth-reading-help">For example: real numbers, a named author, something I can try this week.</p></div>
 
         <div class="field"><label class="field__label" for="preferences">Digest preferences</label>
-    <textarea id="preferences" class="field__control" name="preferences" rows="2" aria-describedby="preferences-help" style=""></textarea>
+    <textarea id="preferences" class="field__control" name="preferences" rows="4" aria-describedby="preferences-help" style=""></textarea>
 <p class="field__help" id="preferences-help">How you want your digest put together, in your own words.</p></div>
 
         <div class="field"><label class="field__label" for="stack">Products you use</label>

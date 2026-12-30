@@ -11,7 +11,7 @@ public sealed partial class DigestPageScriptTests(TestDb db, BrowserFixture brow
     : IClassFixture<TestDb>, IClassFixture<BrowserFixture>
 {
     /// <summary>A digest with picks in two topics, an earlier unread pick, a read one and a list of the rest.</summary>
-    private async Task<DigestPageSeed> ReaderAsync(bool picks = true, string topic = "Home")
+    private async Task<DigestPageSeed> ReaderAsync(bool picks = true, string topic = "Home", int more = 0)
     {
         var reader = await DigestPageSeed.CreateAsync(db);
         var older = await reader.DigestAsync(started: DigestPageSeed.Now.AddDays(-1));
@@ -24,6 +24,11 @@ public sealed partial class DigestPageScriptTests(TestDb db, BrowserFixture brow
         if (picks)
         {
             await reader.PickAsync(digest, 1, "A pick", p => p.Tab = "café");
+        }
+
+        for (var rank = 2; rank < 2 + more; rank++)
+        {
+            await reader.PickAsync(digest, rank, $"Pick {rank}");
         }
 
         return reader;
@@ -52,6 +57,29 @@ public sealed partial class DigestPageScriptTests(TestDb db, BrowserFixture brow
         await session.Page.GotoAsync(path);
 
         await AssertSelectedAsync(session.Page, key);
+    }
+
+    /// <summary>On a phone the tabs scroll sideways; on a desktop the rail stays beside a long list, and on a low screen its tabs scroll above the link.</summary>
+    [Theory]
+    [InlineData(390, 844, 0)]
+    [InlineData(1440, 600, 1200)]
+    [InlineData(1440, 240, 1200)]
+    public async Task The_link_to_the_topics_is_in_sight(int width, int height, int scrolled)
+    {
+        var reader = await ReaderAsync(more: 8);
+        await using var session = await browser.OpenAsync(db.ConnectionString);
+        var page = session.Page;
+        await page.SetViewportSizeAsync(width, height);
+        await page.GotoAsync("/today");
+        var link = page.GetByRole(AriaRole.Link, new() { Name = "Edit topics" });
+
+        await page.EvaluateAsync($"window.scrollTo(0, {scrolled})");
+
+        Assert.Equal(scrolled, await page.EvaluateAsync<int>("Math.round(window.scrollY)"));
+        await Expect(link).ToBeInViewportAsync(new() { Ratio = 1 });
+        Assert.Equal(width, await page.EvaluateAsync<int>("document.documentElement.scrollWidth"));
+        await link.ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/interests$"));
     }
 
     [Fact]

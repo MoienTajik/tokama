@@ -49,6 +49,7 @@
   --space-tabbar: calc(var(--size-tabbar) + var(--space-safe-bottom) + var(--space-7));   /* page bottom padding above the phone tab bar */
   --space-action-bar: 7rem;         /* the room a sticky action bar takes at the foot of a form */
   --space-action-bar-phone: calc(9rem + var(--size-tabbar) + var(--space-safe-bottom));   /* two rows, above the tab bar */
+  --space-below-caret: 6rem;        /* the rest of a four-row text area under its first line */
   --space-mascot-overlap: calc(var(--size-mascot) * 0.62);     /* the room a card leaves above it for the mascot's head */
 
   --radius-sm: 6px;                 /* chips, code */
