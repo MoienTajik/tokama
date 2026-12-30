@@ -42,9 +42,9 @@ public sealed class BrowserFixture : IAsyncLifetime
     /// The real web host on a loopback port, and a browser page signed in by the test header. https with a
     /// certificate made here: the antiforgery cookie is Secure, and CI has no development certificate.
     /// </summary>
-    public Task<BrowserSession> OpenAsync(string connectionString) =>
+    public Task<BrowserSession> OpenAsync(string connectionString, Action<IServiceCollection>? testServices = null) =>
         StartAsync(
-            new TokamaWebFactory(connectionString),
+            new TokamaWebFactory(connectionString, testServices: testServices),
             new Dictionary<string, string> { [TestAuthHandler.HeaderName] = "1" });
 
     /// <summary>

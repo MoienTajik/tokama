@@ -8,7 +8,7 @@ using Tokama.Tests.Infrastructure;
 
 namespace Tokama.Tests.Features.Updates;
 
-/// <summary>What the person is told about updates: Settings, About, and the chip in the navigation.</summary>
+/// <summary>What the person is told about versions: Settings, About, and the version or update chip in the navigation.</summary>
 public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, IAsyncLifetime
 {
     private const string _page = "/settings/about";
@@ -68,9 +68,12 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         {
             // The button of the wide header and its copy for a phone.
             Assert.Equal(chip ? 2 : 0, Regex.Count(html, """<a aria-label="Update to 1.5.0" class="chip nav__update( nav__update--bar)?" href="/settings/about">"""));
+            // Never both: without a newer version, the running one is there instead.
+            Assert.Equal(chip ? 0 : 2, Regex.Count(html, """<a aria-label="Tokama 1.4.2, about" class="nav__version( nav__version--bar)?" href="/settings/about">1\.4\.2</a>"""));
         }
 
         Assert.Equal(chip, about.Contains("""<span class="chip chip--ok subnav__count">1.5.0</span>""", StringComparison.Ordinal));
+        Assert.Equal(chip, about.Contains("subnav__count", StringComparison.Ordinal));
         Assert.Equal(state.StartsWith("newer", StringComparison.Ordinal), about.Contains("<h2>Update</h2>", StringComparison.Ordinal));
     }
 
@@ -80,8 +83,11 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
         await using var factory = App("0.0.0");
         using var client = await ClientAsync(factory);
 
-        var card = Card().Match(await GetAsync(client, _page)).Value;
+        var html = await GetAsync(client, _page);
+        var card = Card().Match(html).Value;
 
+        // No number to show in the bar.
+        Assert.DoesNotContain("nav__version", html, StringComparison.Ordinal);
         Assert.Contains("built from the source without a version number, so it doesn’t look for new versions.", card, StringComparison.Ordinal);
         Assert.DoesNotContain("It looks once a day.", card, StringComparison.Ordinal);
     }
@@ -365,6 +371,7 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
             using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
             var html = await response.Content.ReadAsStringAsync(Ct);
             Assert.DoesNotContain("1.5.0", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("1.4.2", html, StringComparison.Ordinal);
         }
     }
 
@@ -398,6 +405,8 @@ public sealed partial class AboutPageTests(TestDb db) : IClassFixture<TestDb>, I
             var html = await response.Content.ReadAsStringAsync(Ct);
             Assert.Contains("nav__link--end", html, StringComparison.Ordinal);
             Assert.DoesNotContain("nav__update", html, StringComparison.Ordinal);
+            // The running version needs no table.
+            Assert.Contains("nav__version", html, StringComparison.Ordinal);
             Assert.Single(factory.Logs.Lines, l => l.Contains("Could not read whether a newer version is out", StringComparison.Ordinal));
         }
         finally

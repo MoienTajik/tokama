@@ -6,8 +6,8 @@ using Tokama.Shared.Web.Components.Icon;
 namespace Tokama.Shared.Web.Components.Nav;
 
 /// <summary>
-/// <c>&lt;tk-nav-notice /&gt;</c>: the update button again, for the top bar of a phone, where the navigation is the tab
-/// bar. <c>nav.css</c> shows exactly one of the two at every width. Renders nothing without a notice.
+/// <c>&lt;tk-nav-notice /&gt;</c>: the version or the update button again, for the top bar of a phone, where the navigation
+/// is the tab bar. <c>nav.css</c> shows exactly one of the two copies at every width. Renders nothing without a notice.
 /// </summary>
 [HtmlTargetElement("tk-nav-notice", TagStructure = TagStructure.WithoutEndTag)]
 public sealed class NavNoticeTagHelper(IEnumerable<INavNotice> notices) : TagHelper
@@ -27,10 +27,10 @@ public sealed class NavNoticeTagHelper(IEnumerable<INavNotice> notices) : TagHel
             return;
         }
 
-        var button = Button(notice);
-        button.AddCssClass("nav__update--bar");
+        var link = Link(notice);
+        link.AddCssClass(notice.IsNewer ? "nav__update--bar" : "nav__version--bar");
         output.TagName = null;
-        output.Content.AppendHtml(button);
+        output.Content.AppendHtml(link);
     }
 
     internal static async Task<NavNotice?> FirstAsync(IEnumerable<INavNotice> notices, CancellationToken ct)
@@ -46,7 +46,20 @@ public sealed class NavNoticeTagHelper(IEnumerable<INavNotice> notices) : TagHel
         return null;
     }
 
-    internal static TagBuilder Button(NavNotice notice)
+    /// <summary>The update button for a newer version, else the running version in small text.</summary>
+    internal static TagBuilder Link(NavNotice notice) => notice.IsNewer ? Button(notice) : Version(notice);
+
+    private static TagBuilder Version(NavNotice notice)
+    {
+        var link = new TagBuilder("a");
+        link.AddCssClass("nav__version");
+        link.Attributes["href"] = notice.Href;
+        link.Attributes["aria-label"] = $"Tokama {notice.Version}, about";
+        link.InnerHtml.Append(notice.Version);
+        return link;
+    }
+
+    private static TagBuilder Button(NavNotice notice)
     {
         var button = new TagBuilder("a");
         button.AddCssClass("chip nav__update");

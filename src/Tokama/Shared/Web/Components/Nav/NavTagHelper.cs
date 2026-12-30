@@ -14,9 +14,9 @@ namespace Tokama.Shared.Web.Components.Nav;
 /// <item><c>Settings</c>: <c>&lt;nav class="subnav"&gt;</c>, the settings menu. A link with an <see cref="INavFlag"/> shows
 /// the amber dot (<c>subnav__flag</c>) when the flag is raised; only a signed-in request asks.</item>
 /// </list>
-/// With an <see cref="INavNotice"/> for the signed-in user, <c>Main</c> shows the update button before the Settings link
-/// (a phone shows the copy of <see cref="NavNoticeTagHelper"/>), and <c>Settings</c> the version beside the link to the
-/// notice's page.
+/// With an <see cref="INavNotice"/> for the signed-in user, <c>Main</c> shows the version or the update button before the
+/// Settings link (a phone shows the copy of <see cref="NavNoticeTagHelper"/>), and <c>Settings</c> a newer version beside
+/// the link to the notice's page.
 /// Renders nothing when there is nothing to show.
 /// </summary>
 [HtmlTargetElement("tk-nav", Attributes = "area", TagStructure = TagStructure.WithoutEndTag)]
@@ -61,7 +61,7 @@ public sealed class NavTagHelper(NavLinks links, IEnumerable<INavNotice> notices
             }
 
             var anchor = Anchor(link, path, block, raised: raised);
-            if (Area == NavArea.Settings && link.Href == notice?.Href)
+            if (Area == NavArea.Settings && notice is { IsNewer: true } && link.Href == notice.Href)
             {
                 anchor.InnerHtml.AppendHtml(Span("chip chip--ok subnav__count", notice.Version));
             }
@@ -76,7 +76,7 @@ public sealed class NavTagHelper(NavLinks links, IEnumerable<INavNotice> notices
             var end = Anchor(entry, path, block, end: true, current: current);
             if (notice is not null)
             {
-                output.Content.AppendHtml(NavNoticeTagHelper.Button(notice));
+                output.Content.AppendHtml(NavNoticeTagHelper.Link(notice));
             }
 
             output.Content.AppendHtml(end);
