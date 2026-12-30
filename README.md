@@ -4,6 +4,13 @@ Tokama reads your feeds and ranks what is new against a plain-text list of what 
 puts the picks on one page. Every pick says why it was chosen and quotes the item, and code checks that the quote is
 really there.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/today-dark.png">
+  <img src="site/img/today-light.png" width="1440" alt="Tokama's Today page: a headline, tabs by topic, and ranked picks, each with a reason and a quote.">
+</picture>
+
+The Today page. The reader and the articles are made up.
+
 ## Install
 
 With Docker and Docker Compose, in the folder where you want Tokama to live:
