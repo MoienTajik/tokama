@@ -34,7 +34,20 @@ and backups.
   In a thin week other picks fill it up.
 - Email notices through your own mail server.
 
-You bring your own AI API key. Tokama sends this to the AI provider:
+You bring your own Claude API key. To get one:
+
+1. Sign in or make an account at [platform.claude.com](https://platform.claude.com/).
+2. Add credit. A new account has no free credit. In [Billing](https://platform.claude.com/spending/billing), choose "Buy credits". The minimum is
+   $5 and you can use it at once.
+3. In [API keys](https://platform.claude.com/keys/api-keys), choose "Create key" for one workspace. Set the expiry to "Never", so your digests
+   don't stop suddenly. You can't change it later.
+4. Copy the key and paste it into Tokama. Anthropic shows it only once.
+
+Optional: set a [monthly spend limit](https://platform.claude.com/spending/spend-limits). With Max, Ultra or Team you can
+[claim monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) instead of buying.
+Tokama checks the key with one tiny test request, which costs next to nothing and holds nothing of yours.
+
+Tokama sends this to the AI provider:
 
 - to choose the picks: your list of interests, the new feed items and your recent picks. Also, for articles you lately
   marked “Worth it” or “Should have picked”, the title, the topic and a short summary or the first lines; and for picks

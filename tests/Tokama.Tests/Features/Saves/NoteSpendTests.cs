@@ -30,7 +30,7 @@ public sealed class NoteSpendTests(TestDb db) : IClassFixture<TestDb>
         context.ApiKeys.Add(new ApiKey
         {
             Provider = "anthropic",
-            Model = "a-model",
+            Model = "claude-sonnet-5-6",
             Ciphertext = [1],
             Last4 = "abcd",
             Status = ApiKeyStatus.Valid,

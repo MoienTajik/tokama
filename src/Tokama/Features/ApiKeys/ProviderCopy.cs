@@ -6,7 +6,7 @@ namespace Tokama.Features.ApiKeys;
 public sealed record ProviderCopyEntry(string Vendor, string Product, string Placeholder);
 
 /// <summary>
-/// The page's wording for each provider. There is no fallback: the page also holds that provider's three steps, and a
+/// The page's wording for each provider. There is no fallback: the page also holds that provider's steps and links, and a
 /// generic text above Anthropic's steps would be wrong. A new provider adds its entry with its steps.
 /// </summary>
 public static class ProviderCopy

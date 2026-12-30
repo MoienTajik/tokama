@@ -1,0 +1,17 @@
+{
+  "status": 400,
+  "headers": {
+    "request-id": "req_test_k400m"
+  },
+  "body": {
+    "type": "error",
+    "error": {
+      "type": "invalid_request_error",
+      "message": "The key's creator is no longer a member. BODY-MARKER-3f9c",
+      "details": {
+        "error_code": "claude_code_key_creator_not_member"
+      }
+    },
+    "request_id": "req_test_k400m"
+  }
+}

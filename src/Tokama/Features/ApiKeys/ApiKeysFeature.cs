@@ -20,5 +20,7 @@ public sealed class ApiKeysFeature : IFeature
         services.AddScoped<ApiKeyStore>();
         context.AddNavLink<ApiKeyNavFlag>("API key", "/settings/api-key", 20, NavArea.Settings, "key");
         services.AddScoped<IApiKeySource, ApiKeySource>();
+        services.AddScoped<StoredKeyCheck>();
+        services.AddSingleton<LastKeyCheck>();
     }
 }

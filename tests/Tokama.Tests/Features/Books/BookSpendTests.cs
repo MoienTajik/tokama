@@ -36,6 +36,8 @@ public sealed class BookSpendTests(TestDb db) : IClassFixture<TestDb>
         var reader = await ReaderAsync(
             (BookStatus.Ready, now, 0.40m), (BookStatus.Failed, now.AddDays(-1), 0.05m), (BookStatus.Ready, now.AddMonths(-1), 0.30m),
             (BookStatus.Ready, now.AddMonths(-2), 9m));
+        // The working card, which holds the spend lines, is for a key whose model is still enabled.
+        await reader.Reader.SqlAsync($"UPDATE api_keys SET model = 'claude-sonnet-5-6'");
         await using var factory = new TokamaWebFactory(
             db.ConnectionString, new Dictionary<string, string?> { ["Books:Enabled"] = on ? "true" : "false" }, clockStart: now);
         using var client = factory.CreateSignedInClient();

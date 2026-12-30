@@ -2,8 +2,10 @@
 @{
     var copy = Model.Copy;
     var hasError = Model.FieldError is not null;
+    // Under a message with a button of its own, this one is plain.
+    var primary = Model.State != KeyPageState.NotSaved;
 }
-<form method="post" asp-page-handler="Save" class="u-stack">
+<form method="post" asp-page-handler="Save" class="u-stack" data-key-check>
   @if (Model.Models.Count > 1)
   {
     <tk-field label="Model" for="model" help="A stronger model reads more carefully and costs more per digest.">
@@ -15,12 +17,12 @@
       </select>
     </tk-field>
   }
-  <tk-field label="@($"{copy.Product} API key")" for="key" help="@(hasError ? null : $"Tokama checks the key with {copy.Vendor}, stores it encrypted and never shows it again.")" error="@Model.FieldError">
+  <tk-field label="@($"{copy.Product} API key")" for="key" help="@(hasError ? null : "Tokama checks the key with one tiny test request, which costs next to nothing. It stores the key encrypted and never shows it again.")" error="@Model.FieldError">
     <input id="key" class="field__control" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="@copy.Placeholder" value="" aria-invalid="@(hasError ? "true" : null)" aria-describedby="@(hasError ? "key-error" : "key-help")" autofocus="@hasError">
   </tk-field>
   <div class="u-cluster">
-    <button class="button button--primary" type="submit">Check and save</button>
-    @if (Model.State == KeyPageState.Replace)
+    <button class="button @(primary ? "button--primary" : null)" type="submit" autocomplete="off" data-busy="Checking with @copy.Vendor…"><span class="api-keys__busy" aria-hidden="true" hidden></span><span data-label>Check and save</span></button>
+    @if (Model.KeyInUse)
     {
       <a class="button button--quiet" href="/settings/api-key">Cancel</a>
     }

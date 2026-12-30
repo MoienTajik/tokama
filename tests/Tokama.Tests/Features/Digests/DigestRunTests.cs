@@ -162,7 +162,8 @@ public sealed class DigestRunTests(DatabaseFixture databases) : DigestTestBase(d
 
             public IReadOnlyList<AiModel> Models => [.. inner.Models.Select(m => m with { Enabled = true })];
 
-            public Task<KeyCheck> CheckKeyAsync(string apiKey, CancellationToken ct) => inner.CheckKeyAsync(apiKey, ct);
+            public Task<KeyCheck> CheckKeyAsync(string apiKey, string modelId, CancellationToken ct) =>
+                inner.CheckKeyAsync(apiKey, modelId, ct);
 
             public Task<AiResult> CompleteAsync(AiRequest request, string apiKey, CancellationToken ct) =>
                 inner.CompleteAsync(request, apiKey, ct);

@@ -26,17 +26,53 @@
     break;
 
   case KeyPageState.Stopped when key!.InvalidReason == ApiKeyInvalidReason.Unreadable:
-    <tk-notice kind="danger" block="true" title="Save your key again">Tokama can’t read its stored copy of the key ending in <span class="u-nowrap">…@key.Last4</span>, so digests stopped @Model.When(key.UpdatedAt). The fault is ours, not your key’s. Save the key again to start them: the same one if you kept it, or a new one.</tk-notice>
+    <div tabindex="-1" autofocus="@(Model.FieldError is null && Model.Request.Method == "POST")">
+      <tk-notice kind="danger" block="true" title="Save your key again">Tokama can’t read its stored copy of the key ending in <span class="u-nowrap">…@key.Last4</span>, so digests stopped @Model.When(key.UpdatedAt). The fault is ours, not your key’s. Save the key again to start them: the same one if you kept it, or a new one.</tk-notice>
+    </div>
     <partial name="_KeyForm" model="Model" />
     break;
 
   case KeyPageState.Stopped:
-    <tk-notice kind="danger" block="true" title="Your key stopped working">@copy.Vendor refused the key ending in <span class="u-nowrap">…@key!.Last4</span> @Model.When(key.UpdatedAt), so digests have stopped. Save a new one to start them again.</tk-notice>
+    <div tabindex="-1" autofocus="@(Model.FieldError is null && Model.Request.Method == "POST")">
+      <tk-notice kind="danger" block="true" title="Your key stopped working">@copy.Vendor refused the key ending in <span class="u-nowrap">…@key!.Last4</span> @Model.When(key.UpdatedAt), so digests have stopped. It may have expired. Create a new key and save it here.</tk-notice>
+    </div>
     <partial name="_KeyForm" model="Model" />
     break;
 
+  case KeyPageState.ModelUnavailable:
+    <div tabindex="-1" autofocus="@(Model.FieldError is null && Model.Request.Method == "POST")">
+      <tk-notice kind="danger" block="true" title="Save your key again">Tokama no longer uses the model your API key was saved with. Save your key again and it gets the current one.</tk-notice>
+    </div>
+    <partial name="_KeyForm" model="Model" />
+    break;
+
+  case KeyPageState.NotSaved:
+    <div tabindex="-1" autofocus>
+      <partial name="_NotSaved" model="Model" />
+    </div>
+    <partial name="_KeyForm" model="Model" />
+    break;
+
+  case KeyPageState.Attention:
+    <div tabindex="-1" autofocus="@(Model.Request.Method == "POST")">
+      <partial name="_Attention" model="Model" />
+    </div>
+    <section class="card">
+      <div class="u-cluster">
+        <p class="card__title">@copy.Product key ending in <span class="u-nowrap">…@key!.Last4</span></p>
+        <div class="u-cluster u-end">
+          <partial name="_KeyActions" />
+        </div>
+      </div>
+    </section>
+    break;
+
   case KeyPageState.Replace:
-    <partial name="_WorkingCard" model="Model" />
+    @* No green tick over an account that could not pay. *@
+    if (!Model.NeedsAttention)
+    {
+      <partial name="_WorkingCard" model="Model" />
+    }
     <h2>Replace key</h2>
     @if (Model.FieldError is null)
     {
@@ -46,10 +82,6 @@
     break;
 
   case KeyPageState.Working:
-    if (Model.JustSaved)
-    {
-      <tk-notice kind="ok" block="true">Saved. @copy.Vendor accepted the key.</tk-notice>
-    }
     <partial name="_WorkingCard" model="Model" view-data="@(new ViewDataDictionary(ViewData) { { "foot", true } })" />
     break;
 
@@ -58,3 +90,4 @@
     <partial name="_KeyForm" model="Model" />
     break;
 }
+<script src="/_content/Tokama/features/apikeys/key-check.js" defer></script>

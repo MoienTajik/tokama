@@ -10,7 +10,7 @@ namespace Tokama.Features.ApiKeys;
 
 public enum KeyPageState
 {
-    /// <summary>No row: the three steps and the form.</summary>
+    /// <summary>No row: the four steps and the form.</summary>
     NoKey,
 
     /// <summary>A valid row: the working card.</summary>
@@ -19,8 +19,17 @@ public enum KeyPageState
     /// <summary>A valid row and the replace form.</summary>
     Replace,
 
+    /// <summary>A save that the account or the key's rights stopped: what to do, and the form.</summary>
+    NotSaved,
+
+    /// <summary>A valid row under a message: a check that did not pass, or a digest that could not be paid.</summary>
+    Attention,
+
     /// <summary>An invalid row: why it stopped and the form.</summary>
     Stopped,
+
+    /// <summary>A valid row whose model is no longer enabled: save the key again.</summary>
+    ModelUnavailable,
 
     /// <summary>The confirm step before a delete.</summary>
     ConfirmDelete,
@@ -42,21 +51,22 @@ public sealed class SaveRequest
 
 /// <summary>
 /// The API key page. The key arrives inside <see cref="SaveRequest"/> only. It is never bound to a property of the
-/// page, never rendered back, and leaves this class only through the provider check and the protector.
+/// page, never rendered back, and leaves this class only through the provider check and the protector. "Check again"
+/// takes no key: it reads the stored one.
 /// </summary>
 [RequestFormLimits(ValueCountLimit = 16, ValueLengthLimit = 4096)]
 public sealed partial class IndexModel(
     ApiKeyStore store,
+    StoredKeyCheck storedKey,
+    LastKeyCheck lastCheck,
     AiRegistry registry,
     ISecretProtector secrets,
     TimeProvider time,
     ILogger<IndexModel> logger) : PageModel
 {
-    private static readonly TimeSpan _savedFor = TimeSpan.FromMinutes(5);
-
     public KeyPageState State { get; private set; }
 
-    public ApiKeyPageData Data { get; private set; } = new(null, null, null, 0, 0);
+    public ApiKeyPageData Data { get; private set; } = new(null, null, null, null, null, 0, 0);
 
     public IAiProvider Provider { get; private set; } = null!;
 
@@ -75,11 +85,34 @@ public sealed partial class IndexModel(
     /// <summary>The text under the key field after a failed save.</summary>
     public string? FieldError { get; private set; }
 
-    /// <summary>Just saved: the redirect after a successful save, not older than five minutes.</summary>
-    public bool JustSaved { get; private set; }
+    /// <summary>What the check that this request made said, or null when there is none to show.</summary>
+    public KeyCheck? Result { get; private set; }
 
-    /// <summary>True when the row is valid, so a failed save leaves a working key in use.</summary>
-    public bool KeyInUse => Data.Key is { Status: ApiKeyStatus.Valid };
+    private RememberedCheck? _remembered;
+
+    /// <summary>What holds for the stored key: this request's check, else a remembered one that no run has disproved.</summary>
+    public KeyCheck? Standing => Result
+        ?? (_remembered is { Outcome: not KeyCheck.Works } last && !(Data.LastPaidAt > last.At) ? last.Outcome : null);
+
+    /// <summary>When a digest stopped for lack of credit, unless a later check worked.</summary>
+    public DateTimeOffset? StoppedAt =>
+        _remembered is { Outcome: KeyCheck.Works } last && Data.DigestStoppedAt <= last.At ? null : Data.DigestStoppedAt;
+
+    public bool NeedsAttention => Standing is { } standing ? standing != KeyCheck.Works : StoppedAt is not null;
+
+    /// <summary>When the provider last accepted a test request: a remembered check, else the save, which passed one.</summary>
+    public DateTimeOffset AcceptedAt => _remembered is { Outcome: KeyCheck.Works } last ? last.At : Data.Key!.CheckedAt;
+
+    /// <summary>A digest used the key after the last known check, which says more than the check.</summary>
+    public bool ShowLastUsed =>
+        Data.LastUsed is { } used && !(_remembered is { Outcome: KeyCheck.Works } last && used <= last.At);
+
+    /// <summary>False when the stored key's model is no longer one a digest can use.</summary>
+    private bool ModelEnabled =>
+        Data.Key is { } row && registry.Find(row.Provider)?.Models.Any(m => m.Enabled && m.Id == row.Model) == true;
+
+    /// <summary>True when the stored key works for digests, so a failed save leaves it in use.</summary>
+    public bool KeyInUse => Data.Key is { Status: ApiKeyStatus.Valid } && ModelEnabled;
 
     public string When(DateTimeOffset at) => TimeText.When(at, Now, Data.TimeZone);
 
@@ -87,14 +120,13 @@ public sealed partial class IndexModel(
 
     public string ModelName(string id) => Provider.Models.FirstOrDefault(m => m.Id == id)?.DisplayName ?? id;
 
-    public async Task<IActionResult> OnGetAsync(string? replace, string? delete, string? saved, CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(string? replace, string? delete, CancellationToken ct)
     {
         if (!await LoadAsync(ct))
         {
             return BadRequest();
         }
 
-        JustSaved = saved == "1" && Data.Key is { } key && Now - key.CheckedAt <= _savedFor;
         State = Resolve(replace == "1", delete == "1", failedSave: false);
         return Page();
     }
@@ -131,20 +163,60 @@ public sealed partial class IndexModel(
             return FailedSave();
         }
 
-        var check = await Provider.CheckKeyAsync(trimmed, ct);
-        if (check != KeyCheck.Valid)
+        var check = await Provider.CheckKeyAsync(trimmed, modelId, ct);
+        if (check != KeyCheck.Works)
         {
             LogCheckFailed(logger, check);
-            FieldError = WithCurrentKeyNote(check == KeyCheck.Invalid
-                ? $"This key was refused by {Copy.Vendor}. Check you copied all of it."
-                : $"Couldn’t reach {Copy.Vendor} to check the key. Try again in a minute.");
+            switch (check)
+            {
+                case KeyCheck.Refused:
+                    FieldError = WithCurrentKeyNote(
+                        $"{Copy.Vendor} refused this key. Copy all of it and paste it again. If it has expired, create a new one.");
+                    break;
+                case KeyCheck.Unknown:
+                    FieldError = WithCurrentKeyNote(
+                        "Couldn’t check the key just now, so it is not saved. That says nothing about your key or your credit. " +
+                        "Paste it again in a minute. If this continues, create a new key for one workspace.");
+                    break;
+                default:
+                    Result = check;
+                    break;
+            }
+
             return FailedSave();
         }
 
         var stored = secrets.Protect(SecretNames.ApiKey, trimmed);
         await store.SaveAsync(Provider.Id, modelId, stored, trimmed[^4..], ct);
         LogSaved(logger, Provider.Id, modelId);
-        return LocalRedirect("/settings/api-key?saved=1");
+        return LocalRedirect("/settings/api-key");
+    }
+
+    public async Task<IActionResult> OnPostCheckAsync(CancellationToken ct)
+    {
+        if (!await LoadAsync(ct))
+        {
+            return BadRequest();
+        }
+
+        var check = await storedKey.RunAsync(ct);
+        if (check is { } outcome)
+        {
+            if (outcome != KeyCheck.Works)
+            {
+                LogCheckFailed(logger, outcome);
+            }
+
+            if (Data.Key is { } checkedKey)
+            {
+                lastCheck.Remember(checkedKey.CheckedAt, outcome);
+            }
+        }
+
+        await LoadAsync(ct);   // the row may be invalid now
+        Result = check == KeyCheck.Refused ? null : check;   // the row says refused from here on
+        State = Resolve(replace: false, delete: false, failedSave: false);
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(CancellationToken ct)
@@ -171,6 +243,7 @@ public sealed partial class IndexModel(
 
         Now = time.GetUtcNow();
         Data = await store.ReadAsync(ct);
+        _remembered = Data.Key is { } stored ? lastCheck.For(stored.CheckedAt) : null;
         SelectedModelId = Data.Key is { } row && Models.Any(m => m.Id == row.Model) ? row.Model : DefaultModelId;
         return true;
     }
@@ -183,6 +256,11 @@ public sealed partial class IndexModel(
 
     private KeyPageState Resolve(bool replace, bool delete, bool failedSave)
     {
+        if (failedSave && Result is not null)
+        {
+            return KeyPageState.NotSaved;
+        }
+
         if (Data.Key is not { } key)
         {
             return KeyPageState.NoKey;
@@ -198,7 +276,17 @@ public sealed partial class IndexModel(
             return KeyPageState.Stopped;
         }
 
-        return replace || failedSave ? KeyPageState.Replace : KeyPageState.Working;
+        if (!ModelEnabled)
+        {
+            return KeyPageState.ModelUnavailable;
+        }
+
+        if (replace || failedSave)
+        {
+            return KeyPageState.Replace;
+        }
+
+        return NeedsAttention ? KeyPageState.Attention : KeyPageState.Working;
     }
 
     private string WithCurrentKeyNote(string text) => KeyInUse ? text + " Your current key is still in use." : text;

@@ -98,11 +98,16 @@ internal sealed partial class ApiKeyWebHarness : IAsyncDisposable
         return await client.PostAsync($"{Page}?handler=Save", new FormUrlEncodedContent(form), TestContext.Current.CancellationToken);
     }
 
-    public static async Task<HttpResponseMessage> PostDeleteAsync(HttpClient client)
+    public static Task<HttpResponseMessage> PostDeleteAsync(HttpClient client) => PostAsync(client, "Delete");
+
+    /// <summary>"Check again": a post with the token and nothing else.</summary>
+    public static Task<HttpResponseMessage> PostCheckAsync(HttpClient client) => PostAsync(client, "Check");
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string handler)
     {
         var token = await TokenAsync(client);
         return await client.PostAsync(
-            $"{Page}?handler=Delete",
+            $"{Page}?handler={handler}",
             new FormUrlEncodedContent([new("__RequestVerificationToken", token)]),
             TestContext.Current.CancellationToken);
     }
@@ -167,7 +172,7 @@ internal static class ApiKeyRows
     }
 
     public static async Task SeedDigestAsync(
-        TestDb db, DigestStatus status, DateTimeOffset startedAt, DateTimeOffset? finishedAt, decimal cost = 0)
+        TestDb db, DigestStatus status, DateTimeOffset startedAt, DateTimeOffset? finishedAt, decimal cost = 0, string? error = null)
     {
         await using var context = db.NewContext();
         context.Digests.Add(new DigestRow
@@ -179,6 +184,7 @@ internal static class ApiKeyRows
             StartedAt = startedAt,
             FinishedAt = finishedAt,
             CostUsd = cost,
+            ErrorKind = error,
         });
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }

@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
-using Anthropic.Models.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,7 +21,7 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
 
     private const string _endpoint = "https://api.anthropic.com";
     private const string _catalogResource = "Tokama.Shared.Ai.Providers.Anthropic.models.json";
-    private static readonly TimeSpan _keyCheckTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _defaultKeyCheckTimeout = TimeSpan.FromSeconds(15);
 
     private static readonly string[] _efforts = ["low", "medium", "high", "xhigh", "max"];
 
@@ -34,20 +33,23 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
 
     private readonly IHttpClientFactory _http;
     private readonly IOptionsMonitor<AiProviderOptions> _options;
+    internal TimeSpan KeyCheckTimeout { get; }
+
     private readonly TimeProvider _time;
     private readonly ILogger<AnthropicProvider> _logger;
     private readonly Dictionary<string, Effort> _requestSettings = new(StringComparer.Ordinal);
 
     public AnthropicProvider(
         IHttpClientFactory http, IOptionsMonitor<AiProviderOptions> options, TimeProvider time, ILogger<AnthropicProvider> logger)
-        : this(http, options, time, logger, AiModelCatalog.Load(typeof(AnthropicProvider).Assembly, _catalogResource))
+        : this(http, options, time, logger, AiModelCatalog.Load(typeof(AnthropicProvider).Assembly, _catalogResource), _defaultKeyCheckTimeout)
     {
     }
 
     internal AnthropicProvider(
         IHttpClientFactory http, IOptionsMonitor<AiProviderOptions> options, TimeProvider time, ILogger<AnthropicProvider> logger,
-        AiModelCatalog.CatalogLoad catalog)
+        AiModelCatalog.CatalogLoad catalog, TimeSpan keyCheckTimeout)
     {
+        KeyCheckTimeout = keyCheckTimeout;
         _http = http;
         _options = options;
         _time = time;
@@ -133,20 +135,37 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
         }
     }
 
-    public async Task<KeyCheck> CheckKeyAsync(string apiKey, CancellationToken ct)
+    public async Task<KeyCheck> CheckKeyAsync(string apiKey, string modelId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            return KeyCheck.Invalid;
+            return KeyCheck.Refused;
         }
+
+        if (!_requestSettings.TryGetValue(modelId, out var effort))
+        {
+            throw new ArgumentException($"Unknown model '{modelId}'.", nameof(modelId));
+        }
+
+        // A digest's settings, with one token of output: it costs next to nothing.
+        var parameters = new MessageCreateParams
+        {
+            Model = modelId,
+            MaxTokens = 1,
+            Messages = [new UserMessageParam { Content = "Hi" }],
+            OutputConfig = new OutputConfig { Effort = effort },
+            Thinking = new ThinkingConfigAdaptive(),
+        };
 
         var capture = new RetryAfterCapture(_time);
         KeyCheck outcome;
         try
         {
-            using var client = CreateClient(apiKey, capture, _keyCheckTimeout);
-            await client.Models.List(new ModelListParams { Limit = 1 }, ct).ConfigureAwait(false);
-            outcome = KeyCheck.Valid;
+            using var client = CreateClient(apiKey, capture, KeyCheckTimeout);
+
+            // The raw response: any 200 means the key works, whatever the body holds.
+            using var response = await client.Messages.WithRawResponse.Create(parameters, ct).ConfigureAwait(false);
+            outcome = KeyCheck.Works;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -155,15 +174,19 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
         catch (AnthropicApiException e)
         {
             var status = (int)e.StatusCode;
-            var code = e is AnthropicServiceException s ? SafeCodeOrNull(s.ErrorCode) : null;
-            outcome = status is 401 or 403 || (status == 400 && code is "organization_on_hold" or "claude_code_key_creator_not_member")
-                ? KeyCheck.Invalid
-                : KeyCheck.Unreachable;
+            var (type, apiMessage, code) = Details(e);
+            outcome = status switch
+            {
+                401 => KeyCheck.Refused,
+                400 when code is "claude_code_key_creator_not_member" => KeyCheck.Refused,
+                403 => KeyCheck.ModelNotAllowed,
+                _ => PaymentProblem(status, type, apiMessage, code) ?? KeyCheck.Unknown,
+            };
             LogKeyCheckFailed(status, code ?? "none", SafeId(e.RequestID));
         }
         catch (Exception e)
         {
-            outcome = KeyCheck.Unreachable;
+            outcome = KeyCheck.Unknown;
             LogKeyCheckUnreachable(e.GetType().Name);
         }
 
@@ -245,14 +268,7 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
         {
             case AnthropicApiException api:
                 var status = (int)api.StatusCode;
-                string? type = null, apiMessage = null, code = null;
-                if (api is AnthropicServiceException service)
-                {
-                    type = service.Type?.Raw();
-                    apiMessage = service.ApiMessage;
-                    code = SafeCodeOrNull(service.ErrorCode);
-                }
-
+                var (type, apiMessage, code) = Details(api);
                 LogCallFailed(modelId, status, code ?? "none", SafeId(api.RequestID));
                 return MapStatus(status, type, apiMessage, code, capture.RetryAfter);
             case AnthropicInvalidDataException:
@@ -270,6 +286,42 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
         }
     }
 
+    /// <summary>What the response says about the failure. The message is only for matching: never log or keep it.</summary>
+    private static (string? Type, string? Message, string? Code) Details(AnthropicApiException e) =>
+        e is AnthropicServiceException service
+            ? (service.Type?.Raw(), service.ApiMessage, SafeCodeOrNull(service.ErrorCode))
+            : (null, null, null);
+
+    /// <summary>Why the account can't pay for the request, or null when the answer does not say so.</summary>
+    private static KeyCheck? PaymentProblem(int status, string? type, string? message, string? code)
+    {
+        if (status == 402)
+        {
+            return KeyCheck.BillingProblem;
+        }
+
+        if (status == 429 && code is "enforced_spend_limit_reached" or "contract_spend_limit_reached")
+        {
+            return KeyCheck.LimitReached;
+        }
+
+        if (status == 400 && type == "invalid_request_error" && message is not null)
+        {
+            if (message.StartsWith("Your credit balance is too low", StringComparison.OrdinalIgnoreCase))
+            {
+                return KeyCheck.NoCredit;
+            }
+
+            if (message.StartsWith("You have reached your specified API usage limits", StringComparison.OrdinalIgnoreCase)
+                || message.StartsWith("You have reached your specified workspace API usage limits", StringComparison.OrdinalIgnoreCase))
+            {
+                return KeyCheck.LimitReached;
+            }
+        }
+
+        return null;
+    }
+
     private static AiException MapStatus(int status, string? type, string? message, string? code, TimeSpan? retryAfter)
     {
         // First match wins: the order of the checks decides which error it is.
@@ -278,7 +330,7 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
             return new AiInvalidKeyException(ProviderId);
         }
 
-        if (status == 402)
+        if (PaymentProblem(status, type, message, code) is not null)
         {
             return new AiQuotaExhaustedException(ProviderId);
         }
@@ -290,9 +342,7 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
 
         if (status == 429)
         {
-            return code is "enforced_spend_limit_reached" or "contract_spend_limit_reached"
-                ? new AiQuotaExhaustedException(ProviderId)
-                : new AiRateLimitedException(ProviderId, retryAfter);
+            return new AiRateLimitedException(ProviderId, retryAfter);
         }
 
         if (status == 529 || type == "overloaded_error")
@@ -300,22 +350,13 @@ public sealed partial class AnthropicProvider : IAiProvider, IAiProviderSetup
             return new AiOverloadedException(ProviderId);
         }
 
-        if (status == 400 && type == "invalid_request_error" && message is not null)
+        // No error code exists for this (API errors + SDK 13.23.0, checked 2026-12-21). The phrase is the one the
+        // docs quote: https://platform.claude.com/docs/en/build-with-claude/context-windows#context-window-overflow-behavior
+        // If it is reworded, this falls through to AiProviderErrorException(400). The prompt budget prevents the case, so this is a backstop.
+        if (status == 400 && type == "invalid_request_error" && message is not null
+            && message.Contains("prompt is too long", StringComparison.OrdinalIgnoreCase))
         {
-            if (message.StartsWith("You have reached your specified API usage limits", StringComparison.OrdinalIgnoreCase)
-                || message.StartsWith("You have reached your specified workspace API usage limits", StringComparison.OrdinalIgnoreCase)
-                || message.StartsWith("Your credit balance is too low", StringComparison.OrdinalIgnoreCase))
-            {
-                return new AiQuotaExhaustedException(ProviderId);
-            }
-
-            // No error code exists for this (API errors + SDK 13.23.0, checked 2026-12-21). The phrase is the one the
-            // docs quote: https://platform.claude.com/docs/en/build-with-claude/context-windows#context-window-overflow-behavior
-            // If it is reworded, this falls through to AiProviderErrorException(400). The prompt budget prevents the case, so this is a backstop.
-            if (message.Contains("prompt is too long", StringComparison.OrdinalIgnoreCase))
-            {
-                return new AiContextTooLongException(ProviderId);
-            }
+            return new AiContextTooLongException(ProviderId);
         }
 
         return new AiProviderErrorException(ProviderId, status);

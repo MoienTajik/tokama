@@ -75,7 +75,7 @@ internal static class DigestPageReviewData
             db.ApiKeys.Add(new ApiKey
             {
                 Provider = "anthropic",
-                Model = "a-model",
+                Model = "claude-sonnet-5-6",
                 Ciphertext = [1],
                 Last4 = "4f2a",
                 Status = refused ? ApiKeyStatus.Invalid : ApiKeyStatus.Valid,

@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Tokama.Shared.Ai;
@@ -19,7 +21,12 @@ public sealed class AnthropicProviderTests : AiProviderConformanceTests<Anthropi
         "error-org-spend-limit", "error-credit-balance", "error-contract-spend-limit", "error-ramp-limit",
     ];
 
-    protected override IEnumerable<string> ExtraKeyCheckLeakFixtures => ["keycheck-org-on-hold"];
+    protected override IEnumerable<string> ExtraKeyCheckLeakFixtures =>
+    [
+        "keycheck-org-on-hold", "keycheck-creator-not-member", "error-permission-denied", "error-credit-balance",
+        "error-org-spend-limit", "error-workspace-spend-limit", "error-quota-exhausted", "error-contract-spend-limit",
+        "error-billing", "error-ramp-limit", "error-rate-limited", "error-overloaded", "error-bad-request",
+    ];
 
     protected override AiRequest SampleRequest() => Sample();
 
@@ -38,7 +45,7 @@ public sealed class AnthropicProviderTests : AiProviderConformanceTests<Anthropi
 
         await h.Provider.CompleteAsync(SampleRequest(), Key, TestContext.Current.CancellationToken);
         await h.Provider.CompleteAsync(Sample(cacheable: false), Key, TestContext.Current.CancellationToken);
-        await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken);
+        await h.Provider.CheckKeyAsync(Key, "claude-sonnet-5-6", TestContext.Current.CancellationToken);
 
         var cached = h.Handler.Requests[0];
         using var body = ParseBody(cached);
@@ -59,6 +66,21 @@ public sealed class AnthropicProviderTests : AiProviderConformanceTests<Anthropi
 
         using var uncached = ParseBody(h.Handler.Requests[1]);
         Assert.False(uncached.RootElement.GetProperty("system")[0].TryGetProperty("cache_control", out _));
+
+        var check = h.Handler.Requests[2];
+        Assert.Equal(HttpMethod.Post, check.Method);
+        Assert.Equal("https://api.anthropic.com/v1/messages", check.Uri.AbsoluteUri);
+        using var checkBody = ParseBody(check);
+        Assert.Equal(
+            ["max_tokens", "messages", "model", "output_config", "thinking"],
+            checkBody.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(1, checkBody.RootElement.GetProperty("max_tokens").GetInt32());
+        Assert.Equal("claude-sonnet-5-6", checkBody.RootElement.GetProperty("model").GetString());
+        Assert.Equal("""{"effort":"medium"}""", checkBody.RootElement.GetProperty("output_config").GetRawText());
+        Assert.Equal("""{"type":"adaptive"}""", checkBody.RootElement.GetProperty("thinking").GetRawText());
+        var asked = Assert.Single(checkBody.RootElement.GetProperty("messages").EnumerateArray());
+        Assert.Equal("user", asked.GetProperty("role").GetString());
+        Assert.Equal("Hi", asked.GetProperty("content").GetString());
 
         Assert.Equal(3, h.Handler.Requests.Count);
         Assert.All(h.Handler.Requests, r =>
@@ -130,13 +152,75 @@ public sealed class AnthropicProviderTests : AiProviderConformanceTests<Anthropi
         Assert.Equal(400, ex.Status);
     }
 
-    [Fact]
-    public async Task CheckKey_treats_an_organization_on_hold_as_invalid_but_any_other_400_as_unreachable()
+    [Theory]
+    [InlineData("keycheck-ok", KeyCheck.Works)]
+    [InlineData("keycheck-invalid-key", KeyCheck.Refused)]
+    [InlineData("keycheck-org-on-hold", KeyCheck.Unknown)]
+    [InlineData("keycheck-creator-not-member", KeyCheck.Refused)]
+    [InlineData("error-permission-denied", KeyCheck.ModelNotAllowed)]
+    [InlineData("error-credit-balance", KeyCheck.NoCredit)]
+    [InlineData("error-org-spend-limit", KeyCheck.LimitReached)]
+    [InlineData("error-workspace-spend-limit", KeyCheck.LimitReached)]
+    [InlineData("error-quota-exhausted", KeyCheck.LimitReached)]
+    [InlineData("error-contract-spend-limit", KeyCheck.LimitReached)]
+    [InlineData("error-billing", KeyCheck.BillingProblem)]
+    [InlineData("error-rate-limited", KeyCheck.Unknown)]
+    [InlineData("error-ramp-limit", KeyCheck.Unknown)]
+    [InlineData("error-overloaded", KeyCheck.Unknown)]
+    [InlineData("error-server", KeyCheck.Unknown)]
+    [InlineData("error-bad-request", KeyCheck.Unknown)]
+    [InlineData("error-context-too-long", KeyCheck.Unknown)]
+    public async Task CheckKey_maps_every_answer_with_one_request(string fixture, KeyCheck expected)
     {
-        using var h = Harness(StubStep.Respond("keycheck-org-on-hold"), StubStep.Respond("error-bad-request"));
+        using var h = Harness(StubStep.Respond(fixture));
 
-        Assert.Equal(KeyCheck.Invalid, await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken));
-        Assert.Equal(KeyCheck.Unreachable, await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, await h.Provider.CheckKeyAsync(Key, "claude-sonnet-5-6", TestContext.Current.CancellationToken));
+        Assert.Single(h.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task CheckKey_takes_any_200_as_working_whatever_the_body_holds()
+    {
+        var odd = new RecordedFixture(200, new Dictionary<string, string>(), "not json", null);
+        using var h = Harness(StubStep.Respond("unused") with { Inline = odd });
+
+        Assert.Equal(KeyCheck.Works, await h.Provider.CheckKeyAsync(Key, "claude-sonnet-5-6", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CheckKey_that_gets_no_answer_in_its_timeout_is_unknown()
+    {
+        var handler = new RecordedHttpHandler(FixtureDirectory, [StubStep.HangUntilCancelled()]);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton(TimeProvider.System);
+        services.AddAiProvider<AnthropicProvider>();
+        services.ConfigureAll<HttpClientFactoryOptions>(o => o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
+        using var sp = services.BuildServiceProvider();
+        var provider = new AnthropicProvider(
+            sp.GetRequiredService<IHttpClientFactory>(), new TestOptionsMonitor(), TimeProvider.System,
+            NullLogger<AnthropicProvider>.Instance,
+            AiModelCatalog.Load(typeof(AnthropicProvider).Assembly, "Tokama.Shared.Ai.Providers.Anthropic.models.json"),
+            TimeSpan.FromMilliseconds(200));
+        var started = TimeProvider.System.GetTimestamp();
+
+        Assert.Equal(KeyCheck.Unknown, await provider.CheckKeyAsync(Key, "claude-sonnet-5-6", TestContext.Current.CancellationToken));
+        Assert.InRange(TimeProvider.System.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public void The_key_check_waits_15_seconds_in_the_app()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton(TimeProvider.System);
+        services.AddAiProvider<AnthropicProvider>();
+        using var sp = services.BuildServiceProvider();
+
+        Assert.Equal(TimeSpan.FromSeconds(15), sp.GetRequiredService<AnthropicProvider>().KeyCheckTimeout);
     }
 
     [Fact]
@@ -165,7 +249,7 @@ public sealed class AnthropicProviderTests : AiProviderConformanceTests<Anthropi
         var catalog = AiModelCatalog.Load(stream, "inline");
 
         var ex = Assert.Throws<InvalidOperationException>(() => new AnthropicProvider(
-            null!, new TestOptionsMonitor(), TimeProvider.System, NullLogger<AnthropicProvider>.Instance, catalog));
+            null!, new TestOptionsMonitor(), TimeProvider.System, NullLogger<AnthropicProvider>.Instance, catalog, TimeSpan.FromSeconds(1)));
 
         Assert.Contains("effort", ex.Message, StringComparison.Ordinal);
     }
@@ -223,7 +307,7 @@ public sealed class AnthropicEnvironmentTests
             using var h = AiHarness.Create<AnthropicProvider>(directory, [StubStep.Respond("complete-ok"), StubStep.Respond("keycheck-ok")]);
 
             await h.Provider.CompleteAsync(AnthropicProviderTests.Sample(), "sk-ant-test-USER", TestContext.Current.CancellationToken);
-            await h.Provider.CheckKeyAsync("sk-ant-test-USER", TestContext.Current.CancellationToken);
+            await h.Provider.CheckKeyAsync("sk-ant-test-USER", "claude-sonnet-5-6", TestContext.Current.CancellationToken);
 
             Assert.All(h.Handler.Requests, r =>
             {

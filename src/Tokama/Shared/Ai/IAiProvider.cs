@@ -11,7 +11,11 @@ public interface IAiProvider
 
     IReadOnlyList<AiModel> Models { get; }          // tested models only, disabled ones included with their flag
 
-    Task<KeyCheck> CheckKeyAsync(string apiKey, CancellationToken ct);
+    /// <summary>
+    /// Asks the model for the smallest answer there is, because only a real request shows whether the account can pay.
+    /// Sends at most one request and never retries. A failure is an outcome, not an exception.
+    /// </summary>
+    Task<KeyCheck> CheckKeyAsync(string apiKey, string modelId, CancellationToken ct);
 
     /// <summary>
     /// Returns the model's raw text. Parsing it is the caller's job. Sends at most one request and never retries.

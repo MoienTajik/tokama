@@ -139,7 +139,7 @@ public abstract class AiProviderConformanceTests<TProvider>
 
         foreach (var _ in steps)
         {
-            await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken);
+            await h.Provider.CheckKeyAsync(Key, SampleRequest().ModelId, TestContext.Current.CancellationToken);
         }
 
         Assert.NotEmpty(h.Logs.Lines);
@@ -172,7 +172,7 @@ public abstract class AiProviderConformanceTests<TProvider>
         using var h = Harness(StubStep.Respond("complete-ok"), StubStep.Respond("keycheck-ok"));
 
         await h.Provider.CompleteAsync(SampleRequest(), Key, TestContext.Current.CancellationToken);
-        await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken);
+        await h.Provider.CheckKeyAsync(Key, SampleRequest().ModelId, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, h.Handler.Requests.Count);
         Assert.All(h.Handler.Requests, r =>
@@ -188,7 +188,7 @@ public abstract class AiProviderConformanceTests<TProvider>
         using var h = Harness(StubStep.Respond("complete-ok"), StubStep.Respond("keycheck-ok"));
 
         await h.Provider.CompleteAsync(SampleRequest(), Key, TestContext.Current.CancellationToken);
-        await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken);
+        await h.Provider.CheckKeyAsync(Key, SampleRequest().ModelId, TestContext.Current.CancellationToken);
 
         Assert.All(h.Handler.Requests, r =>
         {
@@ -244,30 +244,30 @@ public abstract class AiProviderConformanceTests<TProvider>
     }
 
     [Theory]
-    [InlineData("keycheck-ok", KeyCheck.Valid)]
-    [InlineData("keycheck-invalid-key", KeyCheck.Invalid)]
-    [InlineData("error-server", KeyCheck.Unreachable)]
+    [InlineData("keycheck-ok", KeyCheck.Works)]
+    [InlineData("keycheck-invalid-key", KeyCheck.Refused)]
+    [InlineData("error-server", KeyCheck.Unknown)]
     public async Task CheckKey_maps_the_answer(string fixture, KeyCheck expected)
     {
         using var h = Harness(StubStep.Respond(fixture));
 
-        Assert.Equal(expected, await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, await h.Provider.CheckKeyAsync(Key, SampleRequest().ModelId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task CheckKey_maps_a_network_failure_to_unreachable()
+    public async Task CheckKey_maps_a_network_failure_to_unknown()
     {
         using var h = Harness(StubStep.NetworkFailure());
 
-        Assert.Equal(KeyCheck.Unreachable, await h.Provider.CheckKeyAsync(Key, TestContext.Current.CancellationToken));
+        Assert.Equal(KeyCheck.Unknown, await h.Provider.CheckKeyAsync(Key, SampleRequest().ModelId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task CheckKey_of_a_blank_key_is_invalid_without_a_request()
+    public async Task CheckKey_of_a_blank_key_is_refused_without_a_request()
     {
         using var h = Harness(StubStep.Respond("keycheck-ok"));
 
-        Assert.Equal(KeyCheck.Invalid, await h.Provider.CheckKeyAsync("  ", TestContext.Current.CancellationToken));
+        Assert.Equal(KeyCheck.Refused, await h.Provider.CheckKeyAsync("  ", SampleRequest().ModelId, TestContext.Current.CancellationToken));
         Assert.Empty(h.Handler.Requests);
     }
 

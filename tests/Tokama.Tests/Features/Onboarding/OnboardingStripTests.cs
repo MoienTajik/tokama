@@ -101,7 +101,7 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
     [InlineData(true, true, null, _key, "Last step. Paste your key and you’re set.", "Later", "/today", 2)]
     [InlineData(true, true, "refused", _key, "Last step. Paste your key and you’re set.", "Later", "/today", 2)]
     [InlineData(true, false, "saved", "/interests", "Make the list yours, then save it.", "Later", "/today", 2)]
-    [InlineData(false, false, "saved", _key, "Your key works. Now the steps you skipped.", "Continue", "/feeds", 1)]
+    [InlineData(false, false, "saved", _key, "Your key is saved. Now the steps you skipped.", "Continue", "/feeds", 1)]
     [InlineData(true, true, "saved", _key, "Your first digest comes tomorrow at 07:00. It will be on Today.", "Go to Today", "/today", 3)]
     [InlineData(true, true, "saved", "/feeds", "Your first digest comes tomorrow at 07:00. It will be on Today.", "Go to Today", "/today", 3)]
     public async Task The_strip_says_where_the_reader_is_and_what_comes_next(
@@ -194,6 +194,19 @@ public sealed class OnboardingStripTests(TestDb db) : IClassFixture<TestDb>
         await KeyAsync(reader, valid: false);
 
         Assert.Equal(0, (await reader.GetAsync("/feeds")).Count(_strip));
+    }
+
+    // "Your first digest comes" is not true above a page that says why the first one stopped.
+    [Fact]
+    public async Task The_strip_goes_once_a_digest_has_failed()
+    {
+        var reader = await DigestPageSeed.CreateAsync(db);
+        await reader.FeedAsync();
+        await InterestsAsync(reader);
+        await KeyAsync(reader, valid: true);
+        await reader.DigestAsync(DigestStatus.Failed, "ai_quota_exhausted");
+
+        Assert.Equal(0, (await reader.GetAsync(_key)).Count(_strip));
     }
 
     private static Task InterestsAsync(DigestPageSeed reader) => reader.SqlAsync(
