@@ -1,0 +1,58 @@
+@using Tokama.Features.Interests.PickQuiz
+@model CheckModel
+@{
+    var state = Model.State;
+    var firstOpen = state.Articles.FirstOrDefault(a => a.Answer is null)?.Position;
+}
+@* The same things for every article: nothing here may differ between a picked and a left-out one. *@
+<div class="page">
+  <div class="page__head">
+    <h1>Check my picks</h1>
+    <p class="page__lead">These 20 articles were in your recent digests. Tokama picked some and left the others out, and you won’t see which. Say which ones you’d read.</p>
+    <p class="page__note">This checks Tokama, not you: there is no wrong answer. Seen one before? Answer as if it were new. The AI never sees your answers.</p>
+  </div>
+  <div class="interests-check__quiz u-action-bar">
+    <ul class="rows">
+      @foreach (var article in state.Articles)
+      {
+        <li class="row row--stack interests-check__item" id="a@(article.Position)">
+          <div class="row__main">
+            @if (WebLink.Href(article.Url) is { } href)
+            {
+              <a class="row__title" id="t@(article.Position)" href="@href" target="_blank" rel="noopener noreferrer" dir="auto">@article.Title</a>
+            }
+            else
+            {
+              <span class="row__title" id="t@(article.Position)" dir="auto">@article.Title</span>
+            }
+            <p class="row__meta"><span class="interests-check__source"><tk-favicon name="@article.Source" /><bdi>@article.Source</bdi></span><span>@Model.Words.Published(article.PublishedAt)</span></p>
+            <p class="interests-check__excerpt" dir="auto">@article.Excerpt</p>
+          </div>
+          <form class="row__end interests-check__answers" method="post" action="/interests/check?handler=Answer" asp-antiforgery="true" role="group" aria-labelledby="t@(article.Position)" data-answer>
+            <input type="hidden" name="quiz" value="@article.QuizId">
+            <input type="hidden" name="position" value="@article.Position">
+            <button class="button interests-check__answer" type="submit" name="answer" value="yes" aria-pressed="@(article.Answer == true ? "true" : "false")"><tk-icon name="check" class="button__icon interests-check__tick" />Yes, I’d read it</button>
+            <button class="button interests-check__answer" type="submit" name="answer" value="no" aria-pressed="@(article.Answer == false ? "true" : "false")"><tk-icon name="check" class="button__icon interests-check__tick" />No</button>
+          </form>
+        </li>
+      }
+    </ul>
+    <div class="interests-check__bar">
+      @* Asked for too early: the reader hears why, and has a way to the article to answer first. No address with a
+         fragment leads here, because the browser would then not give the message the focus. *@
+      <p class="interests-check__progress" role="status" tabindex="@(Model.Asked ? "-1" : null)" autofocus="@Model.Asked">
+        <span class="interests-check__count">@state.Answered of @state.Articles.Count answered</span>
+        @if (Model.Asked && firstOpen is not null)
+        {
+          <span>Answer @(state.Answered == 0 ? $"all {state.Open}" : state.Open == 1 ? "the last one" : $"the other {state.Open}") first. <a href="#a@(firstOpen)">Go to the next one</a></span>
+        }
+        else
+        {
+          <span class="u-muted">Each answer is saved as you give it.</span>
+        }
+      </p>
+      <a class="button button--primary button--block-phone" href="/interests/check?result=true">See how Tokama did</a>
+    </div>
+  </div>
+</div>
+<script src="/_content/Tokama/features/interests/pick-check.js" defer></script>

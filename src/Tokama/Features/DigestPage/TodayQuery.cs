@@ -3,6 +3,7 @@ using Tokama.Shared.Ai;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 using Tokama.Shared.Text;
+using Tokama.Shared.Web;
 using Tokama.Shared.Web.Components.Favicon;
 
 namespace Tokama.Features.DigestPage;

@@ -54,3 +54,14 @@ contributors keep their rights and a later license change would need their agree
 
 When something arrives is set on one page, with one time zone for both. Rejected: a page each, because two pages for the
 same question confused.
+
+## "Check my picks" keeps its answers to itself
+
+A quiz on the Interests page asks about 20 articles of the last 30 days' digests, picked and left out, without saying
+which is which, and compares the answers with what the digests did. No AI call and no outside service.
+
+The answers stay with the quiz: they are not ratings, they don't mark a miss and the model never sees them. They check
+the picks; if they also steered them, the next check would measure itself. Only the newest quiz is kept, with its own
+copy of each article, so pruning can't empty it.
+
+Rejected: taking "picked" from the model's score, which is not what the reader was shown.

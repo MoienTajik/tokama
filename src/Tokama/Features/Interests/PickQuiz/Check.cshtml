@@ -1,0 +1,35 @@
+@page "/interests/check"
+@using Tokama.Features.Interests.PickQuiz
+@model CheckModel
+@{
+    ViewData["Title"] = "Check my picks";
+    var state = Model.State;
+}
+@if (state.Quiz is null)
+{
+  if (state.Next!.Possible)
+  {
+    <div class="page">
+      <h1>Check my picks</h1>
+      <partial name="/Features/Interests/PickQuiz/_Offer.cshtml" model="state" />
+    </div>
+  }
+  else
+  {
+    var choice = state.Next;
+    <div class="empty-state">
+      <h1 class="empty-state__title">Not enough @(choice.FewPicks ? "picks" : "articles") to check yet</h1>
+      <p class="empty-state__reason">@choice.WhyNot @Model.Words.NextDigest</p>
+      <div class="empty-state__actions"><a class="button" href="/interests">Back to interests</a></div>
+    </div>
+  }
+}
+else if (Model.Asked && state.Finished)
+{
+  ViewData[ShellFlags.Moment] = true;
+  <partial name="/Features/Interests/PickQuiz/_Result.cshtml" model="Model" />
+}
+else
+{
+  <partial name="/Features/Interests/PickQuiz/_Quiz.cshtml" model="Model" />
+}

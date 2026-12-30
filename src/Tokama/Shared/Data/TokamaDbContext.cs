@@ -31,6 +31,10 @@ public sealed class TokamaDbContext(DbContextOptions<TokamaDbContext> options)
 
     public DbSet<Schedule> Schedules => Set<Schedule>();
 
+    public DbSet<Quiz> Quizzes => Set<Quiz>();
+
+    public DbSet<QuizArticle> QuizArticles => Set<QuizArticle>();
+
     public DbSet<Digest> Digests => Set<Digest>();
 
     public DbSet<Pick> Picks => Set<Pick>();

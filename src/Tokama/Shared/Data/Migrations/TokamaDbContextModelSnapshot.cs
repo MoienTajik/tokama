@@ -1342,6 +1342,82 @@ namespace Tokama.Shared.Data.Migrations
                     b.ToTable("pick_states", (string)null);
                 });
 
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.Quiz", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pick_quizzes");
+
+                    b.ToTable("pick_quizzes", (string)null);
+                });
+
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.QuizArticle", b =>
+                {
+                    b.Property<long>("QuizId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("quiz_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("position");
+
+                    b.Property<bool?>("Answer")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("answer");
+
+                    b.Property<long>("DigestStartedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("digest_started_at");
+
+                    b.Property<string>("Excerpt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("excerpt");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("item_id");
+
+                    b.Property<bool>("Picked")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("picked");
+
+                    b.Property<long>("PublishedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Topic")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("topic");
+
+                    b.Property<string>("Url")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("url");
+
+                    b.HasKey("QuizId", "Position")
+                        .HasName("pk_pick_quiz_articles");
+
+                    b.ToTable("pick_quiz_articles", (string)null);
+                });
+
             modelBuilder.Entity("Tokama.Shared.Data.Entities.Release", b =>
                 {
                     b.Property<string>("Version")
@@ -1832,6 +1908,16 @@ namespace Tokama.Shared.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_pick_states_picks_pick_id");
+                });
+
+            modelBuilder.Entity("Tokama.Shared.Data.Entities.QuizArticle", b =>
+                {
+                    b.HasOne("Tokama.Shared.Data.Entities.Quiz", null)
+                        .WithMany()
+                        .HasForeignKey("QuizId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pick_quiz_articles_quizzes_quiz_id");
                 });
 
             modelBuilder.Entity("Tokama.Shared.Data.Entities.SaveDigestNote", b =>

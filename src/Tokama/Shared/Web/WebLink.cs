@@ -1,4 +1,4 @@
-namespace Tokama.Features.DigestPage;
+namespace Tokama.Shared.Web;
 
 /// <summary>Every link to a feed's address goes through here: those addresses are untrusted.</summary>
 internal static class WebLink

@@ -179,7 +179,7 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
     public async Task<List<SentItem>> ItemsAsync(WindowSelection selection, CancellationToken ct)
     {
         var ids = selection.Items.Select(i => i.Id).ToList();
-        var prefix = 2 * selection.ExcerptChars;
+        var prefix = Excerpt.Prefix(selection.ExcerptChars);
         var rows = await (
             from item in db.Items
             join feed in db.Feeds on item.FeedId equals feed.Id
@@ -209,7 +209,7 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
                 HtmlText.CleanText(row.Title, _titleChars),
                 HtmlText.CleanText(row.Source, _titleChars),
                 row.PublishedAt,
-                HtmlText.CleanText(row.Prefix, selection.ExcerptChars),
+                Excerpt.Of(row.Prefix, selection.ExcerptChars),
                 author.Length == 0 ? null : author)));
         }
 
