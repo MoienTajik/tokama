@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Tokama.Features.Digests.Ranking;
+using Tokama.Features.Digests.Validation;
 using Tokama.Features.Digests.Window;
 using Tokama.Shared.Ai;
 using Tokama.Shared.Data;
@@ -27,7 +28,10 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
     private const int _recentPicks = 60;
     private const int _dislikedDays = 30;
     private const int _dislikedPicks = 30;
-    private const int _dislikedTitleChars = 150;
+    private const int _feedbackTitleChars = 150;
+    private const int _feedbackTextChars = 200;
+    private const int _likedDays = 30;
+    private const int _likedTitles = 30;
     private const int _titleChars = 300;
     private const int _authorChars = 100;
 
@@ -255,17 +259,60 @@ internal sealed class DigestStore(TokamaDbContext db, TimeProvider time, ILogger
                 && (state.Reason == RatingReason.OffTopic || state.Reason == RatingReason.Shallow)
                 && state.RatedAt >= since
             orderby state.RatedAt descending, pick.Id descending
-            select new { pick.Title, state.Reason })
+            select new { pick.Title, state.Reason, pick.Summary })
             .Take(_dislikedPicks)
             .ToListAsync(ct);
 
         return
         [
             .. rows.Select(r => new NotInterestedPick(
-                HtmlText.CleanText(r.Title, _dislikedTitleChars),
-                r.Reason == RatingReason.OffTopic ? "off-topic" : "shallow")),
+                HtmlText.CleanText(r.Title, _feedbackTitleChars),
+                r.Reason == RatingReason.OffTopic ? "off-topic" : "shallow",
+                Short(r.Summary))),
         ];
     }
+
+    /// <summary>
+    /// What the reader lately marked "Worth it" (a pick) or "Should have picked" (an item), newest first. A title that a
+    /// "Not interested" rating of those days holds is left out. Only what holds now is read: an undo clears the rating or
+    /// deletes the row.
+    /// </summary>
+    public async Task<List<LikedArticle>> LikedAsync(Digest current, CancellationToken ct)
+    {
+        var since = current.StartedAt.AddDays(-_likedDays);
+        var rated = await (
+            from state in db.PickStates
+            join pick in db.Picks on state.PickId equals pick.Id
+            where state.Rating != null && state.RatedAt >= since
+            select new { pick.Title, pick.Rule, pick.Summary, state.Rating, At = state.RatedAt!.Value })
+            .ToListAsync(ct);
+        var missed = await (
+            from miss in db.MissedPicks
+            join item in db.Items on miss.ItemId equals item.Id
+            where miss.CreatedAt >= since
+            select new { item.Title, Prefix = item.Text.Substring(0, 2 * _feedbackTextChars), At = miss.CreatedAt })
+            .ToListAsync(ct);
+
+        // Titles are compared as they are sent, so that none can stand in both blocks.
+        static string Title(string title) => HtmlText.CleanText(title, _feedbackTitleChars);
+        var disliked = rated.Where(r => r.Rating == PickRating.NotInterested).Select(r => Title(r.Title)).ToHashSet();
+        return
+        [
+            .. rated.Where(r => r.Rating == PickRating.WorthIt)
+                // "exceptional" says that the pick matched no topic.
+                .Select(r => (r.At, Article: new LikedArticle(
+                    Title(r.Title), r.Rule == PickValidator.Exceptional ? null : Short(r.Rule), Short(r.Summary))))
+                .Concat(missed.Select(m => (m.At, Article: new LikedArticle(Title(m.Title), null, Short(m.Prefix)))))
+                .OrderByDescending(x => x.At)
+                .Select(x => x.Article)
+                .Where(a => a.Title.Length > 0 && !disliked.Contains(a.Title))
+                .DistinctBy(a => a.Title)
+                .Take(_likedTitles),
+        ];
+    }
+
+    private static string? Short(string text) =>
+        HtmlText.CleanText(text, _feedbackTextChars) is { Length: > 0 } cleaned ? cleaned : null;
 
     /// <summary>The token sums and the cost of the answered calls. <paramref name="model"/> is null only with no calls.</summary>
     public static void SetUsage(Digest digest, IReadOnlyList<AiUsage> usages, AiModel? model)

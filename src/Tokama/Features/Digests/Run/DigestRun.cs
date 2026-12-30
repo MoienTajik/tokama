@@ -166,6 +166,7 @@ internal sealed class DigestRun(
 
         var recent = await store.RecentPicksAsync(digest, timeZone, stopping);
         var disliked = await store.NotInterestedAsync(digest, stopping);
+        var liked = await store.LikedAsync(digest, stopping);
         var today = DateOnly.FromDateTime(ScheduleMath.ToLocal(timeZone, digest.StartedAt).DateTime);
 
         using var budget = new CancellationTokenSource(DigestRunner.Budget, time);
@@ -175,6 +176,14 @@ internal sealed class DigestRun(
         var complete = _calls.Attempt(key);
 
         var (sent, input, outcome) = await RankAsync(selection);
+        // Too long: what the reader's answers add goes first, before any item.
+        while (outcome is null && input.WithLessFeedback() is { } less)
+        {
+            (disliked, liked) = ([.. less.NotInterested], [.. less.Liked]);
+            complete = _calls.Attempt(key);
+            (sent, input, outcome) = await RankAsync(selection);
+        }
+
         if (outcome is null && selection.Items.Count >= 2)
         {
             // The window did not fit the model: once more with half the items, their excerpts no longer than before.
@@ -198,7 +207,7 @@ internal sealed class DigestRun(
         async Task<(List<SentItem> Sent, RankingInput Input, RankingOutcome? Outcome)> RankAsync(WindowSelection window)
         {
             var items = await store.ItemsAsync(window, stopping);
-            var ranking = new RankingInput(today, text!, recent, disliked, [.. items.Select(i => i.Ranking)]);
+            var ranking = new RankingInput(today, text!, recent, disliked, liked, [.. items.Select(i => i.Ranking)]);
             if (ranking.WireEstimate() > DigestPrompt.MaxWireChars)
             {
                 return (items, ranking, null); // too long already, so the prompt is not built

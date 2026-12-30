@@ -336,6 +336,35 @@ public sealed class DigestRunTests(DatabaseFixture databases) : DigestTestBase(d
         await AssertAdvancedAsync(world);
     }
 
+    [Fact]
+    public async Task A_model_that_finds_the_prompt_too_long_gets_it_without_the_feedback_before_without_items()
+    {
+        var (world, _) = await WorldAsync();
+        var earlier = await world.EarlierDigestAsync(
+            DigestHarness.Now.AddDays(-9),
+            picks:
+            [
+                new Pick { Title = "Wanted", Summary = "Said much", PublishedAt = DigestHarness.Now.AddDays(-9) },
+                new Pick { Title = "Disliked", Summary = "Said little", PublishedAt = DigestHarness.Now.AddDays(-9) },
+            ]);
+        await world.SqlAsync(
+            $"INSERT INTO pick_states (pick_id, rating, reason, rated_at) SELECT id, CASE title WHEN 'Wanted' THEN 'worth_it' ELSE 'not_interested' END, CASE title WHEN 'Wanted' THEN NULL ELSE 'shallow' END, {DigestHarness.Now.AddDays(-1)} FROM picks WHERE digest_id = {earlier}");
+        var tooLong = StubStep.Respond("error-context-too-long");
+        using var harness = DigestHarness.Create(Db, [tooLong, tooLong, tooLong, Answer(Json(Pick("1")))]);
+
+        await harness.RunAsync();
+
+        var sent = Enumerable.Range(0, harness.Handler.Requests.Count).Select(harness.UserMessage).ToList();
+        Assert.Equal(
+            [(true, true, true), (false, true, true), (false, false, true), (false, false, false)],
+            sent.Select(m => (
+                m.Contains("Said much", StringComparison.Ordinal),
+                m.Contains("Said little", StringComparison.Ordinal),
+                m.Contains("gamma", StringComparison.Ordinal))));
+        Assert.Contains("Disliked", sent[3], StringComparison.Ordinal);
+        Assert.Equal(DigestStatus.Ok, (await world.DigestAsync()).Status);
+    }
+
     // Each emoji is 14 characters as it is sent. A reader has 400 items: with emoji titles and texts they are about
     // 5,000,000, and half of them are still over the limit of 2,000,000. With plain titles, 3,500,000 and half fits.
     [Theory]
