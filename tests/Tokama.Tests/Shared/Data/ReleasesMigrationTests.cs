@@ -74,12 +74,12 @@ public sealed class ReleasesMigrationTests : IDisposable
 
     private static TokamaDbContext Open(string connectionString) => new(TestDb.Options(connectionString));
 
-    /// <summary>Every row of every table but the one that changes, the new one and EF's own.</summary>
+    /// <summary>Every row of every table but the one that changes, the ones added since and EF's own.</summary>
     private static async Task<List<string>> DumpAsync(string file)
     {
         var tables = await RowsAsync(
             file,
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('updates', 'releases') AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\' ORDER BY name");
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('updates', 'releases', 'pick_quizzes', 'pick_quiz_articles') AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\' ORDER BY name");
         var all = new List<string>();
         foreach (var table in tables)
         {

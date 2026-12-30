@@ -14,7 +14,6 @@ public static class PickValidator
 {
     public const int MaxPicks = 20;
     public const int MaxExceptional = 2;
-    public const int MinSourceChars = 80;
     public const int MinReasonChars = 20;
     public const int MaxQuotes = 3;
     public const int MaxAlsoCovered = 5;
@@ -105,7 +104,7 @@ public static class PickValidator
 
     private static Checked Check(JsonElement pick, WindowItem item, ParsedInterests interests, int exceptionalUsed)
     {
-        if (PlainText.Length(PlainText.Trim(item.Summary)) < MinSourceChars)
+        if (PlainText.Length(PlainText.Trim(item.Summary)) < Excerpt.MinSourceChars)
         {
             return Fail(RejectionKinds.TooLittleText, "the feed gives too little text to judge it (title only or a teaser)");
         }

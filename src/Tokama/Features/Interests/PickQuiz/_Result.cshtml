@@ -1,0 +1,68 @@
+@using Tokama.Features.Interests.PickQuiz
+@model CheckModel
+@{
+    // At this score or below the page says that the miss is Tokama's.
+    const int poor = 12;
+    var state = Model.State;
+    var total = state.Articles.Count;
+    var picked = state.Articles.Count(a => a.Picked);
+    var missed = state.Missed;
+    var unwanted = state.Unwanted;
+    var perfect = state.Agreed == total;
+}
+<div class="interests-check__result">
+  @if (perfect)
+  {
+    <tk-mascot />
+  }
+  <header class="page__head">
+    <p class="page__eyebrow">Check my picks</p>
+    <h1 class="display">Tokama agreed with you on <span class="mark u-nowrap">@(perfect ? $"all {total}" : $"{state.Agreed} of {total}")</span></h1>
+    @if (perfect)
+    {
+      <p class="page__lead">You’d read all @picked it picked, and you wanted none of the @(total - picked) it left out. Your interests are doing their job.</p>
+    }
+    else
+    {
+      if (state.Agreed <= poor)
+      {
+        <p class="page__lead">That’s a lot to get wrong, and it’s Tokama’s miss, not yours. It goes by your interests, so that’s the place to fix it.</p>
+      }
+      if (state.MostlyOlderList)
+      {
+        <p class="page__note">You saved your interests on @Model.Words.Date(state.InterestsSavedAt!.Value). Most of these digests were made with the list you had before.</p>
+      }
+    }
+  </header>
+  @if (!perfect)
+  {
+    <section class="interests-check__section">
+      <h2 class="interests-check__title">Of the @(total - picked) it left out, you wanted @(missed.Count == 0 ? "none" : missed.Count)</h2>
+      @if (missed.Count > 0)
+      {
+        <ul class="rows">
+          @foreach (var article in missed)
+          {
+            <li class="row"><div class="row__main"><partial name="/Features/Interests/PickQuiz/_Article.cshtml" model="article" /></div></li>
+          }
+        </ul>
+      }
+    </section>
+    <section class="interests-check__section">
+      <h2 class="interests-check__title">Of the @picked it picked, you @(unwanted.Count == 0 ? "wanted all of them" : $"didn’t want {unwanted.Count}")</h2>
+      @if (unwanted.Count > 0)
+      {
+        <ul class="rows">
+          @foreach (var article in unwanted)
+          {
+            <li class="row"><div class="row__main"><partial name="/Features/Interests/PickQuiz/_Article.cshtml" model="article" /></div></li>
+          }
+        </ul>
+      }
+    </section>
+  }
+  <div class="u-cluster">
+    <a class="button button--primary" href="@(perfect ? "/today" : "/interests")">@(perfect ? "Back to Today" : "Improve my interests")</a>
+    <a href="/interests/check">Change my answers</a>
+  </div>
+</div>

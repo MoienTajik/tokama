@@ -38,6 +38,7 @@ public sealed class FormErrorFocusTests(TestDb db) : IClassFixture<TestDb>
     [
         typeof(Tokama.Features.Books.BooksModel),
         typeof(Tokama.Features.Books.NextBookModel),
+        typeof(Tokama.Features.Interests.PickQuiz.CheckModel),
         typeof(Tokama.Features.Notifications.IndexModel),
         typeof(Tokama.Features.Saves.ArchiveModel),
         typeof(Tokama.Features.Saves.IndexModel),

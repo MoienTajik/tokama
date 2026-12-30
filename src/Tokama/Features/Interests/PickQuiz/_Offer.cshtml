@@ -1,0 +1,20 @@
+@using Tokama.Features.Interests.PickQuiz
+@model QuizState
+@* The card that offers a quiz: a new one, or the stored one that nobody has answered yet. *@
+<section class="card interests-check interests-check--offer" aria-labelledby="interests-check-title">
+  <div class="interests-check__offer-text">
+    <h2 class="interests-check__title" id="interests-check-title">Does Tokama pick what you’d pick?</h2>
+    <p class="interests-check__text">Say yes or no to 20 articles from your recent digests and see how well its picks match yours. About two minutes, and it costs nothing.</p>
+  </div>
+  @if (Model.CanStart)
+  {
+    <form method="post" action="/interests/check?handler=Start" asp-antiforgery="true">
+      <input type="hidden" name="from" value="@(Model.Quiz?.Id ?? 0)">
+      <button class="button" type="submit">Check my picks</button>
+    </form>
+  }
+  else
+  {
+    <a class="button" href="/interests/check">Check my picks</a>
+  }
+</section>
