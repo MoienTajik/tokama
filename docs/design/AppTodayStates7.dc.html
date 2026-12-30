@@ -680,13 +680,17 @@ body{margin:0;background:#05070B}
 .tk .digest-page__headline { font-size: var(--font-size-digest-headline); line-height: var(--line-height-digest-headline); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
 .tk .digest-page__summary { color: var(--color-text-secondary); text-wrap: pretty; }
 .tk .digest-page__layout { display: flex; align-items: flex-start; gap: var(--space-8); }
-.tk .digest-page__tabs { display: flex; flex-direction: column; gap: var(--space-1); flex: none; width: var(--width-rail); position: sticky; top: var(--space-5); max-height: calc(var(--frame-height) - var(--space-5) * 2); overflow-y: auto; }
+.tk .digest-page__rail { display: flex; flex-direction: column; flex: none; width: var(--width-rail); position: sticky; top: var(--space-5); max-height: calc(var(--frame-height) - var(--space-5) * 2); }
+/* The tabs scroll when there are many; the link under them stays in view. */
+.tk .digest-page__tabs { display: flex; flex-direction: column; gap: var(--space-1); min-height: 0; overflow-y: auto; }
 .tk .digest-page__tab {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 40px; padding: 0 var(--space-4);
   border-radius: var(--radius-md); color: var(--color-text-secondary); text-decoration: none; white-space: nowrap; }
 .tk .digest-page__tab:hover { background: var(--color-hover); color: var(--color-text); }
 .tk .digest-page__tab[aria-selected="true"] { background: var(--color-selected); color: var(--color-text); font-weight: var(--font-weight-strong); }
 .tk .digest-page__tab--empty { color: var(--color-text-muted); }
+.tk .digest-page__edit { display: flex; flex: none; align-items: center; gap: var(--space-3); min-height: 40px; margin-top: var(--space-3); padding: 0 var(--space-4); border-radius: var(--radius-md); color: var(--color-text-muted); text-decoration: none; }
+.tk .digest-page__edit:hover { background: var(--color-hover); color: var(--color-text); }
 .tk .digest-page__count { font-size: var(--font-size-small); font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
 .tk .digest-page__count--unread { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--color-text); font-weight: var(--font-weight-strong); }
 .tk .digest-page__count--unread::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--color-flame); }
@@ -742,7 +746,10 @@ body{margin:0;background:#05070B}
 .tk .digest-page { gap: var(--space-5); }
 .tk .digest-page__more-summary { min-height: var(--size-control); }
 .tk .digest-page__layout { flex-direction: column; align-items: stretch; gap: var(--space-5); }
-.tk .digest-page__tabs { position: relative; top: auto; max-height: none; flex-direction: row; width: auto; margin: 0 calc(var(--space-5) * -1); padding: 0 var(--space-5); gap: var(--space-3); overflow-x: auto; scrollbar-width: none; }
+.tk .digest-page__rail { position: static; width: auto; max-height: none; }
+/* The tabs scroll sideways, so the link has its own line: at the end of the row it would be out of sight. */
+.tk .digest-page__edit { align-self: flex-start; margin: var(--space-2) 0 0 calc(var(--space-3) * -1); padding: 0 var(--space-3); }
+.tk .digest-page__tabs { position: relative; flex-direction: row; margin: 0 calc(var(--space-5) * -1); padding: 0 var(--space-5); gap: var(--space-3); overflow-x: auto; scrollbar-width: none; }
 .tk .digest-page__tab { gap: var(--space-3); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-pill); }
 .tk .digest-page__tab[aria-selected="true"] { border-color: var(--color-accent); }
 .tk .digest-page__tabs-rule { flex: none; width: 1px; height: 24px; margin: var(--space-3) var(--space-2); }
@@ -976,6 +983,7 @@ body{margin:0;background:#05070B}
           <p class="digest-page__summary">Tokama read 86 new articles from 8 feeds and picked 7.</p>
       </header>
     <div class="digest-page__layout">
+        <div class="digest-page__rail">
         <div class="digest-page__tabs" role="tablist" aria-label="Sections">
     <a class="digest-page__tab" role="tab" id="tab-all" href="#all" aria-controls="panel-all" aria-selected="true" tabindex="0" data-tab="all">
       <span><bdi>All</bdi></span>
@@ -1024,6 +1032,8 @@ body{margin:0;background:#05070B}
       <span><bdi>Not picked</bdi></span>
     </a>
 </div>
+          <a class="digest-page__edit" href="/interests"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Edit topics</a>
+        </div>
 
         <section class="digest-page__panel" id="panel-all" role="tabpanel" aria-labelledby="tab-all">
                 <article class="digest-page-pick" data-pick-id="9" data-read="false">
@@ -1399,6 +1409,7 @@ body{margin:0;background:#05070B}
           <p class="digest-page__summary">Tokama read 86 new articles from 8 feeds and picked 7.</p>
       </header>
     <div class="digest-page__layout">
+        <div class="digest-page__rail">
         <div class="digest-page__tabs" role="tablist" aria-label="Sections">
     <a class="digest-page__tab" role="tab" id="tab-all" href="#all" aria-controls="panel-all" aria-selected="true" tabindex="0" data-tab="all">
       <span><bdi>All</bdi></span>
@@ -1447,6 +1458,8 @@ body{margin:0;background:#05070B}
       <span><bdi>Not picked</bdi></span>
     </a>
 </div>
+          <a class="digest-page__edit" href="/interests"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Edit topics</a>
+        </div>
 
         <section class="digest-page__panel" id="panel-all" role="tabpanel" aria-labelledby="tab-all">
                 <article class="digest-page-pick" data-pick-id="9" data-read="false">
@@ -1822,6 +1835,7 @@ body{margin:0;background:#05070B}
           <p class="digest-page__summary">Tokama read 86 new articles from 8 feeds and picked 7.</p>
       </header>
     <div class="digest-page__layout">
+        <div class="digest-page__rail">
         <div class="digest-page__tabs" role="tablist" aria-label="Sections">
     <a class="digest-page__tab" role="tab" id="tab-all" href="#all" aria-controls="panel-all" aria-selected="true" tabindex="0" data-tab="all">
       <span><bdi>All</bdi></span>
@@ -1870,6 +1884,8 @@ body{margin:0;background:#05070B}
       <span><bdi>Not picked</bdi></span>
     </a>
 </div>
+          <a class="digest-page__edit" href="/interests"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Edit topics</a>
+        </div>
 
         <section class="digest-page__panel" id="panel-all" role="tabpanel" aria-labelledby="tab-all">
                 <article class="digest-page-pick" data-pick-id="9" data-read="false">
@@ -2245,6 +2261,7 @@ body{margin:0;background:#05070B}
           <p class="digest-page__summary">Tokama read 86 new articles from 8 feeds and picked 7.</p>
       </header>
     <div class="digest-page__layout">
+        <div class="digest-page__rail">
         <div class="digest-page__tabs" role="tablist" aria-label="Sections">
     <a class="digest-page__tab" role="tab" id="tab-all" href="#all" aria-controls="panel-all" aria-selected="true" tabindex="0" data-tab="all">
       <span><bdi>All</bdi></span>
@@ -2293,6 +2310,8 @@ body{margin:0;background:#05070B}
       <span><bdi>Not picked</bdi></span>
     </a>
 </div>
+          <a class="digest-page__edit" href="/interests"><svg aria-hidden="true" class="icon" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Edit topics</a>
+        </div>
 
         <section class="digest-page__panel" id="panel-all" role="tabpanel" aria-labelledby="tab-all">
                 <article class="digest-page-pick" data-pick-id="9" data-read="false">
