@@ -147,7 +147,7 @@ public sealed class DigestPageLogicTests
         Assert.Equal("The 1 article Tokama read for this digest and left out.", Wording.NotPicked(1, feedback: false));
         Assert.Equal(
             "The 79 articles Tokama read for this digest and left out. If it missed one, press “Should have picked”. " +
-            "Tokama keeps your answer; the ranking doesn’t use it yet.",
+            "Later digests use your answer as a weak hint.",
             Wording.NotPicked(79, feedback: true));
     }
 

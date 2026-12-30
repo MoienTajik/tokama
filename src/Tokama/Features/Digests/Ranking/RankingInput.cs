@@ -12,14 +12,24 @@ public sealed record RankingItem(
 public sealed record RecentPick(DateOnly Date, string Tab, string Host, string Title);
 
 /// <summary>A pick the reader marked as not interested. <paramref name="Reason"/> is <c>off-topic</c> or <c>shallow</c>.</summary>
-public sealed record NotInterestedPick(string Title, string Reason);
+public sealed record NotInterestedPick(string Title, string Reason, string? Summary);
 
-/// <summary>Everything one digest sends to the model. <paramref name="Items"/> are in send order.</summary>
+/// <summary>
+/// An article the reader liked. <paramref name="Topic"/> is what a pick matched; <paramref name="Summary"/> is the pick's
+/// summary, or the first lines of an item that was not picked.
+/// </summary>
+public sealed record LikedArticle(string Title, string? Topic, string? Summary);
+
+/// <summary>
+/// Everything one digest sends to the model. <paramref name="Items"/> are in send order. <paramref name="Liked"/> is a weak
+/// hint: see <see cref="WithLessFeedback"/> for what a prompt that is too long leaves out.
+/// </summary>
 public sealed record RankingInput(
     DateOnly Today,
     string Interests,
     IReadOnlyList<RecentPick> RecentPicks,
     IReadOnlyList<NotInterestedPick> NotInterested,
+    IReadOnlyList<LikedArticle> Liked,
     IReadOnlyList<RankingItem> Items)
 {
     /// <summary>The item with prompt id <c>"1"</c> to <c>"n"</c>; null for anything else.</summary>
@@ -49,13 +59,28 @@ public sealed record RankingInput(
 
         foreach (var pick in NotInterested)
         {
-            length += Wire(pick.Title);
+            length += Wire(pick.Title) + Wire(pick.Summary);
+        }
+
+        foreach (var article in Liked)
+        {
+            length += Wire(article.Title) + Wire(article.Topic) + Wire(article.Summary);
         }
 
         return length;
 
         static int Wire(string? text) => text is null ? 0 : PromptText.WireLength(text);
     }
+
+    /// <summary>
+    /// The same input one step shorter, for a prompt that is too long: first without the liked articles, then without the
+    /// summaries of "not interested". Null when neither is left.
+    /// </summary>
+    internal RankingInput? WithLessFeedback() =>
+        Liked.Count > 0 ? this with { Liked = [] }
+        : NotInterested.Any(p => p.Summary is not null)
+            ? this with { NotInterested = [.. NotInterested.Select(p => p with { Summary = null })] }
+            : null;
 
     /// <summary>The id the model sees for the item at <paramref name="index"/>: its position, counted from 1.</summary>
     internal static string PromptId(int index) => (index + 1).ToString(CultureInfo.InvariantCulture);

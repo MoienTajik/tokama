@@ -17,6 +17,7 @@ public sealed class DigestRankingTests
         InterestsText,
         [],
         [],
+        [],
         [.. new[] { "alpha", "beta", "gamma" }.Select(m => new RankingItem($"key-canary-{m}", $"The {m} benchmark results", "Feed", null, Text(m), null))]);
 
     private readonly List<AiRequest> _requests = [];

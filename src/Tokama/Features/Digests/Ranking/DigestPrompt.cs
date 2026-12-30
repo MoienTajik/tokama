@@ -22,7 +22,22 @@ internal static class DigestPrompt
 
     public static string System { get; } = ReadSystem();
 
+    /// <summary>
+    /// The user message. A prompt that would be too long first loses feedback: <see cref="RankingInput.WithLessFeedback"/>.
+    /// </summary>
     public static string BuildUser(RankingInput input, string? previousAnswer, IReadOnlyList<string>? rejections)
+    {
+        var user = Compose(input, previousAnswer, rejections);
+        while (PromptText.WireLength(System) + PromptText.WireLength(user) > MaxWireChars
+            && input.WithLessFeedback() is { } less)
+        {
+            (input, user) = (less, Compose(less, previousAnswer, rejections));
+        }
+
+        return user;
+    }
+
+    private static string Compose(RankingInput input, string? previousAnswer, IReadOnlyList<string>? rejections)
     {
         var parts = new List<string>
         {
@@ -33,7 +48,12 @@ internal static class DigestPrompt
         };
         if (input.NotInterested.Count > 0)
         {
-            parts.Add(Block("not_interested", PromptText.Json(input.NotInterested.Select(p => new NotInterestedJson(p.Title, p.Reason)))));
+            parts.Add(Block("not_interested", PromptText.Json(input.NotInterested.Select(p => new NotInterestedJson(p.Title, p.Reason, p.Summary)))));
+        }
+
+        if (input.Liked.Count > 0)
+        {
+            parts.Add(Block("liked", PromptText.Json(input.Liked.Select(a => new LikedJson(a.Title, a.Topic, a.Summary)))));
         }
 
         parts.Add(Block("items", PromptText.Json(input.Items.Select((item, i) => new ItemJson(
@@ -72,7 +92,13 @@ internal static class DigestPrompt
 
     private sealed record NotInterestedJson(
         [property: JsonPropertyName("title")] string Title,
-        [property: JsonPropertyName("reason")] string Reason);
+        [property: JsonPropertyName("reason")] string Reason,
+        [property: JsonPropertyName("summary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Summary);
+
+    private sealed record LikedJson(
+        [property: JsonPropertyName("title")] string Title,
+        [property: JsonPropertyName("topic"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Topic,
+        [property: JsonPropertyName("summary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Summary);
 
     private sealed record ItemJson(
         [property: JsonPropertyName("id")] string Id,

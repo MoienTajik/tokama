@@ -36,8 +36,9 @@ and backups.
 
 You bring your own AI API key. Tokama sends this to the AI provider:
 
-- to choose the picks: your list of interests, the new feed items, your recent picks, and the titles of picks you
-  marked as not interesting, with the reason
+- to choose the picks: your list of interests, the new feed items and your recent picks. Also, for articles you lately
+  marked “Worth it” or “Should have picked”, the title, the topic and a short summary or the first lines; and for picks
+  you marked as not interesting, the title, a short summary and the reason
 - to write the note on a saved page: its title and text
 - to write and check the weekly book: the titles, sites and texts of what goes into it
 

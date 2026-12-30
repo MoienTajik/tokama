@@ -28,7 +28,7 @@ internal static class Wording
     {
         var note = Invariant($"The {Count(count, "article")} Tokama read for this digest and left out.");
         return feedback
-            ? note + " If it missed one, press “Should have picked”. Tokama keeps your answer; the ranking doesn’t use it yet."
+            ? note + " If it missed one, press “Should have picked”. Later digests use your answer as a weak hint."
             : note;
     }
 
