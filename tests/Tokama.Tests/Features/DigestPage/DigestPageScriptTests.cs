@@ -54,6 +54,27 @@ public sealed partial class DigestPageScriptTests(TestDb db, BrowserFixture brow
         await AssertSelectedAsync(session.Page, key);
     }
 
+    /// <summary>On a phone the tabs scroll sideways, and on a low screen they scroll down: the link does neither.</summary>
+    [Theory]
+    [InlineData(390, 844)]
+    [InlineData(1440, 420)]
+    public async Task The_link_to_the_topics_stays_in_sight(int width, int height)
+    {
+        var reader = await ReaderAsync();
+        await using var session = await browser.OpenAsync(db.ConnectionString);
+        var page = session.Page;
+        await page.SetViewportSizeAsync(width, height);
+        await page.GotoAsync("/today");
+        var link = page.GetByRole(AriaRole.Link, new() { Name = "Edit topics" });
+
+        await link.ScrollIntoViewIfNeededAsync();
+
+        await Expect(link).ToBeInViewportAsync(new() { Ratio = 1 });
+        Assert.Equal(width, await page.EvaluateAsync<int>("document.documentElement.scrollWidth"));
+        await link.ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/interests$"));
+    }
+
     [Fact]
     public async Task Clicks_and_keys_move_between_tabs_and_the_address_follows()
     {

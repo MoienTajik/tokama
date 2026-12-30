@@ -3,25 +3,29 @@
 @{
     var firstSection = Model.FirstOrDefault(t => t.Section);
 }
-<div class="digest-page__tabs" role="tablist" aria-label="Sections">
-  @foreach (var tab in Model)
-  {
-    var selected = tab.Key == TabKeys.All;
-    if (ReferenceEquals(tab, firstSection))
+<div class="digest-page__rail">
+  <div class="digest-page__tabs" role="tablist" aria-label="Sections">
+    @foreach (var tab in Model)
     {
-      <div class="digest-page__tabs-rule" role="presentation"></div>
-    }
-    <a class="@(tab.Empty ? "digest-page__tab digest-page__tab--empty" : "digest-page__tab")" role="tab" id="tab-@tab.Key" href="#@tab.Key" aria-controls="panel-@tab.Key" aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)" data-tab="@tab.Key">
-      <span><bdi>@tab.Label</bdi></span>
-      @if (tab.Count is { } count)
+      var selected = tab.Key == TabKeys.All;
+      if (ReferenceEquals(tab, firstSection))
       {
-        <span class="@(tab.Unread ? "digest-page__count digest-page__count--unread" : "digest-page__count")">@count
-          @if (tab.Unread)
-          {
-            <span class="u-visually-hidden"> unread</span>
-          }
-        </span>
+        <div class="digest-page__tabs-rule" role="presentation"></div>
       }
-    </a>
-  }
+      <a class="@(tab.Empty ? "digest-page__tab digest-page__tab--empty" : "digest-page__tab")" role="tab" id="tab-@tab.Key" href="#@tab.Key" aria-controls="panel-@tab.Key" aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)" data-tab="@tab.Key">
+        <span><bdi>@tab.Label</bdi></span>
+        @if (tab.Count is { } count)
+        {
+          <span class="@(tab.Unread ? "digest-page__count digest-page__count--unread" : "digest-page__count")">@count
+            @if (tab.Unread)
+            {
+              <span class="u-visually-hidden"> unread</span>
+            }
+          </span>
+        }
+      </a>
+    }
+  </div>
+  @* A link, not a tab: it stays outside the tablist, and has no data-tab for the script to collect. *@
+  <a class="digest-page__edit" href="/interests"><tk-icon name="plus" />Edit topics</a>
 </div>
