@@ -19,6 +19,11 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static readonly string[] _refusals =
+    [
+        "error-credit-balance", "error-org-spend-limit", "error-billing", "error-permission-denied", "error-server",
+    ];
+
     [Fact]
     public async Task The_key_is_in_no_response_header_log_exception_or_stored_text()
     {
@@ -65,6 +70,9 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
             StubStep.Respond("keycheck-ok"),            // 5
             StubStep.Respond("keycheck-invalid-key"),   // 7
             StubStep.Respond("keycheck-ok"),            // 10
+            // 10a: each outcome the account or the key's rights give, once on saving and once on "Check again".
+            .. _refusals.Select(StubStep.Respond),
+            .. _refusals.Append("keycheck-ok").Append("keycheck-invalid-key").Select(StubStep.Respond),
         ];
         var digestLogs = new CapturingLoggerProvider();
         IReadOnlyList<string> webLines;
@@ -82,6 +90,24 @@ public sealed partial class ApiKeyLeakTests(TestDb db) : IClassFixture<TestDb>
             var deleted = await ApiKeyWebHarness.PostDeleteAsync(client);   // 9
             Keep(deleted, await deleted.Content.ReadAsStringAsync(Ct));
             await Save(client, canary);                                     // 10 valid again
+            foreach (var _ in _refusals)
+            {
+                await Save(client, canary);
+            }
+
+            for (var i = 0; i < _refusals.Length + 2; i++)
+            {
+                var check = await ApiKeyWebHarness.PostCheckAsync(client);
+                Keep(check, await check.Content.ReadAsStringAsync(Ct));
+            }
+
+            // The last check refused the key. The digest host below needs a valid row.
+            await using (var context = db.NewContext())
+            {
+                await context.ApiKeys.ExecuteUpdateAsync(
+                    u => u.SetProperty(k => k.Status, ApiKeyStatus.Valid).SetProperty(k => k.InvalidReason, (ApiKeyInvalidReason?)null),
+                    Ct);
+            }
 
             // 11 and 12: the digest host reads, marks, and meets a corrupted envelope.
             var clock = new FakeTimeProvider(ApiKeyRows.Noon);

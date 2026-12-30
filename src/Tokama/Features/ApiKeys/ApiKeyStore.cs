@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Tokama.Shared.Ai;
 using Tokama.Shared.Data;
 using Tokama.Shared.Data.Entities;
 
@@ -6,16 +7,22 @@ namespace Tokama.Features.ApiKeys;
 
 /// <summary>The stored key, as the page may see it. Never the ciphertext.</summary>
 public sealed record ApiKeyRow(
-    string Model, string Last4, ApiKeyStatus Status, ApiKeyInvalidReason? InvalidReason,
+    string Provider, string Model, string Last4, ApiKeyStatus Status, ApiKeyInvalidReason? InvalidReason,
     DateTimeOffset CheckedAt, DateTimeOffset UpdatedAt);
 
 /// <param name="Key">The row, or null.</param>
 /// <param name="LastUsed">When the newest successful digest finished, among digests that started after this key was saved.</param>
+/// <param name="DigestStoppedAt">
+/// When the newest digest since this key was saved that ran out of credit or hit a spend limit stopped, or null when
+/// there is none or a later run worked or was billed.
+/// </param>
+/// <param name="LastPaidAt">When the newest run since this key was saved that shows the account could pay ended.</param>
 /// <param name="TimeZone">The schedule's IANA zone, or null without a schedule.</param>
 /// <param name="SpentThisMonth">What every digest cost that started in this UTC month.</param>
 /// <param name="SpentLastMonth">The same for the month before.</param>
 public sealed record ApiKeyPageData(
-    ApiKeyRow? Key, DateTimeOffset? LastUsed, string? TimeZone, decimal SpentThisMonth, decimal SpentLastMonth);
+    ApiKeyRow? Key, DateTimeOffset? LastUsed, DateTimeOffset? DigestStoppedAt, DateTimeOffset? LastPaidAt,
+    string? TimeZone, decimal SpentThisMonth, decimal SpentLastMonth);
 
 /// <summary>Web side of the slice: reads what the page shows, saves and deletes the one row.</summary>
 public sealed class ApiKeyStore(TokamaDbContext db, TimeProvider time)
@@ -23,10 +30,10 @@ public sealed class ApiKeyStore(TokamaDbContext db, TimeProvider time)
     public async Task<ApiKeyPageData> ReadAsync(CancellationToken ct)
     {
         var key = await db.ApiKeys.AsNoTracking()
-            .Select(k => new ApiKeyRow(k.Model, k.Last4, k.Status, k.InvalidReason, k.CheckedAt, k.UpdatedAt))
+            .Select(k => new ApiKeyRow(k.Provider, k.Model, k.Last4, k.Status, k.InvalidReason, k.CheckedAt, k.UpdatedAt))
             .SingleOrDefaultAsync(ct);
 
-        DateTimeOffset? lastUsed = null;
+        DateTimeOffset? lastUsed = null, stoppedAt = null, paidAt = null;
         decimal thisMonth = 0, lastMonth = 0;
         if (key is not null)
         {
@@ -34,6 +41,23 @@ public sealed class ApiKeyStore(TokamaDbContext db, TimeProvider time)
             lastUsed = await db.Digests.AsNoTracking()
                 .Where(d => d.Status == DigestStatus.Ok && d.FinishedAt != null && d.StartedAt >= checkedAt)
                 .MaxAsync(d => d.FinishedAt, ct);
+
+            // A run that worked, or was billed, shows that the account could pay. One that failed for another reason
+            // and cost nothing, or was skipped, proves nothing.
+            var runs = db.Digests.AsNoTracking().Where(d => d.StartedAt >= checkedAt);
+            var newest = await runs
+                .Where(d => d.Status == DigestStatus.Ok || d.CostUsd > 0 || d.ErrorKind == AiErrorKinds.AiQuotaExhausted)
+                .OrderByDescending(d => d.StartedAt).ThenByDescending(d => d.Id)
+                .Select(d => new { d.Status, d.ErrorKind, d.StartedAt, d.FinishedAt })
+                .FirstOrDefaultAsync(ct);
+            if (newest is not null && newest.Status != DigestStatus.Ok && newest.ErrorKind == AiErrorKinds.AiQuotaExhausted)
+            {
+                stoppedAt = newest.FinishedAt ?? newest.StartedAt;
+            }
+
+            paidAt = await runs
+                .Where(d => d.Status == DigestStatus.Ok || (d.CostUsd > 0 && d.ErrorKind != AiErrorKinds.AiQuotaExhausted))
+                .MaxAsync(d => (DateTimeOffset?)(d.FinishedAt ?? d.StartedAt), ct);
 
             // Every status: a failed or abandoned run was billed too.
             var now = time.GetUtcNow();
@@ -52,7 +76,7 @@ public sealed class ApiKeyStore(TokamaDbContext db, TimeProvider time)
             .Select(s => s.TimeZone)
             .SingleOrDefaultAsync(ct);
 
-        return new ApiKeyPageData(key, lastUsed, timeZone, thisMonth, lastMonth);
+        return new ApiKeyPageData(key, lastUsed, stoppedAt, paidAt, timeZone, thisMonth, lastMonth);
     }
 
     /// <summary>True while there is no working key. The amber dot in the settings menu.</summary>

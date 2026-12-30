@@ -96,7 +96,7 @@ public sealed class ApiKeySourceTests(TestDb db) : IClassFixture<TestDb>
         Assert.Equal(_digestNow, row.UpdatedAt);
         Assert.Contains("Your key stopped working", text, StringComparison.Ordinal);
         Assert.Contains("Anthropic refused the key ending in <span class=\"u-nowrap\">…4f2a</span> today at 07:00, so digests have stopped.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Your key is working", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Your key works", text, StringComparison.Ordinal);
         Assert.Contains("name=\"key\"", text, StringComparison.Ordinal);
     }
 

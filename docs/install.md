@@ -10,7 +10,21 @@ Tokama runs in Docker: one container, one data folder, for one person. A ready i
   local disk of a Linux machine. Never a network share (NFS, SMB) and never a Windows folder: the database is not safe
   there.
 - On Windows, run the commands in WSL.
-- An API key from Anthropic. Tokama asks for it after the first start.
+- An API key from Anthropic, on an account with credit. Tokama asks for it after the first start. See
+  [Get an API key](#get-an-api-key).
+
+## Get an API key
+
+1. Sign in or make an account at [platform.claude.com](https://platform.claude.com/).
+2. Add credit. A new account has no free credit. In [Billing](https://platform.claude.com/spending/billing), choose "Buy credits". The minimum is
+   $5 and you can use it at once.
+3. In [API keys](https://platform.claude.com/keys/api-keys), choose "Create key" for one workspace. Set the expiry to "Never", so your digests
+   don't stop suddenly. You can't change it later.
+4. Copy the key and paste it into Tokama. Anthropic shows it only once.
+
+Optional: set a [monthly spend limit](https://platform.claude.com/spending/spend-limits). With Max, Ultra or Team you can
+[claim monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) instead of buying.
+Tokama checks the key with one tiny test request, which costs next to nothing and holds nothing of yours.
 
 ## Install with one command
 

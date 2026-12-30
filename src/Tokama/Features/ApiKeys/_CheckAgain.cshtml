@@ -1,0 +1,7 @@
+@model IndexModel
+@{
+    var primary = ViewData["primary"] is true;
+}
+<form method="post" asp-page-handler="Check" data-key-check>
+  <button class="button @(primary ? "button--primary" : null)" type="submit" autocomplete="off" data-busy="Checking with @Model.Copy.Vendor…"><span class="api-keys__busy" aria-hidden="true" hidden></span><span data-label>Check again</span></button>
+</form>

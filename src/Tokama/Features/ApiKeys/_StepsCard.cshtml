@@ -1,9 +1,22 @@
 <section class="card">
-  <h2 class="card__title">Get a key in three steps</h2>
+  <h2 class="card__title">Get a key in four steps</h2>
   <ol class="steps">
-    <li class="steps__step"><span>Open the <a href="https://platform.claude.com/docs/en/manage-claude/workspaces" rel="noopener" target="_blank">Claude Console</a> and create a workspace just for Tokama.</span></li>
-    <li class="steps__step"><span>Set a monthly spend limit on that workspace, then create an API key in it.</span></li>
-    <li class="steps__step"><span>Paste the key below.</span></li>
+    <li class="steps__step"><div class="steps__body">
+      <p class="steps__title">Open the Claude Console</p>
+      <p class="steps__text">Sign in or make an account at <a href="https://platform.claude.com/" rel="noopener" target="_blank">platform.claude.com</a>.</p>
+    </div></li>
+    <li class="steps__step"><div class="steps__body">
+      <p class="steps__title">Add credit</p>
+      <p class="steps__text">A new account has no free credit. In <a href="https://platform.claude.com/spending/billing" rel="noopener" target="_blank">Billing</a>, choose “Buy credits”. The minimum is $5 and you can use it at once.</p>
+    </div></li>
+    <li class="steps__step"><div class="steps__body">
+      <p class="steps__title">Create a key</p>
+      <p class="steps__text">In <a href="https://platform.claude.com/keys/api-keys" rel="noopener" target="_blank">API keys</a>, choose “Create key” for one workspace. Set the expiry to “Never”, so your digests don’t stop suddenly. You can’t change it later.</p>
+    </div></li>
+    <li class="steps__step"><div class="steps__body">
+      <p class="steps__title">Copy the key and paste it below</p>
+      <p class="steps__text">Anthropic shows it only once.</p>
+    </div></li>
   </ol>
-  <p class="page__note">A Claude.ai subscription can’t be used here. Only Claude Console API keys work.</p>
+  <p class="page__note">Optional: set a <a href="https://platform.claude.com/spending/spend-limits" rel="noopener" target="_blank">monthly spend limit</a>. With Max, Ultra or Team you can <a href="https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers" rel="noopener" target="_blank">claim monthly API credits</a> instead of buying.</p>
 </section>

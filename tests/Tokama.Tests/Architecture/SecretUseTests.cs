@@ -17,9 +17,10 @@ public sealed class SecretUseTests
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     [global::Xunit.Fact]
-    public void Only_the_three_model_runs_ask_for_a_users_API_key() =>
+    public void Only_the_model_runs_and_the_key_check_ask_for_a_users_API_key() =>
         global::Xunit.Assert.Equal(
             [
+                "Tokama.Features.ApiKeys.StoredKeyCheck",   // "Check again": one test request, only the outcome leaves it
                 "Tokama.Features.Books.Writing.BookRun",
                 "Tokama.Features.Digests.Run.DigestRun",
                 "Tokama.Features.Saves.DigestNote.SaveNoteRun",
@@ -54,9 +55,10 @@ public sealed class SecretUseTests
 
     // A run that hands its ResolvedApiKey on would give the key to a type that asked for none.
     [global::Xunit.Fact]
-    public void Only_the_three_model_calls_read_the_key_itself() =>
+    public void Only_the_model_calls_and_the_key_check_read_the_key_itself() =>
         global::Xunit.Assert.Equal(
             [
+                "Tokama.Features.ApiKeys.StoredKeyCheck",   // "Check again": one test request, only the outcome leaves it
                 "Tokama.Features.Books.Writing.BookRun",
                 "Tokama.Features.Digests.Run.ProviderCall",
                 "Tokama.Features.Saves.DigestNote.SaveNoteRun",

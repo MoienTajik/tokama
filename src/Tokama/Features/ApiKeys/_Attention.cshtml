@@ -1,0 +1,38 @@
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using Tokama.Shared.Ai
+@model IndexModel
+@{
+    var copy = Model.Copy;
+}
+@switch (Model.Standing)
+{
+  case KeyCheck.Unknown:
+    <tk-notice kind="info" block="true" title="Couldn’t check just now">@copy.Vendor gave no clear answer. That says nothing about your key or your credit. Try again in a minute. If this continues, create a new key for one workspace.<tk-notice-actions>
+      <partial name="_CheckAgain" model="Model" view-data="@(new ViewDataDictionary(ViewData) { { "primary", true } })" />
+    </tk-notice-actions></tk-notice>
+    break;
+
+  case KeyCheck.ModelNotAllowed:
+    var name = Model.ModelName(Model.Data.Key!.Model);
+    <tk-notice kind="warn" block="true" title="Allow @name for this key">@copy.Vendor doesn’t let this key use @name. Check the key’s and your organization’s access settings, then check again.<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/" rel="noopener" target="_blank">Open Claude Console</a>
+      <partial name="_CheckAgain" model="Model" />
+    </tk-notice-actions></tk-notice>
+    break;
+
+  case null:
+    <tk-notice kind="warn" block="true" title="Your digest stopped @Model.When(Model.StoppedAt!.Value)">Your @copy.Vendor account was out of credit or at its spend limit. Your key is fine and stays saved. Add credit or raise the limit, then check again.<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/spending/billing" rel="noopener" target="_blank">Open Billing</a>
+      <a class="button" href="https://platform.claude.com/spending/spend-limits" rel="noopener" target="_blank">Open spend limits</a>
+      <partial name="_CheckAgain" model="Model" />
+    </tk-notice-actions></tk-notice>
+    break;
+
+  default:
+    <tk-notice kind="warn" block="true" title="@copy.Vendor can’t charge your account right now">It is out of credit, at its spend limit, or has a billing problem. Your key is fine and stays saved. Fix it at @copy.Vendor, then check again.<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/spending/billing" rel="noopener" target="_blank">Open Billing</a>
+      <a class="button" href="https://platform.claude.com/spending/spend-limits" rel="noopener" target="_blank">Open spend limits</a>
+      <partial name="_CheckAgain" model="Model" />
+    </tk-notice-actions></tk-notice>
+    break;
+}

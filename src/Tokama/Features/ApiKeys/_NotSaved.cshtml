@@ -1,0 +1,33 @@
+@using Tokama.Shared.Ai
+@model IndexModel
+@{
+    var copy = Model.Copy;
+    var inUse = Model.KeyInUse ? " Your current key is still in use." : "";
+}
+@switch (Model.Result)
+{
+  case KeyCheck.NoCredit:
+    <tk-notice kind="warn" block="true" title="Your key is right, but the account has no credit">Tokama has not saved the key, so keep it. In Billing, choose “Buy credits” (the minimum is $5). You can use the credit at once: come back and paste the key here again.@inUse<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/spending/billing" rel="noopener" target="_blank">Open Billing</a>
+    </tk-notice-actions></tk-notice>
+    break;
+
+  case KeyCheck.LimitReached:
+    <tk-notice kind="warn" block="true" title="Your key is right, but the account is at its spend limit">Tokama has not saved the key, so keep it. Raise the limit or wait until it resets, then paste the key here again.@inUse<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/spending/spend-limits" rel="noopener" target="_blank">Open spend limits</a>
+    </tk-notice-actions></tk-notice>
+    break;
+
+  case KeyCheck.BillingProblem:
+    <tk-notice kind="warn" block="true" title="Your key is right, but the account has a billing problem">Tokama has not saved the key, so keep it. Fix the problem in Billing, then paste the key here again.@inUse<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/spending/billing" rel="noopener" target="_blank">Open Billing</a>
+    </tk-notice-actions></tk-notice>
+    break;
+
+  case KeyCheck.ModelNotAllowed:
+    var name = Model.ModelName(Model.SelectedModelId);
+    <tk-notice kind="warn" block="true" title="Allow @name for this key">@copy.Vendor doesn’t let this key use @name. Check the key’s and your organization’s access settings. Tokama has not saved the key, so keep it. Paste it here again after that.@inUse<tk-notice-actions>
+      <a class="button button--primary" href="https://platform.claude.com/" rel="noopener" target="_blank">Open Claude Console</a>
+    </tk-notice-actions></tk-notice>
+    break;
+}

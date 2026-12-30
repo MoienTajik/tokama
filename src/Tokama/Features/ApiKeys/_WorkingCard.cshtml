@@ -8,22 +8,18 @@
   <div class="api-keys__saved">
     <span class="api-keys__badge"><tk-icon name="check" /></span>
     <div>
-      <h2 class="card__title">Your key is working</h2>
+      <h2 class="card__title">Your key works</h2>
       <p class="u-muted">@Model.Copy.Product key ending in <span class="u-nowrap">…@key.Last4</span></p>
     </div>
   </div>
   <ul class="api-keys__facts">
-    @if (Model.Data.LastUsed is { } used)
+    @if (Model.ShowLastUsed)
     {
-      <li>Last used @Model.When(used), for your digest.</li>
-    }
-    else if (Model.JustSaved)
-    {
-      <li>Checked with @vendor @Model.When(key.CheckedAt). Your next digest uses it.</li>
+      <li>Last used @Model.When(Model.Data.LastUsed!.Value), for your digest.</li>
     }
     else
     {
-      <li>Checked with @vendor @Model.When(key.CheckedAt).</li>
+      <li>@vendor accepted a small test request @Model.When(Model.AcceptedAt).</li>
     }
     <li>Digests are ranked with @Model.ModelName(key.Model). That is the model name on your @vendor bill.</li>
     @if (Model.SpendLine is { } spend)
@@ -35,8 +31,8 @@
   @if (foot)
   {
     <div class="card__foot">
-      <a class="button" href="/settings/api-key?replace=1">Replace key</a>
-      <a class="button button--danger" href="/settings/api-key?delete=1">Delete key</a>
+      <partial name="_CheckAgain" model="Model" />
+      <partial name="_KeyActions" />
     </div>
   }
 </section>

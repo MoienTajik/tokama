@@ -67,6 +67,6 @@ internal sealed record SetupStrip(string Title, string Help, IReadOnlyList<Setup
         (_interests, true) => "You can change the list at any time.",
         (_, false) when open == 1 => "Last step. Paste your key and you’re set.",
         (_, false) => "Paste your key and save it. The steps you skipped wait here.",
-        _ => "Your key works. Now the steps you skipped.",
+        _ => "Your key is saved. Now the steps you skipped.",
     };
 }

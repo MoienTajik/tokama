@@ -5,7 +5,7 @@ using Tokama.Shared.Data.Entities;
 
 namespace Tokama.Features.Onboarding.Components.OnboardingStrip;
 
-/// <summary>Shows on the three step pages until the reader's first successful digest.</summary>
+/// <summary>Shows on the three step pages until a digest has run.</summary>
 public sealed class OnboardingStripViewComponent(TokamaDbContext db, TimeProvider time) : ViewComponent
 {
     public async Task<IViewComponentResult> InvokeAsync()
@@ -18,7 +18,8 @@ public sealed class OnboardingStripViewComponent(TokamaDbContext db, TimeProvide
         }
 
         var ct = HttpContext.RequestAborted;
-        if (await db.Digests.AnyAsync(d => d.Status == DigestStatus.Ok, ct))
+        // Worked or failed: from then on "your first digest comes" is not true. A skipped run only said what was missing.
+        if (await db.Digests.AnyAsync(d => d.Status == DigestStatus.Ok || d.Status == DigestStatus.Failed, ct))
         {
             return Content(string.Empty);
         }
