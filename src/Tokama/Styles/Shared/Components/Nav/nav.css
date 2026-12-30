@@ -43,9 +43,9 @@
   .nav__version--bar { display: inline-flex; min-height: 44px; }
 }
 
-/* Just above the phone width the links move together, so that the button fits beside them. */
+/* Just above the phone width the links move together, so that the button or a long version fits beside them. */
 @media (min-width: 720.02px) and (max-width: 839px) {
-  .nav:has(.nav__update) .nav__link { padding: 0 var(--space-3); }
+  .nav:has(.nav__update, .nav__version) .nav__link { padding: 0 var(--space-3); }
 }
 
 /* No room for the version: just above the phone width, and on the narrowest phones. The label keeps it. */
