@@ -259,10 +259,10 @@ body{margin:0;background:#05070B}
 /* A focused text area is scrolled only as far as its caret, on its first line: the lines below it need room too, or
    they stay under the bar. */
 @container frame (min-height: 561px) {
-.tk:has(.u-action-bar textarea:focus) { scroll-padding-bottom: calc(var(--space-action-bar) + var(--space-below-caret)); }
+.tk:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar) + var(--space-below-caret)); }
 }
 @container frame (min-height: 561px) and (max-width: 720px) {
-.tk:has(.u-action-bar textarea:focus) { scroll-padding-bottom: calc(var(--space-action-bar-phone) + var(--space-below-caret)); }
+.tk:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar-phone) + var(--space-below-caret)); }
 }
 @media (max-height: 560px) {
 .tk:has(.u-action-bar) { scroll-padding-bottom: auto; }

@@ -79,10 +79,10 @@
   .digest-page, .digest-page__notices { gap: var(--space-5); }
   .digest-page__more-summary { min-height: var(--size-control); }
   .digest-page__layout { flex-direction: column; align-items: stretch; gap: var(--space-5); }
-  /* relative, not static: the hidden "unread" text must scroll with the row, or it widens the page. */
   .digest-page__rail { position: static; width: auto; max-height: none; }
   /* The tabs scroll sideways, so the link has its own line: at the end of the row it would be out of sight. */
   .digest-page__edit { align-self: flex-start; margin: var(--space-2) 0 0 calc(var(--space-3) * -1); padding: 0 var(--space-3); }
+  /* relative, not static: the hidden "unread" text must scroll with the row, or it widens the page. */
   .digest-page__tabs { position: relative; flex-direction: row; margin: 0 calc(var(--space-5) * -1); padding: 0 var(--space-5); gap: var(--space-3); overflow-x: auto; scrollbar-width: none; }
   .digest-page__tab { gap: var(--space-3); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-pill); }
   .digest-page__tab[aria-selected="true"] { border-color: var(--color-accent); }

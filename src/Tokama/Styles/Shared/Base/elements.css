@@ -30,13 +30,13 @@ html:has(.u-action-bar) { scroll-padding-block: var(--space-5) var(--space-actio
 @media (max-width: 720px) {
   html:has(.u-action-bar) { scroll-padding-bottom: var(--space-action-bar-phone); }
 }
-/* A focused text area is scrolled only as far as its caret, on its first line: the lines below it need room too, or
-   they stay under the bar. */
+/* A focused text area of a few rows is scrolled only as far as its caret, on its first line: the lines below it need
+   room too, or they stay under the bar. */
 @media (min-height: 561px) {
-  html:has(.u-action-bar textarea:focus) { scroll-padding-bottom: calc(var(--space-action-bar) + var(--space-below-caret)); }
+  html:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar) + var(--space-below-caret)); }
 }
 @media (min-height: 561px) and (max-width: 720px) {
-  html:has(.u-action-bar textarea:focus) { scroll-padding-bottom: calc(var(--space-action-bar-phone) + var(--space-below-caret)); }
+  html:has(.u-action-bar textarea[rows]:focus) { scroll-padding-bottom: calc(var(--space-action-bar-phone) + var(--space-below-caret)); }
 }
 /* On a low screen the bar does not stick (interests.css): the room is the page's normal one again. */
 @media (max-height: 560px) {

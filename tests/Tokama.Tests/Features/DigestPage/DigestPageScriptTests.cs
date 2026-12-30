@@ -59,10 +59,11 @@ public sealed partial class DigestPageScriptTests(TestDb db, BrowserFixture brow
         await AssertSelectedAsync(session.Page, key);
     }
 
-    /// <summary>On a phone the tabs scroll sideways; on a desktop the rail stays beside a long list.</summary>
+    /// <summary>On a phone the tabs scroll sideways; on a desktop the rail stays beside a long list, and on a low screen its tabs scroll above the link.</summary>
     [Theory]
     [InlineData(390, 844, 0)]
     [InlineData(1440, 600, 1200)]
+    [InlineData(1440, 240, 1200)]
     public async Task The_link_to_the_topics_is_in_sight(int width, int height, int scrolled)
     {
         var reader = await ReaderAsync(more: 8);
